@@ -91,7 +91,7 @@ jQuery(document).ready(($) => {
         }
 
         // Returns true if this timer will advanced when tick() is called.
-        get isMoreAvailableToRead() {
+        get isActive() {
             return !(this.isPaused || this.isTargetReached || this.isFinished);
         }
 
@@ -116,7 +116,7 @@ jQuery(document).ready(($) => {
         tick() {
 
             // Return if this timer doesn't run.
-            if (!this.isMoreAvailableToRead) return;
+            if (!this.isActive) return;
 
             // Make a note of current time, to be used throughout the tick.
             const now = Date.now();
@@ -185,11 +185,17 @@ jQuery(document).ready(($) => {
             this.readingDepth = 0;
 
             // The number of characters in this and following elements.
+            // Notice that this calculation requires the element below
+            // to be created first.
             this.contentLength = this.length + (this._nextElement ? this._nextElement.contentLength : 0);
 
             // The expected time in milliseconds to read this and following elements.
-            this.contentReadingTime = this.contentLength / this._readingSpeed;
+            this.contentTime = this.contentLength / this._readingSpeed;
 
+            // The number of vertical pixels in this and following elements.
+            // Notice that this calculation requires the element below
+            // to be created first.
+            this.contentDepth = this.height + (this._nextElement ? this._nextElement.contentDepth : 0);
         }
 
         // The estimated number of characters the visitor has read in this and
@@ -201,7 +207,11 @@ jQuery(document).ready(($) => {
         // The ratio between the time the visitor likely has spent on reading
         // content and the expected reading time for.
         get readingRatio() {
-            return this.readingTime / this.contentReadingTime;
+            return this.readingTime / this.contentTime;
+        }
+
+        get scanningRatio() {
+            return this.readingDepth / this.contentDepth;
         }
 
         // The element's height in pixels.
@@ -275,7 +285,7 @@ jQuery(document).ready(($) => {
 
             // Only pass the baton to the next element if this element
             // currently has no more content that can be read.
-            if (!this._timer.isMoreAvailableToRead && this._nextElement) {
+            if (!this._timer.isActive && this._nextElement) {
                 this._nextElement._timer.residual = this._timer.residual;
                 this._nextElement.update();
             }
@@ -368,7 +378,7 @@ jQuery(document).ready(($) => {
 
     }
 
-    class EngagementEstimator {
+    class Content {
 
         constructor(settings) {
 
@@ -416,7 +426,7 @@ jQuery(document).ready(($) => {
         run() {
 
             // Do nothing if nothing can be done.
-            if (!EngagementEstimator.isBrowserCompatible()) {
+            if (!Content.isBrowserCompatible()) {
                 console.log("Browser doesn't support the Page Visibility API.");
                 return;
             }
@@ -518,17 +528,41 @@ jQuery(document).ready(($) => {
 
             // Get metrics about elements.
             const metrics = {
-                'readingTime': this._elements.readingTime,
+
+                // The estimated time in seconds a visitor has spent
+                // on reading content.
+                'readingTime': Math.round(this._elements.readingTime / 60),
+
+                // The estimated time in seconds that a visitor need
+                // to read the whole content.
+                'contentTime': Math.round(this._elements.contentTime / 60),
+
+                // The estimated number of characters a visitor has read.
                 'readingLength': this._elements.readingLength,
-                'readingDepth': this._elements.readingDepth,
-                'readingRatio': this._elements.readingRatio,
+
+                // The number of characters of the whole content.
                 'contentLength': this._elements.contentLength,
-                'contentReadingTime': this._elements.contentReadingTime
+
+                // The number of vertical pixels a visitors may be assumed
+                // to have read or scanned.
+                'readingDepth': this._elements.readingDepth,
+
+                // The number of vertical pixels of the content.
+                'contentDepth': this._elements.contentDepth,
+
+                // The percentage of all content that the visitor can be
+                // assumed to have read.
+                'readingRatio': Math.round(this._elements.readingRatio * 100),
+
+                // The percentage of all content that the visitor can be
+                // assumed to have seen (read pr "scanned").
+                'scanningRatio': Math.round(this._elements.scanningRatio * 100)
+
             };
 
             // Call each listener and pass them the metrics.
             this._listners.forEach((listener) => {
-                listener.updateMetrics(metrics);
+                listener.metrics = metrics;
             });
 
         }
@@ -549,17 +583,16 @@ jQuery(document).ready(($) => {
 
             const defaultSettings = {
 
-                // Number of milliseconds between fetching data
-                // and sending it to Google Analytics.
+                // The minimum number of milliseconds between two reports.
                 gaReportInterval: 15000,
 
                 // The maximum number of reports sent per page view.
-                reportsPerPageView: 10,
+                gaMaxReportsPerPageView: 10,
 
                 // Minimum percentage read for non-bounce. That is, events
                 // sent up til but not including this reading ratio (in percent)
                 // are non-interactive, and thereafter interactive.
-                bounceLimit: 20,
+                gaBounceLimit: 20,
 
                 // The name of the Google Analytics category to be used.
                 gaCategory: 'KNTNT',
@@ -569,7 +602,27 @@ jQuery(document).ready(($) => {
 
                 // The name of the Google Analytics label to be used for
                 // reading ratio.
-                gaLabelReadingRatio: 'Reading Ratio'
+                gaLabels: {
+                    'readingTime': 'Reading Time',
+                    'contentTime': 'Content Time',
+                    'readingLength': 'Reading Length',
+                    'contentLength': 'Content Length',
+                    'readingDepth': 'Reading Depth',
+                    'contentDepth': 'Content Depth',
+                    'readingRatio': 'Reading Ratio',
+                    'scanningRatio': 'Scanning Ratio'
+                },
+
+                gaEnabledMetrics: {
+                    'readingTime': true,
+                    'contentTime': true,
+                    'readingLength': true,
+                    'contentLength': true,
+                    'readingDepth': true,
+                    'contentDepth': true,
+                    'readingRatio': true,
+                    'scanningRatio': true
+                }
 
             };
 
@@ -577,27 +630,31 @@ jQuery(document).ready(($) => {
 
             this._lastReportedReadingRatio = 0;
 
-            this._readingRatio = 0;
+            this._currentReadingRatio = 0;
 
-            this._minReadingRatioDiff = 100 / this._settings.reportsPerPageView;
+            this._minReadingRatioDiff = 100 / this._settings.gaMaxReportsPerPageView;
 
             this._send = this._api();
 
+        }
+
+        set metrics(metrics) {
+            this._metrics = metrics;
+            this._currentReadingRatio = metrics.readingRatio;
         }
 
         run() {
             setInterval(() => this.report(), this._settings.gaReportInterval);
         }
 
-        updateMetrics(metrics) {
-            // TODO: USE ALL METRICS
-            this._readingRatio = Math.round(100 * metrics.readingRatio);
-        }
-
         report() {
-            if (this._minReadingRatioDiff <= this._readingRatio - this._lastReportedReadingRatio) {
-                this._lastReportedReadingRatio = this._readingRatio;
-                this._send(this._settings.gaLabelReadingRatio, this._readingRatio, this._readingRatio < this._settings.bounceLimit);
+            if (this._minReadingRatioDiff <= this._currentReadingRatio - this._lastReportedReadingRatio) {
+                this._lastReportedReadingRatio = this._currentReadingRatio;
+                $.each(this._metrics, (metricName, metricValue) => {
+                    if (this._settings.gaEnabledMetrics[metricName]) {
+                        this._send(this._settings.gaLabels[metricName], metricValue, this._currentReadingRatio < this._settings.gaBounceLimit);
+                    }
+                });
             }
         }
 
@@ -621,8 +678,8 @@ jQuery(document).ready(($) => {
         _sendDataLayer(label, value, nonInteraction) {
             window['dataLayer'].push({
                 'event': this._settings.gaAction,
-                'category': this._settings.gaCategory,
-                'action': this._settings.gaAction,
+                'gaCategory': this._settings.gaCategory,
+                'gaAction': this._settings.gaAction,
                 'label': label,
                 'value': value,
                 'eventNonInteraction': nonInteraction
@@ -656,8 +713,8 @@ jQuery(document).ready(($) => {
         _sendConsole(label, value, nonInteraction) {
             console.log("No Google Analytics tracking code found. Couldn't send " + JSON.stringify({
                 'command': 'event',
-                'category': this._settings.gaCategory,
-                'action': this._settings.gaAction,
+                'gaCategory': this._settings.gaCategory,
+                'gaAction': this._settings.gaAction,
                 'label': label,
                 'value': value,
                 'nonInteraction': nonInteraction
@@ -669,7 +726,7 @@ jQuery(document).ready(($) => {
     const g = new GoogleAnalytics(kntnt_cip);
     g.run();
 
-    const e = new EngagementEstimator(kntnt_cip);
+    const e = new Content(kntnt_cip);
     e.addListener(g);
     e.run();
 
