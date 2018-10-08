@@ -24,7 +24,7 @@ Kntnt.EngagementMetrics = (() => {
         var $ = jQuery;
     }
 
-    function assert(assertion, message) {
+    function assert(assertion, message = '') {
         if (!assertion) {
             throw new Error(message);
         }
@@ -193,7 +193,7 @@ Kntnt.EngagementMetrics = (() => {
             // The ratio between the distances from top of this content to the
             // estimated last read character and from top to bottom of this
             // content.
-            this.readingDepth = 0;
+            this.scanningDepth = 0;
 
             // The number of characters in this and following elements.
             // Notice that this calculation requires the element below
@@ -222,6 +222,8 @@ Kntnt.EngagementMetrics = (() => {
         }
 
         get scanningRatio() {
+            // TODO: HUR KAN scanningDepth > contentDepth
+            assert(this.scanningDepth <= this.contentDepth, "scanningDepth = " + this.scanningDepth + ", contentDepth = " + this.contentDepth);
             return this.scanningDepth / this.contentDepth;
         }
 
@@ -304,7 +306,7 @@ Kntnt.EngagementMetrics = (() => {
             // Update metrics that are inferred through recursion.
             // At this point the recursion has taken place.
             this._updateReadingTime();
-            this._updateReadingDepth();
+            this._updateScanningDepth();
 
         }
 
@@ -359,12 +361,12 @@ Kntnt.EngagementMetrics = (() => {
             this.readingTime = this._timer.time + (this._nextElement ? this._nextElement.readingTime : 0);
         }
 
-        _updateReadingDepth() {
+        _updateScanningDepth() {
 
             // The reading depth is the reading depth set by the element below,
             // if it is greater than zero.
             if (this._nextElement && this._nextElement.scanningDepth > 0) {
-                this.readingDepth = this._nextElement.scanningDepth;
+                this.scanningDepth = this._nextElement.scanningDepth;
                 return;
             }
 
@@ -381,7 +383,7 @@ Kntnt.EngagementMetrics = (() => {
                 // Reading depth is the estimated number of pixels from
                 // the top of the document that the visitor must have scrolled
                 // (not necessary read) to see the last read character.
-                this.readingDepth = this.top + pixels;
+                this.scanningDepth = this.top + pixels;
 
             }
 
@@ -611,7 +613,7 @@ Kntnt.EngagementMetrics = (() => {
 
             // Call each listener and pass them the metrics.
             this.listners.forEach((listener) => {
-                listener.metrics = metrics;
+                listener.update(metrics);
             });
 
         }
@@ -627,7 +629,6 @@ Kntnt.EngagementMetrics = (() => {
     }
 
     // Export the object `content` and the class `AbstractListener`.
-
     return {
         'measurer': new Measurer(),
         'AbstractListener': AbstractListener
