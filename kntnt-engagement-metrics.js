@@ -15,6 +15,7 @@ Kntnt.EngagementMetrics = (() => {
         return;
     }
 
+    // TODO: Remove dependency on jQuery by creating a $ obeject that has necessary methods.
     if (typeof jQuery === 'undefined') {
         console.log("KntntEngagementMetrics can't run without jQuery.");
         return;
@@ -221,7 +222,7 @@ Kntnt.EngagementMetrics = (() => {
         }
 
         get scanningRatio() {
-            return this.readingDepth / this.contentDepth;
+            return this.scanningDepth / this.contentDepth;
         }
 
         // The element's height in pixels.
@@ -362,8 +363,8 @@ Kntnt.EngagementMetrics = (() => {
 
             // The reading depth is the reading depth set by the element below,
             // if it is greater than zero.
-            if (this._nextElement && this._nextElement.readingDepth > 0) {
-                this.readingDepth = this._nextElement.readingDepth;
+            if (this._nextElement && this._nextElement.scanningDepth > 0) {
+                this.readingDepth = this._nextElement.scanningDepth;
                 return;
             }
 
@@ -401,7 +402,7 @@ Kntnt.EngagementMetrics = (() => {
                 'contentTime': null,
                 'readingLength': 0,
                 'contentLength': null,
-                'readingDepth': 0,
+                'scanningDepth': 0,
                 'contentDepth': null,
                 'readingRatio': 0,
                 'scanningRatio': 0
@@ -593,7 +594,7 @@ Kntnt.EngagementMetrics = (() => {
 
                 // The number of vertical pixels a visitors may be assumed
                 // to have read or scanned.
-                'readingDepth': this._elements.readingDepth,
+                'scanningDepth': this._elements.scanningDepth,
 
                 // The number of vertical pixels of the content.
                 'contentDepth': this._elements.contentDepth,
