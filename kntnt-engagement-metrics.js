@@ -360,7 +360,7 @@ Kntnt.EngagementMetrics = (() => {
 
         _updateReadingDepth() {
 
-            // The reading depth is the reading epth set by the element below,
+            // The reading depth is the reading depth set by the element below,
             // if it is greater than zero.
             if (this._nextElement && this._nextElement.readingDepth > 0) {
                 this.readingDepth = this._nextElement.readingDepth;
@@ -501,7 +501,7 @@ Kntnt.EngagementMetrics = (() => {
             // get data from elements and send it to listeners.
             setInterval(() => {
                 this.beat();
-            }, this.settings.beatInterval)
+            }, this.settings.beatInterval);
 
             // Tell listens to start.
             this.listners.forEach((listener) => {
