@@ -1,19 +1,34 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=UA-38209328-4"></script>
-    <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-        gtag('config', 'UA-38209328-4');
-    </script>
     <title>Test</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- script async src="https://www.googletagmanager.com/gtag/js?id=UA-38209328-4"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+
+        function gtag() {
+            dataLayer.push(arguments);
+        }
+
+        gtag('js', new Date());
+        gtag('config', 'UA-38209328-4');
+    </script -->
     <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/3.1.0/jquery.min.js"></script>
     <script type="text/javascript">jQuery.noConflict();</script>
-    <script type="text/javascript" src="ci.js"></script>
+    <script type="text/javascript" src="kntnt-engagement-metrics.js"></script>
+    <script type="text/javascript" src="kntnt-engagement-metrics-google-analytics.js"></script>
+    <script type="text/javascript">
+        /* This will be provided by WordPress */
+        kntnt_cip = {
+            gaReportInterval: 5000,
+            gaMaxReportsPerPageView: 50,
+            readingSpeed: 10000,
+            visualize: true,
+        };
+    </script>
+    <script type="text/javascript">jQuery(document).ready(() => { Kntnt.EngagementMetrics.measurer.run(kntnt_cip); });</script>
 </head>
 <body>
 

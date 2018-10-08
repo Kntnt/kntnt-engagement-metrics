@@ -1,23 +1,33 @@
 /**
- * Kntnt's Page Engagement Estimator
+ * Kntnt's Engagement Metrics
  *
  * Version:     1.0.0.
  * Author:      Thomas Barregren
  * Author URI:  https://www.kntnt.com/
- * License:     GPL-3.0+
- * License URI: http://www.gnu.org/licenses/gpl-3.0.txt
  */
 
+var Kntnt = Kntnt || {};
 
-// THIS SHOULD BE REMOVED. WORDPRESS PROVIDES IT.
-kntnt_cip = {
-    gaReportInterval: 2000,
-    readingSpeed: 10000,
-    visualize: true,
-    // reportsPerPageView: 50
-};
+Kntnt.EngagementMetrics = (() => {
 
-jQuery(document).ready(($) => {
+    if (typeof document.visibilityState === 'undefined') {
+        console.log("KntntEngagementMetrics reburies Page Visibility API.");
+        return;
+    }
+
+    if (typeof jQuery === 'undefined') {
+        console.log("KntntEngagementMetrics can't run without jQuery.");
+        return;
+    }
+    else {
+        var $ = jQuery;
+    }
+
+    function assert(assertion, message) {
+        if (!assertion) {
+            throw new Error(message);
+        }
+    }
 
     class Viewport {
 
@@ -378,11 +388,43 @@ jQuery(document).ready(($) => {
 
     }
 
-    class Content {
+    class AbstractListener {
 
-        constructor(settings) {
+        constructor() {
 
-            const defaultSettings = {
+            assert(new.target !== AbstractListener, "AbstractListener is an abstract class.");
+
+            this.settings = [];
+
+            this.metrics = {
+                'readingTime': 0,
+                'contentTime': null,
+                'readingLength': 0,
+                'contentLength': null,
+                'readingDepth': 0,
+                'contentDepth': null,
+                'readingRatio': 0,
+                'scanningRatio': 0
+            };
+
+        }
+
+        run(settings) {
+            this._settings = {...this._settings, ...settings};
+        }
+
+        update(metrics) {
+            this.metrics = metrics;
+        }
+
+    }
+
+    class Measurer {
+
+        constructor() {
+
+            // Default values for missing arguments in the settings array.
+            this.settings = {
 
                 // A string with comma separated JQuery selectors for
                 // the elements to tracked.
@@ -413,28 +455,33 @@ jQuery(document).ready(($) => {
 
             };
 
-            this._settings = {...defaultSettings, ...settings};
-
-            this._listners = [];
+            // Array of listeners. A listener is an object with following
+            // interface: {
+            //   settings: is set at the same time the listener is added
+            //   run: () => { is called once after which update() might be called }
+            //   update: (metrics) => { is regularly called with new values }
+            //  }
+            this.listners = [];
 
         }
 
         addListener(listener) {
-            this._listners.push(listener);
+            assert(listener instanceof AbstractListener, 'A listener must inherit AbstractListener');
+            this.listners.push(listener);
         }
 
-        run() {
+        run(settings = []) {
 
-            // Do nothing if nothing can be done.
-            if (!Content.isBrowserCompatible()) {
-                console.log("Browser doesn't support the Page Visibility API.");
-                return;
-            }
+            // If a settings object is provided, it is stored without modifying
+            // or deleting any property. Only default values for missing
+            // settings are added. The stored settings object is passed to
+            // every listener when added.
+            this.settings = {...this.settings, ...settings};
 
             // Create timers for each element matching the provided selectors.
             const viewport = new Viewport;
-            $(this._settings.selectors).get().reverse().forEach((element) => {
-                this._elements = new Element(element, this._settings.readingSpeed, this._elements, viewport);
+            $(this.settings.selectors).get().reverse().forEach((element) => {
+                this._elements = new Element(element, this.settings.readingSpeed, this._elements, viewport);
             });
 
             // Initially start/stop timers based on visibility.
@@ -454,12 +501,13 @@ jQuery(document).ready(($) => {
             // get data from elements and send it to listeners.
             setInterval(() => {
                 this.beat();
-            }, this._settings.beatInterval)
+            }, this.settings.beatInterval)
 
-        }
+            // Tell listens to start.
+            this.listners.forEach((listener) => {
+                listener.run(this.settings);
+            });
 
-        static isBrowserCompatible() {
-            return (typeof document.addEventListener !== 'undefined') && (typeof document.visibilityState !== 'undefined');
         }
 
         handleVisibilityChange() {
@@ -486,7 +534,7 @@ jQuery(document).ready(($) => {
             // calculation. This is necessary to get the average scroll
             // speed rather than the momentarily ditto, and to not bog down
             // the browser with too much calculations.
-            if (Date.now() - this._scrollT < this._settings.movingAverageTime) return;
+            if (Date.now() - this._scrollT < this.settings.movingAverageTime) return;
 
             // Make a note of the old and new time
             const scrollT = this._scrollT;
@@ -502,7 +550,7 @@ jQuery(document).ready(($) => {
             // Very slow scroll doesn't count as scroll. This is necessary
             // to don't miss people reading while slowly scrolling, and to
             // not mistake involuntarily micro-movements.
-            if (scrollSpeed < this._settings.minScrollSpeed) return;
+            if (scrollSpeed < this.settings.minScrollSpeed) return;
 
             // Pause timers; arriving at this point indicates a scroll.
             this.pauseTimers();
@@ -513,7 +561,7 @@ jQuery(document).ready(($) => {
             clearTimeout(this.scrollReleaseTimer);
             this.scrollReleaseTimer = setTimeout(() => {
                 this.resumeTimers();
-            }, this._settings.scrollReleaseTime);
+            }, this.settings.scrollReleaseTime);
 
         }
 
@@ -524,7 +572,7 @@ jQuery(document).ready(($) => {
 
             // If visualizing is enabled, tell all elements to visualize
             // their current state.
-            if (this._settings.visualize) this._elements.visualizeState();
+            if (this.settings.visualize) this._elements.visualizeState();
 
             // Get metrics about elements.
             const metrics = {
@@ -555,13 +603,13 @@ jQuery(document).ready(($) => {
                 'readingRatio': Math.round(this._elements.readingRatio * 100),
 
                 // The percentage of all content that the visitor can be
-                // assumed to have seen (read pr "scanned").
+                // assumed to have seen ("scanned").
                 'scanningRatio': Math.round(this._elements.scanningRatio * 100)
 
             };
 
             // Call each listener and pass them the metrics.
-            this._listners.forEach((listener) => {
+            this.listners.forEach((listener) => {
                 listener.metrics = metrics;
             });
 
@@ -577,157 +625,11 @@ jQuery(document).ready(($) => {
 
     }
 
-    class GoogleAnalytics {
+    // Export the object `content` and the class `AbstractListener`.
 
-        constructor(settings) {
+    return {
+        'measurer': new Measurer(),
+        'AbstractListener': AbstractListener
+    };
 
-            const defaultSettings = {
-
-                // The minimum number of milliseconds between two reports.
-                gaReportInterval: 15000,
-
-                // The maximum number of reports sent per page view.
-                gaMaxReportsPerPageView: 10,
-
-                // Minimum percentage read for non-bounce. That is, events
-                // sent up til but not including this reading ratio (in percent)
-                // are non-interactive, and thereafter interactive.
-                gaBounceLimit: 20,
-
-                // The name of the Google Analytics category to be used.
-                gaCategory: 'KNTNT',
-
-                // The name of the Google Analytics action to be used.
-                gaAction: 'Engagement Estimation',
-
-                // The name of the Google Analytics label to be used for
-                // reading ratio.
-                gaLabels: {
-                    'readingTime': 'Reading Time',
-                    'contentTime': 'Content Time',
-                    'readingLength': 'Reading Length',
-                    'contentLength': 'Content Length',
-                    'readingDepth': 'Reading Depth',
-                    'contentDepth': 'Content Depth',
-                    'readingRatio': 'Reading Ratio',
-                    'scanningRatio': 'Scanning Ratio'
-                },
-
-                gaEnabledMetrics: {
-                    'readingTime': true,
-                    'contentTime': true,
-                    'readingLength': true,
-                    'contentLength': true,
-                    'readingDepth': true,
-                    'contentDepth': true,
-                    'readingRatio': true,
-                    'scanningRatio': true
-                }
-
-            };
-
-            this._settings = {...defaultSettings, ...settings};
-
-            this._lastReportedReadingRatio = 0;
-
-            this._currentReadingRatio = 0;
-
-            this._minReadingRatioDiff = 100 / this._settings.gaMaxReportsPerPageView;
-
-            this._send = this._api();
-
-        }
-
-        set metrics(metrics) {
-            this._metrics = metrics;
-            this._currentReadingRatio = metrics.readingRatio;
-        }
-
-        run() {
-            setInterval(() => this.report(), this._settings.gaReportInterval);
-        }
-
-        report() {
-            if (this._minReadingRatioDiff <= this._currentReadingRatio - this._lastReportedReadingRatio) {
-                this._lastReportedReadingRatio = this._currentReadingRatio;
-                $.each(this._metrics, (metricName, metricValue) => {
-                    if (this._settings.gaEnabledMetrics[metricName]) {
-                        this._send(this._settings.gaLabels[metricName], metricValue, this._currentReadingRatio < this._settings.gaBounceLimit);
-                    }
-                });
-            }
-        }
-
-        _api() {
-            if (typeof gtag === 'function') {
-                return this._sendGTag;
-            }
-            else if (typeof ga === 'function') {
-                return this._sendGA;
-            }
-            else if (typeof window['dataLayer'] !== "undefined" && typeof window['dataLayer'].push === "function") {
-                return this._sendDataLayer;
-            }
-            else {
-                return this._sendConsole;
-            }
-        }
-
-        // Google Tag Manager tracking
-        // TODO: TEST IF IT WORKS
-        _sendDataLayer(label, value, nonInteraction) {
-            window['dataLayer'].push({
-                'event': this._settings.gaAction,
-                'gaCategory': this._settings.gaCategory,
-                'gaAction': this._settings.gaAction,
-                'label': label,
-                'value': value,
-                'eventNonInteraction': nonInteraction
-            });
-        }
-
-        // Global site tag tracking
-        _sendGTag(label, value, nonInteraction) {
-            gtag('event', this._settings.gaAction, {
-                'event_category': this._settings.gaCategory,
-                'event_label': label,
-                'value': value,
-                'non_interaction': nonInteraction
-            });
-        }
-
-        // Google Analytics Universal tracking
-        // TODO: TEST IF IT WORKS
-        _sendGA(label, value, nonInteraction) {
-            ga('send', {
-                'hitType': 'event',
-                'eventCategory': this._settings.gaCategory,
-                'eventAction': this._settings.gaAction,
-                'eventLabel': label,
-                'eventValue': value,
-                'nonInteraction': nonInteraction
-            });
-        }
-
-        // Default when no tracking code is found.
-        _sendConsole(label, value, nonInteraction) {
-            console.log("No Google Analytics tracking code found. Couldn't send " + JSON.stringify({
-                'command': 'event',
-                'gaCategory': this._settings.gaCategory,
-                'gaAction': this._settings.gaAction,
-                'label': label,
-                'value': value,
-                'nonInteraction': nonInteraction
-            }), null, 2);
-        }
-
-    }
-
-    const g = new GoogleAnalytics(kntnt_cip);
-    g.run();
-
-    const e = new Content(kntnt_cip);
-    e.addListener(g);
-    e.run();
-
-});
+})();
