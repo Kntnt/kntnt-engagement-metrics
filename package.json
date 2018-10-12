@@ -1,0 +1,32 @@
+{
+  "name": "kntnt-engagement-metrics",
+  "version": "1.0.0",
+  "description": "JavaScript library for measuring web site visitors engagement.",
+  "private": true,
+  "directories": {
+    "lib": "lib"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "compile": "babel src --out-file lib/kntnt-engagement-metrics.js",
+    "minify": "uglifyjs lib/kntnt-engagement-metrics.js --compress --mangle-props -o lib/kntnt-engagement-metrics.min.js",
+    "build": "npm run compile && npm run minify"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@bitbucket.org/kntnt/kntnt-engagement-metrics.git"
+  },
+  "author": "Thomas Barregren (thomas@kntnt.com)",
+  "license": "ISC",
+  "homepage": "https://bitbucket.org/kntnt/kntnt-engagement-metrics#readme",
+  "devDependencies": {
+    "@babel/cli": "^7.1.2",
+    "@babel/core": "^7.1.2",
+    "@babel/preset-env": "^7.1.0",
+    "babel-cli": "^6.0.0",
+    "uglify-js": "^3.4.9"
+  },
+  "dependencies": {
+    "@babel/polyfill": "^7.0.0"
+  }
+}
