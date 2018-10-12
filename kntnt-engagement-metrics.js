@@ -10,13 +10,13 @@ var Kntnt = Kntnt || {};
 
 Kntnt.EngagementMetrics = (() => {
 
-    if (typeof document.visibilityState === 'undefined') {
+    if (typeof document.visibilityState === "undefined") {
         console.log("KntntEngagementMetrics reburies Page Visibility API.");
         return;
     }
 
     // TODO: Remove dependency on jQuery by creating a $ obeject that has necessary methods.
-    if (typeof jQuery === 'undefined') {
+    if (typeof jQuery === "undefined") {
         console.log("KntntEngagementMetrics can't run without jQuery.");
         return;
     }
@@ -24,7 +24,7 @@ Kntnt.EngagementMetrics = (() => {
         var $ = jQuery;
     }
 
-    function assert(assertion, message = '') {
+    function assert(assertion, message = "") {
         if (!assertion) {
             throw new Error(message);
         }
@@ -200,13 +200,13 @@ Kntnt.EngagementMetrics = (() => {
             // to be created first.
             this.contentLength = this.length + (this._nextElement ? this._nextElement.contentLength : 0);
 
-            // The expected time in milliseconds to read this and following elements.
+            // The expected time in milliseconds to read this and following
+            // elements.
             this.contentTime = this.contentLength / this._readingSpeed;
 
-            // The number of vertical pixels in this and following elements.
-            // Notice that this calculation requires the element below
-            // to be created first.
-            this.contentDepth = this.height + (this._nextElement ? this._nextElement.contentDepth : 0);
+            // The length in pixels of the content. Notice that this calculation
+            // requires the element below to be created first.
+            this.contentDepth = this._nextElement ? this._nextElement.contentDepth : this.bottom;
         }
 
         // The estimated number of characters the visitor has read in this and
@@ -315,41 +315,41 @@ Kntnt.EngagementMetrics = (() => {
             if (this._timer.isFinished) {
 
                 // Green border around the element.
-                this._$element.css('outline', '1px solid green');
+                this._$element.css("outline", "1px solid green");
 
                 // Remove previous highlighting of text (if any).
-                const $span = this._$element.find('.kntnt-ee-visualize-state');
+                const $span = this._$element.find(".kntnt-ee-visualize-state");
                 $span.replaceWith($span.contents());
 
                 // Highlight the whole paragraph.
-                this._$element.wrapInner('<span class="kntnt-ee-visualize-state" style="background-color: SpringGreen"></span>');
+                this._$element.wrapInner("<span class=\"kntnt-ee-visualize-state\" style=\"background-color: SpringGreen\"></span>");
 
             }
             else if (this._timer.isPaused) {
 
                 // Red border around the element.
-                this._$element.css('outline', '1px solid red');
+                this._$element.css("outline", "1px solid red");
 
             }
             else if (this._timer.isRunning) {
 
                 // Yellow border around the element.
-                this._$element.css('outline', '1px solid gold');
+                this._$element.css("outline", "1px solid gold");
 
                 // Remove previous highlighting of text (if any).
-                const $span = this._$element.find('.kntnt-ee-visualize-state');
+                const $span = this._$element.find(".kntnt-ee-visualize-state");
                 $span.replaceWith($span.contents());
 
                 // Highlight the expected read text.
                 const pos = Math.round(this._timer.time * this._readingSpeed);
                 const html = this._$element.html();
-                this._$element.html('<span class="kntnt-ee-visualize-state" style="background-color: yellow">' + html.slice(0, pos) + '</span>' + html.slice(pos));
+                this._$element.html("<span class=\"kntnt-ee-visualize-state\" style=\"background-color: yellow\">" + html.slice(0, pos) + "</span>" + html.slice(pos));
 
             }
             else {
 
                 // Blue border around the element.
-                this._$element.css('outline', '1px solid blue');
+                this._$element.css("outline", "1px solid blue");
 
             }
 
@@ -400,14 +400,14 @@ Kntnt.EngagementMetrics = (() => {
             this.settings = [];
 
             this.metrics = {
-                'readingTime': 0,
-                'contentTime': null,
-                'readingLength': 0,
-                'contentLength': null,
-                'scanningDepth': 0,
-                'contentDepth': null,
-                'readingRatio': 0,
-                'scanningRatio': 0
+                "readingTime": 0,
+                "contentTime": null,
+                "readingLength": 0,
+                "contentLength": null,
+                "scanningDepth": 0,
+                "contentDepth": null,
+                "readingRatio": 0,
+                "scanningRatio": 0,
             };
 
         }
@@ -431,7 +431,7 @@ Kntnt.EngagementMetrics = (() => {
 
                 // A string with comma separated JQuery selectors for
                 // the elements to tracked.
-                selectors: 'p',
+                selectors: "p",
 
                 // Average number of characters read per minute.
                 readingSpeed: 863,
@@ -454,7 +454,7 @@ Kntnt.EngagementMetrics = (() => {
 
                 // Control whether or not the process is visualized.
                 // True turns on and false turns off.
-                visualize: false
+                visualize: false,
 
             };
 
@@ -469,7 +469,7 @@ Kntnt.EngagementMetrics = (() => {
         }
 
         addListener(listener) {
-            assert(listener instanceof AbstractListener, 'A listener must inherit AbstractListener');
+            assert(listener instanceof AbstractListener, "A listener must inherit AbstractListener");
             this.listners.push(listener);
         }
 
@@ -491,12 +491,12 @@ Kntnt.EngagementMetrics = (() => {
             this.handleVisibilityChange();
 
             // Allow timers to run only when visible.
-            document.addEventListener('visibilitychange', () => {
+            document.addEventListener("visibilitychange", () => {
                 this.handleVisibilityChange();
             }, false);
 
             // Allow timers only when there is no scroll.
-            document.addEventListener('scroll', () => {
+            document.addEventListener("scroll", () => {
                 this.handleScroll();
             }, false);
 
@@ -514,7 +514,7 @@ Kntnt.EngagementMetrics = (() => {
         }
 
         handleVisibilityChange() {
-            if (document.visibilityState === 'visible') {
+            if (document.visibilityState === "visible") {
                 this.resumeTimers();
             }
             else {
@@ -582,32 +582,32 @@ Kntnt.EngagementMetrics = (() => {
 
                 // The estimated time in seconds a visitor has spent
                 // on reading content.
-                'readingTime': Math.round(this._elements.readingTime / 60),
+                "readingTime": Math.round(this._elements.readingTime / 60),
 
                 // The estimated time in seconds that a visitor need
                 // to read the whole content.
-                'contentTime': Math.round(this._elements.contentTime / 60),
+                "contentTime": Math.round(this._elements.contentTime / 60),
 
                 // The estimated number of characters a visitor has read.
-                'readingLength': this._elements.readingLength,
+                "readingLength": this._elements.readingLength,
 
                 // The number of characters of the whole content.
-                'contentLength': this._elements.contentLength,
+                "contentLength": this._elements.contentLength,
 
                 // The number of vertical pixels a visitors may be assumed
                 // to have read or scanned.
-                'scanningDepth': this._elements.scanningDepth,
+                "scanningDepth": this._elements.scanningDepth,
 
                 // The number of vertical pixels of the content.
-                'contentDepth': this._elements.contentDepth,
+                "contentDepth": this._elements.contentDepth,
 
                 // The percentage of all content that the visitor can be
                 // assumed to have read.
-                'readingRatio': Math.round(this._elements.readingRatio * 100),
+                "readingRatio": Math.round(this._elements.readingRatio * 100),
 
                 // The percentage of all content that the visitor can be
                 // assumed to have seen ("scanned").
-                'scanningRatio': Math.round(this._elements.scanningRatio * 100)
+                "scanningRatio": Math.round(this._elements.scanningRatio * 100),
 
             };
 
@@ -630,8 +630,8 @@ Kntnt.EngagementMetrics = (() => {
 
     // Export the object `content` and the class `AbstractListener`.
     return {
-        'measurer': new Measurer(),
-        'AbstractListener': AbstractListener
+        "measurer": new Measurer(),
+        "AbstractListener": AbstractListener,
     };
 
 })();
