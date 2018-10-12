@@ -15,7 +15,7 @@ Kntnt.EngagementMetrics = (() => {
         return;
     }
 
-    // TODO: Remove dependency on jQuery by creating a $ obeject that has necessary methods.
+    // TODO: Remove dependency on jQuery by creating a $ object that has necessary methods.
     if (typeof jQuery === "undefined") {
         console.log("KntntEngagementMetrics can't run without jQuery.");
         return;
@@ -222,8 +222,6 @@ Kntnt.EngagementMetrics = (() => {
         }
 
         get scanningRatio() {
-            // TODO: HUR KAN scanningDepth > contentDepth
-            assert(this.scanningDepth <= this.contentDepth, "scanningDepth = " + this.scanningDepth + ", contentDepth = " + this.contentDepth);
             return this.scanningDepth / this.contentDepth;
         }
 
@@ -502,9 +500,7 @@ Kntnt.EngagementMetrics = (() => {
 
             // Periodically, tell elements to check if they are visible,
             // get data from elements and send it to listeners.
-            setInterval(() => {
-                this.beat();
-            }, this.settings.beatInterval);
+            this._intervalId = setInterval(() => this.beat(), this.settings.beatInterval);
 
             // Tell listens to start.
             this.listners.forEach((listener) => {
@@ -615,6 +611,12 @@ Kntnt.EngagementMetrics = (() => {
             this.listners.forEach((listener) => {
                 listener.update(metrics);
             });
+
+            // Return if not finished.
+            if (this._elements.readingRatio < 1 && this._elements.scanningRatio < 1) return;
+
+            // Stop beat; this script is done.
+            clearInterval(this._intervalId);
 
         }
 

@@ -137,19 +137,6 @@
             });
         }
 
-        // Given an object of key/values of property names in the settings
-        // object (keys) and property names in the metrics object (values),
-        // and a prefix to the slot numbers hold by the settings properties
-        // (i.e. 'dimension' and 'metrics'), this function returns
-        // a key/value-object where keys are Google Analytics' slot names for
-        // custom dimensions or metrics and values are their corresponding
-        // current values.
-        _gaCustomData(relations) {
-            return Object.assign(...Object.entries(relations).map(([slotName, metricName]) => {
-                return this.settings[slotName] ? {[this.settings[slotName]]: this.metrics[metricName]} : {};
-            }));
-        }
-
         // Start listening.
         run(settings) {
 
@@ -170,18 +157,9 @@
             this._title = document.getElementsByTagName("title")[0].innerHTML;
 
             // Start periodically reporting to Google Analytics.
-            setInterval(() => this.report(), this.settings.beatInterval);
+            this._intervalId = setInterval(() => this.report(), this.settings.beatInterval);
 
         }
-
-        // Returns string after substituting {0}, {1}, {2}, … with corresponding
-        // string from ...substitutions.
-        _format(string, ...substitutions) {
-            substitutions.forEach(function (substitution, index) {
-                string = string.replace(new RegExp(`\\{${index}\\}`, "g"), substitution);
-            });
-            return string;
-        };
 
         // Report to Google Analytics.
         report() {
@@ -196,7 +174,36 @@
                 this._send(this.gaScanningDepthEventNames[this.scanningDepthEventCounter++], this.metrics.scanningDepth);
             }
 
+            // Return if not finished.
+            if (this.metrics.readingRatio < 100 || this.metrics.scanningRatio < 100) return;
+
+            // Stop periodically reporting to Google Analytics;
+            // this script is done.
+            clearInterval(this._intervalId);
+
         }
+
+        // Given an object of key/values of property names in the settings
+        // object (keys) and property names in the metrics object (values),
+        // and a prefix to the slot numbers hold by the settings properties
+        // (i.e. 'dimension' and 'metrics'), this function returns
+        // a key/value-object where keys are Google Analytics' slot names for
+        // custom dimensions or metrics and values are their corresponding
+        // current values.
+        _gaCustomData(relations) {
+            return Object.assign(...Object.entries(relations).map(([slotName, metricName]) => {
+                return this.settings[slotName] ? {[this.settings[slotName]]: this.metrics[metricName]} : {};
+            }));
+        }
+
+        // Returns string after substituting {0}, {1}, {2}, … with corresponding
+        // string from ...substitutions.
+        _format(string, ...substitutions) {
+            substitutions.forEach(function (substitution, index) {
+                string = string.replace(new RegExp(`\\{${index}\\}`, "g"), substitution);
+            });
+            return string;
+        };
 
         _send(action, value) {
             this.send(action, this._title, value, {...this.gaDimensions, ...this.gaMetrics}, this.metrics.readingRatio < this.settings.gaBounceLimit);
