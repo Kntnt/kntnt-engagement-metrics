@@ -19,15 +19,13 @@
         kntnt_cip = {
             readingSpeed: 10000,
             visualize: true,
-            gaNumberReadingTimeEvents: 50,
-            gaNumberScanningDepthEvents: 4,
-            gaReadingTimeDimensionSlot: 1,
-            gaScanningDepthDimensionSlot: 2,
-            gaReadingTimeMetricSlot: 3,
-            gaReadingLengthMetricSlot: 4,
-            gaScanningDepthMetricSlot: 5,
-            gaReadingRatioMetricSlot: 6,
-            gaScanningRatioMetricSlot: 7
+            gaReadingTimeDimensionSlot: 'dimension1',
+            gaScanningDepthDimensionSlot: 'dimension2',
+            gaReadingTimeMetricSlot: 'metric3',
+            gaReadingLengthMetricSlot: 'metric4',
+            gaScanningDepthMetricSlot: 'metric5',
+            gaReadingRatioMetricSlot: 'metric6',
+            gaScanningRatioMetricSlot: 'metric7'
         };
     </script>
     <script type="text/javascript">jQuery(document).ready(() => { Kntnt.EngagementMetrics.measurer.run(kntnt_cip); });</script>

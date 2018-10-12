@@ -8,8 +8,8 @@
 
 (() => {
 
-    // Make sure Kntnt.EngagementMetrics.measurer exists to continue.
-    if (typeof Kntnt === 'undefined' || typeof Kntnt.EngagementMetrics === 'undefined' || typeof Kntnt.EngagementMetrics.measurer === 'undefined') return;
+    // Make sure Kntnt.EngagementMetrics.measurer exists.
+    if (typeof Kntnt === "undefined" || typeof Kntnt.EngagementMetrics === "undefined" || typeof Kntnt.EngagementMetrics.measurer === "undefined") return;
 
     class GoogleAnalyticsListener extends Kntnt.EngagementMetrics.AbstractListener {
 
@@ -20,108 +20,133 @@
             // Default values for missing arguments in the settings array.
             this.settings = {
 
-                // The name of the GA category.
-                gaCategory: 'Articles',
+                // An array of percentages. When the reading ratio has reached
+                // or exceeded a percentage, a reading time event is sent.
+                // An empty array disables scanning depth events.
+                gaReadingTimeEvents: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
 
-                // The maximum number of reading events. Set to 0 to disable.
-                // For each n in 1, 2, …, gaNumberReadingTimeEvents, an event
-                // will be sent about the time when the reading ration reaches
-                // n x p, where p is 100 / gaNumberReadingTimeEvents rounded
-                // to nearest integer. The event's action are named "Read p%".
-                // Thus, if gaNumberReadingTimeEvents is 10 (default),
-                // the actions will be named "Read 10%", "Read 20%", …,
-                // "Read 100%". The label is named as the article's title. The
-                // value is the number of seconds estimated spent on reading.
-                gaNumberReadingTimeEvents: 10,
+                // An array of percentages. When the scanning ratio has reached
+                // or exceeded a percentage, a reading time event is sent.
+                // An empty array disables scanning depth events.
+                gaScanningDepthEvents: [25, 50, 75, 100],
 
-                // The maximum number of scanning events. Set to 0 to disable.
-                // For each n in 1, 2, …, gaNumberScanningDepthEvents, an event
-                // will be sent about the time when the scanning ration reaches
-                // n x p, where p is 100 / gaNumberScanningDepthEvents rounded
-                // to nearest integer. The event's action are named
-                // "Scanned p%". Thus, if gaNumberReadingTimeEvents is
-                // 4 (default), the actions will be named "Scanned 25%",
-                // "Scanned 50%", …, "Scanned 100%". The label is named as
-                // the article's title. The value is the number of seconds
-                // estimated characters read.
-                gaNumberScanningDepthEvents: 4,
+                // The Google Analytics category name used by both
+                // the reading time events and the scanning epth events.
+                gaCategory: "Articles",
+
+                // The  Google Analytics action name used by the reading time
+                // event. The placeholder {0} is replaced with the highest
+                // percentage in gaReadingTimeEvents less than or equal
+                // to the current reading ratio.
+                gaReadingTimeEventName: "Reading {0}%",
+
+                // The  Google Analytics action name used by the scanning depth
+                // event. The placeholder {0} is replaced with the highest
+                // percentage in gaScanningDepthEvents less than or equal
+                // to the current scanning ratio.
+                gaScanningDepthEventName: "Scanning {0}%",
 
                 // When a reading time event is sent to GA, the customer
-                // dimension with this slot number (e.g. dimension1 if
-                // gaReadingTimeDimensionSlot == 1) is assigned the action's
-                // name (see above). Set gaReadingTimeDimensionSlot to 0 to
-                // disable (default).
-                gaReadingTimeDimensionSlot: 0,
+                // dimension with this name (e.g. dimension1) is assigned
+                // the event's name (see above). Leave empty to disable.
+                gaReadingTimeDimensionSlot: "",
 
-                // When a scanning depth event is sent to GA, the customer
-                // dimension with this slot number (e.g. dimension2 if
-                // gaReadingTimeDimensionSlot == 2) is assigned the action's
-                // name (see above). Set gaScanningDepthDimensionSlot to 0 to
-                // disable (default).
-                gaScanningDepthDimensionSlot: 0,
+                // When a scrolling depth event is sent to GA, the customer
+                // dimension with this name (e.g. dimension2) is assigned
+                // the event's name (see above). Leave empty to disable.
+                gaScanningDepthDimensionSlot: "",
 
                 // When an event is sent to GA, the customer metric with this
-                // slot number (e.g. metric1 if gaReadingTimeMetricSlot == 1)
-                // is assigned the current reading time in seconds.
-                // Set gaReadingTimeMetricSlot to 0 to disable (default).
-                gaReadingTimeMetricSlot: 0,
+                // name (e.g. metric1) is assigned the current reading time in
+                // seconds. Leave empty to disable.
+                gaReadingTimeMetricSlot: "",
 
                 // When an event is sent to GA, the customer metric with this
-                // slot number (e.g. metric2 if gaReadingLengthMetricSlot == 2)
-                // is assigned he current reading length in characters.
-                // Set gaReadingLengthMetricSlot to 0 to disable (default).
-                gaReadingLengthMetricSlot: 0,
+                // name (e.g. metric2) is assigned the current reading length
+                // in characters. Leave empty to disable.
+                gaReadingLengthMetricSlot: "",
 
                 // When an event is sent to GA, the customer metric with this
-                // slot number (e.g. metric3 if gaScanningDepthMetricSlot == 3)
-                // is assigned he current scanning depth in pixels.
-                // Set gaScanningDepthMetricSlot to 0 to disable (default).
-                gaScanningDepthMetricSlot: 0,
+                // name (e.g. metric3) is assigned the current scanning depth
+                // in pixels. Leave empty to disable.
+                gaScanningDepthMetricSlot: "",
 
                 // When an event is sent to GA, the customer metric with this
-                // slot number (e.g. metric4 if gaReadingRatioMetricSlot == 4)
-                // is assigned he current reading ratio in percentage.
-                // Set gaReadingRatioMetricSlot to 0 to disable (default).
-                gaReadingRatioMetricSlot: 0,
+                // name (e.g. metric4) is assigned the current reading ratio in
+                // percentage. Leave empty to disable.
+                gaReadingRatioMetricSlot: "",
 
                 // When an event is sent to GA, the customer metric with this
-                // slot number (e.g. metric5 if gaScanningRatioMetricSlot == 5)
-                // is assigned he current reading time in percentage.
-                // Set gaScanningRatioMetricSlot to 0 to disable (default).
-                gaScanningRatioMetricSlot: 0,
+                // name (e.g. metric5) is assigned the current reading time in
+                // percentage. Leave empty to disable.
+                gaScanningRatioMetricSlot: "",
 
                 // Minimum percentage read for non-bounce. That is, events
-                // sent up til but not including this reading ratio (in percent)
-                // are non-interactive, and thereafter interactive.
-                gaBounceLimit: 20,
+                // sent up til but not including this reading ratio (in
+                // percent) are non-interactive, and thereafter interactive.
+                gaBounceLimit: 10,
 
             };
 
+            // The function send(action, label, value, fields, nonInteraction)
+            // sends Google Analytics an event with the provided action, label
+            // and value. Category is set to settings.gaCategory. Fields should
+            // be a possible empty object with key/value pairs also sent to
+            // Google Analytics. The event is interactive if and only if
+            // nonInteraction == false.
             this.send = this._api();
 
+            // Counts the number of reading time events that have or should
+            // have been sent.
+            this.readingTimeEventCounter = 0;
+
+            // Counts the number of scanning depth events that have or should
+            // have been sent.
+            this.scanningDepthEventCounter = 0;
+
+            // Declaration of the action names of the reading time events.
+            // Is set in run().
+            this.gaReadingTimeEventNames = {};
+
+            // Declaration of the action names of the scanning depth events.
+            // Is set in run().
+            this.gaScanningDepthEventNames = {};
+
         }
 
+        // A possible empty key/value-object where keys are Google Analytics'
+        // slot names for custom dimensions and values are their corresponding
+        // current values.
         get gaDimensions() {
-            return this._join('dimension', {
-                'gaReadingTimeDimensionSlot': 'readingTime',
-                'gaScanningDepthDimensionSlot': 'scanningDepth'
+            return this._gaCustomData({
+                "gaReadingTimeDimensionSlot": "readingTime",
+                "gaScanningDepthDimensionSlot": "scanningDepth",
             });
         }
 
+        // A possible empty key/value-object where keys are Google Analytics'
+        // slot names for custom metrics and values are their corresponding
+        // current values.
         get gaMetrics() {
-            return this._join('metric', {
-                'gaReadingTimeMetricSlot': 'readingTime',
-                'gaReadingLengthMetricSlot': 'readingLength',
-                'gaScanningDepthMetricSlot': 'scanningDepth',
-                'gaReadingRatioMetricSlot': 'readingRatio',
-                'gaScanningRatioMetricSlot': 'scanningRatio'
+            return this._gaCustomData({
+                "gaReadingTimeMetricSlot": "readingTime",
+                "gaReadingLengthMetricSlot": "readingLength",
+                "gaScanningDepthMetricSlot": "scanningDepth",
+                "gaReadingRatioMetricSlot": "readingRatio",
+                "gaScanningRatioMetricSlot": "scanningRatio",
             });
         }
 
-        _join(prefix, obj) {
-            return Object.assign(...Object.entries(obj).map(([settingName, metricName]) => {
-                const slot = this.settings[settingName];
-                return slot > 0 ? {[prefix + slot]: this.metrics[metricName]} : {};
+        // Given an object of key/values of property names in the settings
+        // object (keys) and property names in the metrics object (values),
+        // and a prefix to the slot numbers hold by the settings properties
+        // (i.e. 'dimension' and 'metrics'), this function returns
+        // a key/value-object where keys are Google Analytics' slot names for
+        // custom dimensions or metrics and values are their corresponding
+        // current values.
+        _gaCustomData(relations) {
+            return Object.assign(...Object.entries(relations).map(([slotName, metricName]) => {
+                return this.settings[slotName] ? {[this.settings[slotName]]: this.metrics[metricName]} : {};
             }));
         }
 
@@ -131,21 +156,15 @@
             // Update settings.
             this.settings = {...this.settings, ...settings};
 
-            // Target to be reached before sending reading event.
-            if (this.settings.gaNumberReadingTimeEvents > 0) {
-                this._readingRatioTarget = 100 / this.settings.gaNumberReadingTimeEvents;
-            }
-            else {
-                this._readingRatioTarget = 101; // Will never be reached.
-            }
+            // Generate reading time event's names.
+            this.gaReadingTimeEventNames = this.settings.gaReadingTimeEvents.map((percentage) => {
+                return this._format(this.settings.gaReadingTimeEventName, percentage);
+            });
 
-            // Target to be reached before sending scanning event.
-            if (this.settings.gaNumberScanningDepthEvents > 0) {
-                this._scanningRatioTarget = 100 / this.settings.gaNumberScanningDepthEvents;
-            }
-            else {
-                this._scanningRatioTarget = 101; // Will never be reached.
-            }
+            // Generate scanning depth event's names.
+            this.gaScanningDepthEventNames = this.settings.gaScanningDepthEvents.map((percentage) => {
+                return this._format(this.settings.gaScanningDepthEventName, percentage);
+            });
 
             // The title of his article.
             this._title = document.getElementsByTagName("title")[0].innerHTML;
@@ -155,42 +174,27 @@
 
         }
 
-        // TODO: WHY IS THE SCANNING VALUE CONTINUING TO INCREASE AFTER 100%???
+        // Returns string after substituting {0}, {1}, {2}, … with corresponding
+        // string from ...substitutions.
+        _format(string, ...substitutions) {
+            substitutions.forEach(function (substitution, index) {
+                string = string.replace(new RegExp(`\\{${index}\\}`, "g"), substitution);
+            });
+            return string;
+        };
+
+        // Report to Google Analytics.
         report() {
-            this._reportReadingTime();
-            this._reportScanningTime();
-        }
 
-        _reportReadingTime() {
-
-            // Do nothing if the reading ration has not been reached.
-            if (this.metrics.readingRatio < this._readingRatioTarget) return;
-
-            // Increment target; previous target has been reached.
-            this._readingRatioTarget += 100 / this.settings.gaNumberReadingTimeEvents;
-
-            // Send to Google Analytics.
-            this._send("Read " + Math.round(this._readingRatioTarget) + "%", this.metrics.readingTime);
-
-        }
-
-        _reportScanningTime() {
-
-            // Do nothing if the scanning ration has not been reached.
-            if (this.metrics.scanningRatio < this._scanningRatioTarget) return;
-
-            // Since the scanning ratio might "jump" due to fast scroll, we
-            // might need to increase the target more han just one increment.
-            do {
-
-                // Increment target; previous target has been reached.
-                this._scanningRatioTarget += 100 / this.settings.gaNumberScanningDepthEvents;
-
+            // Report reading time.
+            while (this.metrics.readingRatio >= this.settings.gaReadingTimeEvents[this.readingTimeEventCounter]) {
+                this._send(this.gaReadingTimeEventNames[this.readingTimeEventCounter++], this.metrics.readingTime);
             }
-            while (this.metrics.scanningRatio >= this._scanningRatioTarget);
 
-            // Send to Google Analytics.
-            this._send("Scanned " + Math.round(this._scanningRatioTarget) + "%", this.metrics.scanningDepth);
+            // Report scanning depth.
+            while (this.metrics.scanningRatio >= this.settings.gaScanningDepthEvents[this.scanningDepthEventCounter]) {
+                this._send(this.gaScanningDepthEventNames[this.scanningDepthEventCounter++], this.metrics.scanningDepth);
+            }
 
         }
 
@@ -199,13 +203,14 @@
         }
 
         _api() {
-            if (typeof gtag === 'function') {
+            if (typeof gtag === "function") {
+                _redoConfig();
                 return this._sendGTag;
             }
-            else if (typeof ga === 'function') {
+            else if (typeof ga === "function") {
                 return this._sendGA;
             }
-            else if (typeof window['dataLayer'] !== "undefined" && typeof window['dataLayer'].push === "function") {
+            else if (typeof dataLayer !== "undefined" && dataLayer.push === "function") {
                 return this._sendDataLayer;
             }
             else {
@@ -214,45 +219,44 @@
         }
 
         // Google Tag Manager tracking
-        // TODO: NEEDS WORK
         _sendDataLayer(action, label, value, fields, nonInteraction) {
-            window['dataLayer'].push({
-                'event': this.settings.gaAction,
-                'gaCategory': this.settings.gaCategory,
-                'gaAction': this.settings.gaAction,
-                'label': label,
-                'value': value,
-                'eventNonInteraction': nonInteraction
+            dataLayer.push({
+                "event": "gaEvent",
+                "eventCategory": this.settings.gaCategory,
+                "eventAction": label,
+                "eventLabel": label,
+                "eventValue": value,
+                "eventNonInteraction": nonInteraction,
+                ...fields,
             });
         }
 
         // Global site tag tracking
-        // TODO: NEEDS WORK
         _sendGTag(action, label, value, fields, nonInteraction) {
-            gtag('event', action, {
-                'event_category': this.settings.gaCategory,
-                'event_label': label,
-                'value': value,
-                'non_interaction': nonInteraction
+            gtag("event", action, {
+                "event_category": this.settings.gaCategory,
+                "event_label": label,
+                "value": value,
+                "non_interaction": nonInteraction,
+                ...fields,
             });
         }
 
         // Google Analytics Universal tracking
         _sendGA(action, label, value, fields, nonInteraction) {
             fields.nonInteraction = nonInteraction;
-            ga('send', 'event', this.settings.gaCategory, action, label, value, fields);
+            ga("send", "event", this.settings.gaCategory, action, label, value, fields);
         }
 
         // Default when no tracking code is found.
         _sendConsole(action, label, value, fields, nonInteraction) {
             console.log("Google Analytics tracking code missing.\n" + JSON.stringify({
-                'command': 'event',
-                'gaCategory': this.settings.gaCategory,
-                'gaAction': action,
-                'label': label,
-                'value': value,
-                'fields': fields,
-                'nonInteraction': nonInteraction
+                "category": this.settings.gaCategory,
+                "action": action,
+                "label": label,
+                "value": value,
+                "nonInteraction": nonInteraction,
+                ...fields,
             }, null, 2));
         }
 
