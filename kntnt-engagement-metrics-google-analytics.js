@@ -31,7 +31,7 @@
                 gaScanningDepthEvents: [25, 50, 75, 100],
 
                 // The Google Analytics category name used by both
-                // the reading time events and the scanning epth events.
+                // the reading time events and the scanning depth events.
                 gaCategory: "Articles",
 
                 // The  Google Analytics action name used by the reading time
@@ -204,7 +204,6 @@
 
         _api() {
             if (typeof gtag === "function") {
-                _redoConfig();
                 return this._sendGTag;
             }
             else if (typeof ga === "function") {
