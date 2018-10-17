@@ -1,13 +1,13 @@
-const presets = [
-  [
-    "@babel/env",
-    {
-      targets: {
-        "browsers": ["defaults"]
+module.exports = {
+  presets: [
+    [
+      "@babel/env",
+      {
+        targets: {
+          "browsers": ["defaults"],
+        },
+        useBuiltIns: "usage",
       },
-      useBuiltIns: "usage",
-    },
+    ],
   ],
-];
-
-module.exports = { presets };
+};
