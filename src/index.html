@@ -6,17 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/3.1.0/jquery.min.js"></script>
     <script type="text/javascript">jQuery.noConflict();</script>
-    <script type="module" src="js/kntnt-engagement-metrics.js"></script><!-- FOR DEVELOPMENT -->
-    <!-- script type="text/javascript" src="js/kntnt-engagement-metrics.min.js"></script --><!-- FOR PRODUCTION -->
+    <script type="module" src="js/kntnt-engagement-metrics.js"></script>
     <script type="text/javascript">
-      /* This will be provided by WordPress */
+      /* For demonstration purpose. */
       kntnt_cip = {
         readingSpeed: 10000,
         visualize: true,
       };
     </script>
-    <script type="module">Kntnt.EngagementMetrics.measurer.run(kntnt_cip);</script><!-- FOR DEVELOPMENT -->
-    <!-- script type="text/javascript">jQuery(document).ready(() => { Kntnt.EngagementMetrics.measurer.run(kntnt_cip); });</script --><!-- FOR PRODUCTION -->
+    <script type="module">Kntnt.EngagementMetrics.measurer.run(kntnt_cip);</script>
 </head>
 <body>
 <p>Go to chrome://flags/#enable-module-scripts-dynamic-import and enable ECMAScript 6 modules dynamic import in Chrome and restart.</p>
