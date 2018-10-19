@@ -1,6 +1,6 @@
 {
   "name": "kntnt-engagement-metrics",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "This is my project",
   "main": "dist/js/kntnt-engagement-metrics.min.js",
   "scripts": {
@@ -11,14 +11,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com:Kntnt/kntnt-engagement-metrics"
+    "url": "git+ssh://git@bitbucket.org:kntnt/kntnt-engagement-metrics.git"
   },
   "author": "Thomas Barregren <thomas@kntnt.com>",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/Kntnt/kntnt-engagement-metrics/issues"
+    "url": "https://bitbucket.org/kntnt/kntnt-engagement-metrics/issues"
   },
-  "homepage": "https://github.com/Kntnt/kntnt-engagement-metrics#readme",
+  "homepage": "https://bitbucket.org/kntnt/kntnt-engagement-metrics/src/master/#markdown-header-kntnt-engagement-metrics",
   "devDependencies": {
     "@babel/core": "^7.1.2",
     "@babel/preset-env": "^7.1.0",
