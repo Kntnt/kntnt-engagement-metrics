@@ -86,7 +86,7 @@ export class Measurer {
 
     // Periodically, tell elements to check if they are visible,
     // get data from elements and send it to listeners.
-    this._intervalId = setInterval(() => this.beat(), this.settings.beatInterval);
+    this._intervalId = window.setInterval(() => this.beat(), this.settings.beatInterval);
 
     // Tell listens to start.
     this.listners.forEach((listener) => {
@@ -202,7 +202,7 @@ export class Measurer {
     if (this._elements.readingRatio < 1 && this._elements.scanningRatio < 1) return;
 
     // Stop beat; this script is done.
-    clearInterval(this._intervalId);
+    window.clearInterval(this._intervalId);
 
   }
 
