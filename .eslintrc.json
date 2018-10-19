@@ -3,30 +3,30 @@
     "browser": true,
     "es6": true
   },
-  "globals": {
-    "jQuery": false
-  },
-  "extends": "eslint:recommended",
+  "extends": "airbnb-base",
   "parserOptions": {
     "ecmaVersion": 2015,
     "sourceType": "module"
   },
   "rules": {
-    "indent": [
+    "import/extensions": ["error", "always"],
+    "max-len": [
       "error",
-      2
+      {
+        "code": 999,
+        "comments": 80,
+        "ignoreTrailingComments": true
+      }
     ],
-    "linebreak-style": [
+    "padded-blocks": [
       "error",
-      "unix"
+      {
+        "classes": "always"
+      }
     ],
-    "quotes": [
+    "brace-style": [
       "error",
-      "double"
-    ],
-    "semi": [
-      "error",
-      "always"
+      "stroustrup"
     ]
   }
 }
