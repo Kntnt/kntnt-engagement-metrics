@@ -1,19 +1,19 @@
-import window from "./window.js";
-import $ from "./dom-query.js";
-import { AbstractListener } from "./abstract-listener.js";
-import { Viewport } from "./viewport.js";
-import { Element } from "./element.js";
+import window from './window.js';
+import $ from './dom-query.js';
+import AbstractListener from './abstract-listener.js';
+import Viewport from './viewport.js';
+import Element from './element.js';
 
-export class Measurer {
+export default class Measurer {
 
-  constructor () {
+  constructor() {
 
     // Default values for missing arguments in the settings array.
     this.settings = {
 
       // A string with comma separated JQuery selectors for
       // the elements to tracked.
-      selectors: "p",
+      selectors: 'p',
 
       // Average number of characters read per minute.
       readingSpeed: 863,
@@ -50,14 +50,14 @@ export class Measurer {
 
   }
 
-  addListener (listener) {
+  addListener(listener) {
     if (!(listener instanceof AbstractListener)) {
-      throw new Error("A listener must inherit AbstractListener");
+      throw new Error('A listener must inherit AbstractListener');
     }
     this.listners.push(listener);
   }
 
-  run (settings = []) {
+  run(settings = []) {
 
     // If a settings object is provided, it is stored without modifying
     // or deleting any property. Only default values for missing
@@ -66,27 +66,27 @@ export class Measurer {
     this.settings = Object.assign({}, this.settings, settings); // Cannot use this._settings = {...this._settings, ...settings} because Babel don't yet support literal object spreading introduced in ES2018.
 
     // Create timers for each element matching the provided selectors.
-    const viewport = new Viewport;
+    const viewport = new Viewport();
     $(this.settings.selectors).get().reverse().forEach((element) => {
-      this._elements = new Element(element, this.settings.readingSpeed, this._elements, viewport);
+      this.elements = new Element(element, this.settings.readingSpeed, this.elements, viewport);
     });
 
     // Initially start/stop timers based on visibility.
     this.handleVisibilityChange();
 
     // Allow timers to run only when visible.
-    document.addEventListener("visibilitychange", () => {
+    document.addEventListener('visibilitychange', () => {
       this.handleVisibilityChange();
     }, false);
 
     // Allow timers only when there is no scroll.
-    document.addEventListener("scroll", () => {
+    document.addEventListener('scroll', () => {
       this.handleScroll();
     }, false);
 
     // Periodically, tell elements to check if they are visible,
     // get data from elements and send it to listeners.
-    this._intervalId = window.setInterval(() => this.beat(), this.settings.beatInterval);
+    this.intervalId = window.setInterval(() => this.beat(), this.settings.beatInterval);
 
     // Tell listens to start.
     this.listners.forEach((listener) => {
@@ -95,8 +95,8 @@ export class Measurer {
 
   }
 
-  handleVisibilityChange () {
-    if (document.visibilityState === "visible") {
+  handleVisibilityChange() {
+    if (document.visibilityState === 'visible') {
       this.resumeTimers();
     }
     else {
@@ -104,14 +104,14 @@ export class Measurer {
     }
   }
 
-  handleScroll () {
+  handleScroll() {
 
     // Prepare this event handler and make note of time and scroll
     // position if this is the very first scroll event captured.
-    if (!this._scrollT) {
-      this._$window = $(window);
-      this._scrollY = this._$window.scrollTop();
-      this._scrollT = Date.now();
+    if (!this.scrollT) {
+      this.$window = $(window);
+      this.scrollY = this.$window.scrollTop();
+      this.scrollT = Date.now();
       return;
     }
 
@@ -119,18 +119,17 @@ export class Measurer {
     // calculation. This is necessary to get the average scroll
     // speed rather than the momentarily ditto, and to not bog down
     // the browser with too much calculations.
-    if (Date.now() - this._scrollT < this.settings.movingAverageTime) return;
+    if (Date.now() - this.scrollT < this.settings.movingAverageTime) return;
 
-    // Make a note of the old and new time
-    const scrollT = this._scrollT;
-    this._scrollT = Date.now();
+    // Make a note of old time and scroll position
+    const { scrollT, scrollY } = this;
 
-    // Make a note of the old and new scroll position
-    const scrollY = this._scrollY;
-    this._scrollY = this._$window.scrollTop();
+    // Make a note of new time and scroll position
+    this.scrollT = Date.now();
+    this.scrollY = this.$window.scrollTop();
 
     // Calculate the scroll speed as pixels per seconds.
-    const scrollSpeed = Math.abs(1000 * (this._scrollY - scrollY) / (this._scrollT - scrollT));
+    const scrollSpeed = Math.abs(1000 * (this.scrollY - scrollY) / (this.scrollT - scrollT));
 
     // Very slow scroll doesn't count as scroll. This is necessary
     // to don't miss people reading while slowly scrolling, and to
@@ -150,46 +149,46 @@ export class Measurer {
 
   }
 
-  beat () {
+  beat() {
 
     // Tell all elements to update.
-    this._elements.update();
+    this.elements.update();
 
     // If visualizing is enabled, tell all elements to visualize
     // their current state.
-    if (this.settings.visualize) this._elements.visualizeState();
+    if (this.settings.visualize) this.elements.visualizeState();
 
     // Get metrics about elements.
     const metrics = {
 
       // The estimated time in seconds a visitor has spent
       // on reading content.
-      "readingTime": Math.round(this._elements.readingTime / 60),
+      readingTime: Math.round(this.elements.readingTime / 60),
 
       // The estimated time in seconds that a visitor need
       // to read the whole content.
-      "contentTime": Math.round(this._elements.contentTime / 60),
+      contentTime: Math.round(this.elements.contentTime / 60),
 
       // The estimated number of characters a visitor has read.
-      "readingLength": this._elements.readingLength,
+      readingLength: this.elements.readingLength,
 
       // The number of characters of the whole content.
-      "contentLength": this._elements.contentLength,
+      contentLength: this.elements.contentLength,
 
       // The number of vertical pixels a visitors may be assumed
       // to have read or scanned.
-      "scanningDepth": this._elements.scanningDepth,
+      scanningDepth: this.elements.scanningDepth,
 
       // The number of vertical pixels of the content.
-      "contentDepth": this._elements.contentDepth,
+      contentDepth: this.elements.contentDepth,
 
       // The percentage of all content that the visitor can be
       // assumed to have read.
-      "readingRatio": Math.round(this._elements.readingRatio * 100),
+      readingRatio: Math.round(this.elements.readingRatio * 100),
 
       // The percentage of all content that the visitor can be
       // assumed to have seen ("scanned").
-      "scanningRatio": Math.round(this._elements.scanningRatio * 100),
+      scanningRatio: Math.round(this.elements.scanningRatio * 100),
 
     };
 
@@ -199,19 +198,19 @@ export class Measurer {
     });
 
     // Return if not finished.
-    if (this._elements.readingRatio < 1 && this._elements.scanningRatio < 1) return;
+    if (this.elements.readingRatio < 1 && this.elements.scanningRatio < 1) return;
 
     // Stop beat; this script is done.
-    window.clearInterval(this._intervalId);
+    window.clearInterval(this.intervalId);
 
   }
 
-  pauseTimers () {
-    this._elements.pause();
+  pauseTimers() {
+    this.elements.pause();
   }
 
-  resumeTimers () {
-    this._elements.resume();
+  resumeTimers() {
+    this.elements.resume();
   }
 
 }

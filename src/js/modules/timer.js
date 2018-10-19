@@ -1,6 +1,6 @@
-export class Timer {
+export default class Timer {
 
-  constructor (stopTime) {
+  constructor(stopTime) {
 
     // The time when the timer should stop itself.
     this.stopTime = stopTime;
@@ -22,50 +22,50 @@ export class Timer {
     this.time = 0;
 
     // Private.
-    this._targetRatio = 0;
+    this.targetRatioValue = 0;
 
     // Private.
-    this._tickStartTime = null;
+    this.tickStartTime = null;
 
   }
 
   // Sets the ratio between the time of this timer and its max time
   // at which the current target is reached.
-  set targetRatio (targetRatio) {
-    this._targetRatio = targetRatio;
+  set targetRatio(targetRatio) {
+    this.targetRatioValue = targetRatio;
     if (this.isTargetReached) this.stop();
   }
 
   // Returns true if this timer has reached its current target as
   // expressed by the target ratio.
-  get isTargetReached () {
-    return this.time >= this._targetRatio * this.stopTime;
+  get isTargetReached() {
+    return this.time >= this.targetRatioValue * this.stopTime;
   }
 
   // Returns true if this timer will advanced when tick() is called.
-  get isActive () {
+  get isActive() {
     return !(this.isPaused || this.isTargetReached || this.isFinished);
   }
 
   // Returns true if this timer has a running tick.
-  get isRunning () {
-    return this._tickStartTime !== null;
+  get isRunning() {
+    return this.tickStartTime !== null;
   }
 
-  pause () {
+  pause() {
     this.isPaused = true;
     this.stop();
   }
 
-  resume () {
+  resume() {
     this.isPaused = false;
   }
 
-  stop () {
-    this._tickStartTime = null;
+  stop() {
+    this.tickStartTime = null;
   }
 
-  tick () {
+  tick() {
 
     // Return if this timer doesn't run.
     if (!this.isActive) return;
@@ -74,11 +74,11 @@ export class Timer {
     const now = Date.now();
 
     // Make a note of the start time of the previous tick.
-    const tickStartTime = this._tickStartTime;
+    const { tickStartTime } = this;
 
     // Set the start time of the next tick.
     // The start time is residual time before now.
-    this._tickStartTime = now - this.residual;
+    this.tickStartTime = now - this.residual;
 
     // The setBackTime is now consumed and must therefore be reset.
     this.residual = 0;
