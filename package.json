@@ -6,7 +6,8 @@
   "scripts": {
     "build": "npx rollup -c",
     "build-production": "NODE_ENV=production npx rollup -c",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "deploy": "aws s3api put-object --bucket kntnt --acl public-read --key kntnt-engagement-metrics.min.js --body dist/js/kntnt-engagement-metrics.min.js"
   },
   "repository": {
     "type": "git",
