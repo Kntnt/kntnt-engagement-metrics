@@ -1,7 +1,7 @@
 {
   "name": "kntnt-engagement-metrics",
   "version": "1.0.0",
-  "description": "This is my project",
+  "description": "Engagement Metrics by Kntnt",
   "main": "dist/js/kntnt-engagement-metrics.min.js",
   "scripts": {
     "build": "npx rollup -c",
@@ -14,7 +14,7 @@
     "url": "git+ssh://git@bitbucket.org:kntnt/kntnt-engagement-metrics.git"
   },
   "author": "Thomas Barregren <thomas@kntnt.com>",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "bugs": {
     "url": "https://bitbucket.org/kntnt/kntnt-engagement-metrics/issues"
   },
