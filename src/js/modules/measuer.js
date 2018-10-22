@@ -1,4 +1,5 @@
 import window from './window.js';
+import document from './document.js';
 import $ from './dom-query.js';
 import AbstractListener from './abstract-listener.js';
 import Viewport from './viewport.js';
