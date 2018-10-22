@@ -4,10 +4,7 @@ module.exports = {
       '@babel/env',
       {
         targets: {
-          browsers: [
-            'last 2 versions',
-            'IE >= 11',
-          ],
+          browsers: ['defaults'],
         },
         useBuiltIns: false, // Use Polyfill.io instead!
       },
