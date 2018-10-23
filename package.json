@@ -4,8 +4,9 @@
   "description": "Engagement Metrics by Kntnt",
   "main": "dist/js/kntnt-engagement-metrics.min.js",
   "scripts": {
-    "build": "npx rollup -c",
-    "build-production": "NODE_ENV=production npx rollup -c",
+    "html-copy": "npx cpy src/index.html dist/ && npx replace kntnt-engagement-metrics.js kntnt-engagement-metrics.min.js dist/index.html",
+    "build": "npx rollup -c && npm run html-copy",
+    "build-production": "NODE_ENV=production npm run build",
     "test": "echo \"Error: no test specified\" && exit 1",
     "deploy": "aws s3api put-object --bucket kntnt --acl public-read --key kntnt-engagement-metrics.min.js --body dist/js/kntnt-engagement-metrics.min.js"
   },
@@ -22,9 +23,11 @@
   "devDependencies": {
     "@babel/core": "^7.1.2",
     "@babel/preset-env": "^7.1.0",
+    "cpy-cli": "^2.0.0",
     "eslint": "^5.7.0",
     "eslint-config-airbnb-base": "^13.1.0",
     "eslint-plugin-import": "^2.14.0",
+    "replace": "^1.0.0",
     "rollup": "^0.66.6",
     "rollup-plugin-babel": "^4.0.3",
     "rollup-plugin-commonjs": "^9.2.0",

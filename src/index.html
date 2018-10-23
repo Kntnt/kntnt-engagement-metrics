@@ -9,15 +9,17 @@
       kntntPolyfill.isReady = true;
     }
     kntntPolyfill.isReady = false;
-    kntntPolyfill.whenReady = function (callback, pollInterval) {
-      var timer;
+    kntntPolyfill.whenReady = function (callback, pollInterval, maxPolls) {
+      var timer = setInterval(startIfReady, pollInterval);
+      var counter = maxPolls;
       function startIfReady() {
-        if (kntntPolyfill.isReady) {
+        if (kntntPolyfill.isReady || count === 0) {
+          console.log(count);
           clearInterval(timer);
           callback();
         }
+        maxPolls -= 1;
       }
-      timer = setInterval(startIfReady, pollInterval);
       startIfReady();
     };
   </script>
@@ -34,7 +36,7 @@
   </script>
   <script type="text/javascript">
     jQuery(document).ready(function () {
-      kntntPolyfill.whenReady(function () {Kntnt.EngagementMetrics.measurer.run(kntnt_cip);}, 50);
+      kntntPolyfill.whenReady(function () { Kntnt.EngagementMetrics.measurer.run(kntnt_cip) }, 50, 20);
     });
   </script>
 </head>
