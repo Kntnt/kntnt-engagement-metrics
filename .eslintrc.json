@@ -9,7 +9,7 @@
     "sourceType": "module"
   },
   "rules": {
-    "import/extensions": ["error", "always"],
+    "import/extensions": ["error", "ignorePackages"],
     "max-len": [
       "error",
       {
