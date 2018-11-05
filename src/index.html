@@ -4,26 +4,6 @@
   <title>Test</title>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <script>
-    function kntntPolyfill() {
-      kntntPolyfill.isReady = true;
-    }
-    kntntPolyfill.isReady = false;
-    kntntPolyfill.whenReady = function (callback, pollInterval, maxPolls) {
-      var timer = setInterval(startIfReady, pollInterval);
-      var counter = maxPolls;
-      function startIfReady() {
-        if (kntntPolyfill.isReady || count === 0) {
-          console.log(count);
-          clearInterval(timer);
-          callback();
-        }
-        maxPolls -= 1;
-      }
-      startIfReady();
-    };
-  </script>
-  <script src="https://cdn.polyfill.io/v2/polyfill.min.js?callback=kntntPolyfill" defer async></script>
   <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/jquery/3.1.0/jquery.min.js"></script>
   <script type="text/javascript">jQuery.noConflict();</script>
   <script type="module" src="js/kntnt-engagement-metrics.js"></script>
@@ -36,7 +16,7 @@
   </script>
   <script type="text/javascript">
     jQuery(document).ready(function () {
-      kntntPolyfill.whenReady(function () { Kntnt.EngagementMetrics.measurer.run(kntnt_cip) }, 50, 20);
+      Kntnt.EngagementMetrics.measurer.run(kntnt_cip);
     });
   </script>
 </head>

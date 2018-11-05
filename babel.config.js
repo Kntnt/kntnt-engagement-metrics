@@ -6,7 +6,7 @@ module.exports = {
         targets: {
           browsers: ['defaults'],
         },
-        useBuiltIns: false, // Use Polyfill.io instead!
+        useBuiltIns: 'usage',
       },
     ],
   ],
