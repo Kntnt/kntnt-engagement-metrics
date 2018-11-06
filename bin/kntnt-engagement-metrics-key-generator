@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+
+read -p "Customer's domain (e.g. www.example.com): " CUSTOMER_DOMAIN
+read -p "Version (e.g. 1.0.0):                     " VERSION
+
+DISTRIBUTION=d1zfh4ebmuaqr4
+ID=APKAJFPWRUHBMI5LKE3Q
+EXPIRES=2147483647
+
+URL="https://$DISTRIBUTION.cloudfront.net/kntnt-engagement-metrics/$VERSION/kntnt-engagement-metrics.min.js?domain=$CUSTOMER_DOMAIN"
+
+
+UMASK=$(umask)
+
+umask 077
+file=$(mktemp)
+
+cat <<EOT > $file
+[private key removed from the repository history on 2026-12-02]
+EOT
+
+echo -e "\n\nAPI ID:\n\n$ID\n"
+echo -e "API KEY:\n"
+aws cloudfront sign --url $URL --key-pair-id $ID --private-key file://$file --date-less-than $EXPIRES | gsed -r 's/.*Signature=(.*)&.*/\1/'
+echo -e "\n\n"
+
+rm "${file}"
+umask $UMASK
+
