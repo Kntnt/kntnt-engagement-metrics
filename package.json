@@ -9,7 +9,7 @@
     "build-production": "NODE_ENV=production npm run build",
     "test": "echo \"Error: no test specified\" && exit 1",
     "staging": "scp -r dist staging:",
-    "deploy": "aws s3api put-object --bucket kntnt --acl public-read --key downloads/private/aePh0ieR/kntnt-engagement-metrics.min.js --body dist/js/kntnt-engagement-metrics.min.js"
+    "deploy": "aws s3api put-object --bucket kntnt --key cdn/kntnt-engagement-metrics/1.0.0/kntnt-engagement-metrics.min.js --body dist/js/kntnt-engagement-metrics.min.js"
   },
   "repository": {
     "type": "git",
