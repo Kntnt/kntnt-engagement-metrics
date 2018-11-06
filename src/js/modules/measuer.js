@@ -199,7 +199,7 @@ export default class Measurer {
     });
 
     // Return if not finished.
-    if (this.elements.readingRatio < 1 && this.elements.scanningRatio < 1) return;
+    if (this.elements.readingRatio < 1 || this.elements.scanningRatio < 1) return;
 
     // Stop beat; this script is done.
     window.clearInterval(this.intervalId);
