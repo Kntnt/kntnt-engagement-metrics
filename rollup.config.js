@@ -11,7 +11,7 @@ export default {
   output: {
     file: 'dist/js/kntnt-engagement-metrics.min.js',
     format: 'iife',
-    sourcemap: true,
+    sourcemap: false,
   },
 
   plugins: [
