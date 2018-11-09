@@ -1,16 +1,50 @@
 #!/usr/bin/env bash
 
-read -p "Customer's domain (e.g. www.example.com): " CUSTOMER_DOMAIN
-read -p "Version (e.g. 1.0.0):                     " VERSION
-
+VERSION=1.0.0
 DISTRIBUTION=d1zfh4ebmuaqr4
 ID=APKAJFPWRUHBMI5LKE3Q
 EXPIRES=2147483647
+FULL_URL=false
+
+function helpmsg {
+      echo "Usage:"
+      echo "  $0 [options]"
+      echo "  $0 [options] customer_domain"
+      echo
+      echo "Options:"
+      echo "  -h Show this message"
+      echo "  -f Print the full URL instead of the API ID and API KEY."
+      echo "  -v Version to be used (default is $VERSION)"
+      exit
+}
+
+while getopts ":fv:h" opt; do
+  case $opt in
+    f)
+     FULL_URL=true
+      ;;
+    v)
+     VERSION="$OPTARG"
+      ;;
+    h)
+     helpmsg
+      ;;
+    \?)
+      echo "Invalid option: -$OPTARG" >&2
+      helpmsg
+      ;;
+  esac
+done
+
+shift $((OPTIND-1))
+
+if [ $# -eq 0 ]; then
+  read -p "Customer's domain (e.g. www.example.com): " CUSTOMER_DOMAIN
+else
+  CUSTOMER_DOMAIN=$1
+fi
 
 URL="https://$DISTRIBUTION.cloudfront.net/kntnt-engagement-metrics/$VERSION/kntnt-engagement-metrics.min.js?domain=$CUSTOMER_DOMAIN"
-
-
-UMASK=$(umask)
 
 umask 077
 file=$(mktemp)
@@ -19,11 +53,19 @@ cat <<EOT > $file
 [private key removed from the repository history on 2026-12-02]
 EOT
 
-echo -e "\n\nAPI ID:\n\n$ID\n"
-echo -e "API KEY:\n"
-aws cloudfront sign --url $URL --key-pair-id $ID --private-key file://$file --date-less-than $EXPIRES | gsed -r 's/.*Signature=(.*)&.*/\1/'
-echo -e "\n\n"
+URL=$(aws cloudfront sign --url "$URL" --key-pair-id "$ID" --private-key file://$file --date-less-than "$EXPIRES")
 
 rm "${file}"
-umask $UMASK
 
+if [ "$FULL_URL" = true ]; then
+
+  echo $URL
+
+else
+
+  echo -e "\n\nAPI ID:\n\n$ID\n"
+  echo -e "API KEY:\n"
+  echo $URL | gsed -r 's/.*Signature=(.*)&.*/\1/'
+  echo -e "\n\n"
+
+fi
