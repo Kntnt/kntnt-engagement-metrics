@@ -64,8 +64,8 @@ if [ "$FULL_URL" = true ]; then
 
 else
 
-  echo -e "\n\nAPI ID:\n\n$ID\n"
-  echo -e "API KEY:\n"
+  echo -e "\n\nAPI ID:\n\n$ID"
+  echo -e "\n\nAPI KEY:\n"
   echo $URL | gsed -r 's/.*Signature=(.*)&.*/\1/'
   echo -e "\n\n"
 
