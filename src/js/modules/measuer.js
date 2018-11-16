@@ -152,6 +152,9 @@ export default class Measurer {
 
   beat() {
 
+    // Nothing to do if there is no elements.
+    if (!this.elements) return;
+
     // Tell all elements to update.
     this.elements.update();
 
@@ -207,11 +210,15 @@ export default class Measurer {
   }
 
   pauseTimers() {
-    this.elements.pause();
+    if (this.elements) {
+      this.elements.pause();
+    }
   }
 
   resumeTimers() {
-    this.elements.resume();
+    if (this.elements) {
+      this.elements.resume();
+    }
   }
 
 }
