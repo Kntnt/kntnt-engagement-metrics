@@ -13,12 +13,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@bitbucket.org:konzilo/konzilo-engagement-metrics.git"
+    "url": "git+ssh://git@bitbucket.org:kntnt/konzilo-engagement-metrics.git"
   },
   "author": "Thomas Barregren <thomas@konzilo.com>",
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://bitbucket.org/konzilo/konzilo-engagement-metrics/issues"
+    "url": "https://bitbucket.org/kntnt/konzilo-engagement-metrics/src/master/"
   },
   "homepage": "https://bitbucket.org/konzilo/konzilo-engagement-metrics/src/master/#markdown-header-konzilo-engagement-metrics",
   "devDependencies": {
