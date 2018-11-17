@@ -6,14 +6,14 @@ if (typeof window === 'undefined') {
   throw new Error('Not running in a web browser?');
 }
 
-// Make sure there is a global variable Kntnt acting as namespace.
-if (typeof window.Kntnt === 'undefined') {
-  window.Kntnt = {};
+// Make sure there is a global variable Konzilo acting as namespace.
+if (typeof window.Konzilo === 'undefined') {
+  window.Konzilo = {};
 }
 
 // Add the "sub-namespace" EngagementMetrics containing a measurer object
 // and the AbstractListener class.
-window.Kntnt.EngagementMetrics = {
+window.Konzilo.EngagementMetrics = {
   measurer: new Measurer(),
   AbstractListener,
 };
