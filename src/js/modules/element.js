@@ -151,11 +151,11 @@ export default class Element {
       this.$element.css('outline', '1px solid green');
 
       // Remove previous highlighting of text (if any).
-      const $span = this.$element.find('.kntnt-ee-visualize-state');
+      const $span = this.$element.find('.konzilo-ee-visualize-state');
       $span.replaceWith($span.contents());
 
       // Highlight the whole paragraph.
-      this.$element.wrapInner('<span class="kntnt-ee-visualize-state" style="background-color: SpringGreen"></span>');
+      this.$element.wrapInner('<span class="konzilo-ee-visualize-state" style="background-color: SpringGreen"></span>');
 
     }
     else if (this.timer.isPaused) {
@@ -170,13 +170,13 @@ export default class Element {
       this.$element.css('outline', '1px solid gold');
 
       // Remove previous highlighting of text (if any).
-      const $span = this.$element.find('.kntnt-ee-visualize-state');
+      const $span = this.$element.find('.konzilo-ee-visualize-state');
       $span.replaceWith($span.contents());
 
       // Highlight the expected read text.
       const pos = Math.round(this.timer.time * this.readingSpeed);
       const html = this.$element.html();
-      this.$element.html(`<span class="kntnt-ee-visualize-state" style="background-color: yellow">${html.slice(0, pos)}</span>${html.slice(pos)}`);
+      this.$element.html(`<span class="konzilo-ee-visualize-state" style="background-color: yellow">${html.slice(0, pos)}</span>${html.slice(pos)}`);
 
     }
     else {

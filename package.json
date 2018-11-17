@@ -1,26 +1,26 @@
 {
-  "name": "kntnt-engagement-metrics",
+  "name": "konzilo-engagement-metrics",
   "version": "1.0.0",
   "description": "Engagement Metrics by Kntnt",
-  "main": "dist/js/kntnt-engagement-metrics.min.js",
+  "main": "dist/js/konzilo-engagement-metrics.min.js",
   "scripts": {
-    "html-copy": "npx cpy src/index.html dist/ && npx replace kntnt-engagement-metrics.js kntnt-engagement-metrics.min.js dist/index.html",
+    "html-copy": "npx cpy src/index.html dist/ && npx replace konzilo-engagement-metrics.js konzilo-engagement-metrics.min.js dist/index.html",
     "build": "npx rollup -c && npm run html-copy",
     "build-production": "NODE_ENV=production npm run build",
     "test": "echo \"Error: no test specified\" && exit 1",
     "staging": "scp -r dist staging:",
-    "deploy": "aws s3api put-object --bucket kntnt --key cdn/kntnt-engagement-metrics/1.0.0/kntnt-engagement-metrics.min.js --body dist/js/kntnt-engagement-metrics.min.js"
+    "deploy": "aws s3api put-object --bucket kntnt --key cdn/konzilo-engagement-metrics/1.0.0/konzilo-engagement-metrics.min.js --body dist/js/konzilo-engagement-metrics.min.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@bitbucket.org:kntnt/kntnt-engagement-metrics.git"
+    "url": "git+ssh://git@bitbucket.org:konzilo/konzilo-engagement-metrics.git"
   },
-  "author": "Thomas Barregren <thomas@kntnt.com>",
+  "author": "Thomas Barregren <thomas@konzilo.com>",
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://bitbucket.org/kntnt/kntnt-engagement-metrics/issues"
+    "url": "https://bitbucket.org/konzilo/konzilo-engagement-metrics/issues"
   },
-  "homepage": "https://bitbucket.org/kntnt/kntnt-engagement-metrics/src/master/#markdown-header-kntnt-engagement-metrics",
+  "homepage": "https://bitbucket.org/konzilo/konzilo-engagement-metrics/src/master/#markdown-header-konzilo-engagement-metrics",
   "devDependencies": {
     "@babel/core": "^7.1.2",
     "@babel/preset-env": "^7.1.0",

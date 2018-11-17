@@ -6,10 +6,10 @@ import { uglify } from 'rollup-plugin-uglify';
 
 export default {
 
-  input: 'src/js/kntnt-engagement-metrics',
+  input: 'src/js/konzilo-engagement-metrics',
 
   output: {
-    file: 'dist/js/kntnt-engagement-metrics.min.js',
+    file: 'dist/js/konzilo-engagement-metrics.min.js',
     format: 'iife',
     sourcemap: false,
   },

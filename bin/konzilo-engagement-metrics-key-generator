@@ -46,7 +46,7 @@ else
   CUSTOMER_DOMAIN=$1
 fi
 
-URL="https://$DISTRIBUTION.cloudfront.net/kntnt-engagement-metrics/$VERSION/kntnt-engagement-metrics.min.js?domain=$CUSTOMER_DOMAIN"
+URL="https://$DISTRIBUTION.cloudfront.net/konzilo-engagement-metrics/$VERSION/konzilo-engagement-metrics.min.js?domain=$CUSTOMER_DOMAIN"
 
 umask 077
 file=$(mktemp)
