@@ -28,7 +28,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target browser --format esm && bun build src/iife.ts --outfile dist/kntnt-engagement-metrics-gtag.min.js --target browser --format iife --minify",
+    "build": "tsc && bun build src/index.ts --outdir dist --target browser --format esm && bun build src/iife.ts --outfile dist/kntnt-engagement-metrics-gtag.min.js --target browser --format iife --minify",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src/",
     "test": "bun test"
