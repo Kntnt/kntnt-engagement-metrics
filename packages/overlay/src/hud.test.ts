@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { EngagementMetrics, Measurer, TrackedElement } from '@kntnt/engagement-metrics'
 import { HudPanel } from './hud.js'
 
@@ -134,5 +134,48 @@ describe('HudPanel', () => {
 
       hud.destroy()
     }
+  })
+})
+
+describe('HudPanel shortcut hint', () => {
+  const realAttachShadow = Element.prototype.attachShadow
+  let shadow: ShadowRoot | null = null
+
+  beforeEach(() => {
+    // The HUD's shadow root is closed; keep a reference when it is attached
+    Element.prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
+      shadow = realAttachShadow.call(this, init)
+      return shadow
+    }
+  })
+
+  afterEach(() => {
+    Element.prototype.attachShadow = realAttachShadow
+    shadow = null
+    for (const el of document.querySelectorAll('[data-kntnt-overlay="hud"]')) {
+      el.remove()
+    }
+  })
+
+  it('shows the toggle key in the hint', () => {
+    new HudPanel('bottom-right', mockMeasurer(), 'KeyD')
+
+    const hint = shadow?.querySelector('.shortcut-hint')
+    expect(hint?.textContent).toBe('Ctrl+Shift+D to toggle overlay')
+    expect([...(hint?.querySelectorAll('kbd') ?? [])].map((k) => k.textContent)).toEqual([
+      'Ctrl',
+      'Shift',
+      'D',
+    ])
+  })
+
+  it('renders markup in the toggle key as text', () => {
+    const hostile = '<img src=x onerror=alert(1)>'
+    new HudPanel('bottom-right', mockMeasurer(), hostile)
+
+    const hint = shadow?.querySelector('.shortcut-hint')
+    expect(hint?.querySelectorAll('kbd')[2]?.textContent).toBe(hostile)
+    expect(shadow?.querySelector('img')).toBeNull()
+    expect(document.querySelector('img')).toBeNull()
   })
 })

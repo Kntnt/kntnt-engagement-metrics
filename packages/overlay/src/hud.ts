@@ -238,7 +238,13 @@ export class HudPanel {
     const hint = document.createElement('div')
     hint.className = 'shortcut-hint'
     const keyLabel = toggleKey.replace(/^Key/, '')
-    hint.innerHTML = `<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>${keyLabel}</kbd> to toggle overlay`
+    // Built with textContent: toggleKey comes from configuration and must never be parsed as HTML
+    const kbd = (text: string): HTMLElement => {
+      const el = document.createElement('kbd')
+      el.textContent = text
+      return el
+    }
+    hint.append(kbd('Ctrl'), '+', kbd('Shift'), '+', kbd(keyLabel), ' to toggle overlay')
     container.appendChild(hint)
 
     this.#shadow.appendChild(container)
