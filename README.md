@@ -353,16 +353,18 @@ measurer.start()
 
 ### Using script tags (IIFE)
 
-Each package also ships a pre-built minified IIFE file for direct `<script>` tag inclusion. You can use [unpkg](https://unpkg.com/) or [jsDelivr](https://www.jsdelivr.com/) to load them from a CDN, or download and self-host:
+Each package also ships a pre-built minified IIFE file for direct `<script>` tag inclusion. You can use [unpkg](https://unpkg.com/) or [jsDelivr](https://www.jsdelivr.com/) to load them from a CDN, or download and self-host.
+
+**We recommend self-hosting the files.** A script loaded from a CDN runs with full access to your pages, so you are trusting both the CDN and every future publish of the package. If you load from a CDN, always pin an exact version, as below, so that a new release cannot change what runs on your site without you choosing it:
 
 ```html
 <!-- From unpkg -->
-<script src="https://unpkg.com/@kntnt/engagement-metrics/dist/kntnt-engagement-metrics.min.js"></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag/dist/kntnt-engagement-metrics-gtag.min.js"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" crossorigin="anonymous"></script>
 
 <!-- Or from jsDelivr -->
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics/dist/kntnt-engagement-metrics.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag/dist/kntnt-engagement-metrics-gtag.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" crossorigin="anonymous"></script>
 ```
 
 Then start measurement:

@@ -27,8 +27,8 @@ measurer.start()
 ### IIFE (script tag)
 
 ```html
-<script src="https://unpkg.com/@kntnt/engagement-metrics/dist/kntnt-engagement-metrics.min.js"></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-matomo/dist/kntnt-engagement-metrics-matomo.min.js"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-matomo@1.0.1/dist/kntnt-engagement-metrics-matomo.min.js" crossorigin="anonymous"></script>
 <script>
   KntntEngagementMetrics.measurer = KntntEngagementMetrics.start({ selector: 'article p' })
   KntntEngagementMetrics.matomo.register()
