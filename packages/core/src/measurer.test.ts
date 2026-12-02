@@ -1150,6 +1150,23 @@ describe('Measurer', () => {
       measurer.stop()
     })
 
+    it('keeps the last known position of an element hidden before the page loads', () => {
+      Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true })
+      const paragraphs = layOutArticle()
+      const measurer = new Measurer()
+      measurer.start()
+
+      // A script collapses the first paragraph before the load event
+      paragraphs[0]!.getBoundingClientRect = () => ({ top: 0, bottom: 0, height: 0 }) as DOMRect
+      window.dispatchEvent(new Event('load'))
+
+      const metrics = measurer.getMetrics()
+      expect(metrics.contentDepth).toBe(2000)
+      expect(metrics.scanningRatio).toBeCloseTo(0.25)
+      measurer.stop()
+      delete (document as unknown as Record<string, unknown>).readyState
+    })
+
     it('reads no layout during ticks', () => {
       layOutArticle()
       const measurer = new Measurer({ tickInterval: 200 })

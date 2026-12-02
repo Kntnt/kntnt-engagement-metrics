@@ -306,12 +306,16 @@ export class Measurer {
     if (this.#isActive) this.#measureBounds()
   }
 
-  /** Measure every tracked element's position in document coordinates. */
+  /**
+   * Measure every tracked element's position in document coordinates. An
+   * element without a size (hidden since start) keeps its last known position.
+   */
   #measureBounds(): void {
     const scrollY = window.scrollY
     for (const element of this.#elements) {
       if (!element.node.isConnected) continue
       const rect = element.node.getBoundingClientRect()
+      if (rect.height <= 0) continue
       this.#bounds.set(element.node, { top: rect.top + scrollY, bottom: rect.bottom + scrollY })
     }
     this.#updateExtent()
