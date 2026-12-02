@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Script-tag bundles loaded twice</title>
+</head>
+<body>
+
+<p>A paragraph for the measurer to track.</p>
+
+<!-- Every bundle twice. A bundle that declares anything at the top level
+     (var, let, const, class, function) fails or leaks on the second load. -->
+<script src="/kntnt-engagement-metrics.min.js"></script>
+<script src="/kntnt-engagement-metrics-matomo.min.js"></script>
+<script src="/kntnt-engagement-metrics-gtag.min.js"></script>
+<script src="/kntnt-engagement-metrics-overlay.min.js"></script>
+<script src="/kntnt-engagement-metrics.min.js"></script>
+<script src="/kntnt-engagement-metrics-matomo.min.js"></script>
+<script src="/kntnt-engagement-metrics-gtag.min.js"></script>
+<script src="/kntnt-engagement-metrics-overlay.min.js"></script>
+
+</body>
+</html>

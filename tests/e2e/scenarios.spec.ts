@@ -1,32 +1,15 @@
 import { expect, type Page, test } from '@playwright/test'
-import { shareOfContentInViewport } from './helpers.js'
+import {
+  type EngagementMetrics,
+  getMetrics,
+  shareOfContentInViewport,
+  smoothScrollTo,
+} from './helpers.js'
 
 /**
  * Default reading speed (chars/min) matching the measurer default.
  */
 const READING_SPEED = 1380
-
-interface EngagementMetrics {
-  readingTime: number
-  contentTime: number
-  readingLength: number
-  contentLength: number
-  scanningDepth: number
-  contentDepth: number
-  readingRatio: number
-  scanningRatio: number
-  isActive: boolean
-}
-
-/** Retrieve the current metrics snapshot from the page. */
-async function getMetrics(page: Page): Promise<EngagementMetrics> {
-  return page.evaluate(() => {
-    const ns = (window as unknown as Record<string, unknown>).KntntEngagementMetrics as {
-      measurer: { getMetrics(): EngagementMetrics }
-    }
-    return ns.measurer.getMetrics()
-  })
-}
 
 /** Wait until a metrics condition is met, with a timeout. */
 async function waitForMetrics(
@@ -48,17 +31,6 @@ async function waitForMetrics(
     { timeout },
   )
   return getMetrics(page)
-}
-
-/** Smoothly scroll to a target Y position over a given duration. */
-async function smoothScrollTo(page: Page, targetY: number, durationMs: number): Promise<void> {
-  const steps = Math.ceil(durationMs / 50)
-  const startY = await page.evaluate(() => window.scrollY)
-  for (let i = 1; i <= steps; i++) {
-    const y = startY + (targetY - startY) * (i / steps)
-    await page.evaluate((scrollY) => window.scrollTo(0, scrollY), y)
-    await page.waitForTimeout(50)
-  }
 }
 
 /** Get the total scrollable height of the page. */

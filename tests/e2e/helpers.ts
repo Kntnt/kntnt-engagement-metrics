@@ -15,3 +15,40 @@ export async function shareOfContentInViewport(page: Page, selector: string): Pr
     return visible / (last.bottom - first.top)
   }, selector)
 }
+
+export interface EngagementMetrics {
+  readingTime: number
+  contentTime: number
+  readingLength: number
+  contentLength: number
+  scanningDepth: number
+  contentDepth: number
+  readingRatio: number
+  scanningRatio: number
+  isActive: boolean
+}
+
+/** Retrieve the current metrics snapshot from the page. */
+export async function getMetrics(page: Page): Promise<EngagementMetrics> {
+  return page.evaluate(() => {
+    const ns = (window as unknown as Record<string, unknown>).KntntEngagementMetrics as {
+      measurer: { getMetrics(): EngagementMetrics }
+    }
+    return ns.measurer.getMetrics()
+  })
+}
+
+/** Smoothly scroll to a target Y position over a given duration. */
+export async function smoothScrollTo(
+  page: Page,
+  targetY: number,
+  durationMs: number,
+): Promise<void> {
+  const steps = Math.ceil(durationMs / 50)
+  const startY = await page.evaluate(() => window.scrollY)
+  for (let i = 1; i <= steps; i++) {
+    const y = startY + (targetY - startY) * (i / steps)
+    await page.evaluate((scrollY) => window.scrollTo(0, scrollY), y)
+    await page.waitForTimeout(50)
+  }
+}

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-type TestWindow = Window & {
+interface TestWindow extends Window {
   KntntEngagementMetrics?: Record<string, unknown>
   __globalsBefore: string[]
   __globalsAfter: string[]
@@ -15,7 +15,7 @@ test.describe('Script-tag bundles', () => {
     expect(errors).toEqual([])
 
     const namespace = await page.evaluate(() =>
-      Object.keys((window as TestWindow).KntntEngagementMetrics ?? {}),
+      Object.keys((window as unknown as TestWindow).KntntEngagementMetrics ?? {}),
     )
     expect(namespace).toEqual(
       expect.arrayContaining(['createMeasurer', 'start', 'version', 'measurer', 'matomo', 'gtag']),
@@ -26,10 +26,20 @@ test.describe('Script-tag bundles', () => {
 
     // The only global the bundles add is KntntEngagementMetrics; $ and C are the page's own
     const added = await page.evaluate(() => {
-      const w = window as TestWindow
+      const w = window as unknown as TestWindow
       const before = new Set(w.__globalsBefore)
       return w.__globalsAfter.filter((name) => !before.has(name)).sort()
     })
     expect(added).toEqual(['$', 'C', 'KntntEngagementMetrics'])
+  })
+
+  test('loading every bundle a second time fails nowhere', async ({ page }) => {
+    // A top-level let, const or class is invisible to the globals check above,
+    // but a second load of the same bundle redeclares it and throws
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto('/bundles-twice')
+
+    expect(errors).toEqual([])
   })
 })

@@ -1,25 +1,19 @@
 import { expect, type Page, test } from '@playwright/test'
-import { shareOfContentInViewport } from './helpers.js'
+import { getMetrics, shareOfContentInViewport, smoothScrollTo } from './helpers.js'
 
 // The window size the issue's measurements used
 test.use({ viewport: { width: 1280, height: 800 } })
 
-type TestWindow = Window & {
+interface TestWindow extends Window {
   _paq: unknown[][]
   gtagCalls: unknown[][]
-  KntntEngagementMetrics: {
-    measurer: { isActive: boolean; getMetrics(): { scanningRatio: number; readingRatio: number } }
-  }
-}
-
-async function metrics(page: Page) {
-  return page.evaluate(() => (window as TestWindow).KntntEngagementMetrics.measurer.getMetrics())
+  KntntEngagementMetrics: { measurer: { isActive: boolean } }
 }
 
 /** The scanning events each tracker stub has received, as percentages. */
 async function scanningEvents(page: Page): Promise<{ matomo: unknown[]; gtag: unknown[] }> {
   return page.evaluate(() => {
-    const w = window as TestWindow
+    const w = window as unknown as TestWindow
     return {
       matomo: w._paq.filter((e) => e[2] === 'Scanning').map((e) => e[3]),
       gtag: w.gtagCalls
@@ -32,10 +26,7 @@ async function scanningEvents(page: Page): Promise<{ matomo: unknown[]; gtag: un
 /** Scroll to the bottom in steps shorter than the viewport, as a visitor does. */
 async function scrollToEnd(page: Page): Promise<void> {
   const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
-  for (let y = 200; y < end + 200; y += 200) {
-    await page.evaluate((top) => window.scrollTo(0, top), Math.min(y, end))
-    await page.waitForTimeout(30)
-  }
+  await smoothScrollTo(page, end, 1500)
 }
 
 test.describe('Scanning ratio', () => {
@@ -47,7 +38,7 @@ test.describe('Scanning ratio', () => {
 
     const expected = await shareOfContentInViewport(page, 'article p')
     expect(expected).toBeLessThan(0.5) // the article is taller than the window
-    expect(Math.abs((await metrics(page)).scanningRatio - expected)).toBeLessThan(0.02)
+    expect(Math.abs((await getMetrics(page)).scanningRatio - expected)).toBeLessThan(0.02)
     expect(await scanningEvents(page)).toEqual({ matomo: [], gtag: [] })
   })
 
@@ -57,10 +48,10 @@ test.describe('Scanning ratio', () => {
 
     await scrollToEnd(page)
     await page.waitForFunction(
-      () => (window as TestWindow)._paq.filter((e) => e[2] === 'Scanning').length === 4,
+      () => (window as unknown as TestWindow)._paq.filter((e) => e[2] === 'Scanning').length === 4,
     )
 
-    expect((await metrics(page)).scanningRatio).toBe(1)
+    expect((await getMetrics(page)).scanningRatio).toBe(1)
     expect(await scanningEvents(page)).toEqual({
       matomo: ['25%', '50%', '75%', '100%'],
       gtag: [25, 50, 75, 100],
@@ -73,12 +64,12 @@ test.describe('Scanning ratio', () => {
     // One paragraph read at 60 000 chars/min takes 0.6 s
     await page.goto('/article?paragraphs=1&readingSpeed=60000')
     await page.waitForFunction(
-      () => (window as TestWindow).KntntEngagementMetrics.measurer.isActive === false,
+      () => (window as unknown as TestWindow).KntntEngagementMetrics.measurer.isActive === false,
       null,
       { timeout: 10_000 },
     )
 
-    const m = await metrics(page)
+    const m = await getMetrics(page)
     expect(m.scanningRatio).toBe(1)
     expect(m.readingRatio).toBeCloseTo(1)
   })

@@ -110,6 +110,12 @@ function setupDOM(paragraphs: string[]): void {
   }
 }
 
+/** Simulate the window scrolling to `y`. */
+function scrollWindowTo(y: number): void {
+  Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+  window.dispatchEvent(new Event('scroll'))
+}
+
 describe('Measurer', () => {
   beforeEach(() => {
     originalIntersectionObserver = globalThis.IntersectionObserver
@@ -1067,11 +1073,6 @@ describe('Measurer', () => {
       return paragraphs
     }
 
-    function scrollTo(y: number): void {
-      Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
-      window.dispatchEvent(new Event('scroll'))
-    }
-
     /** Four paragraphs spanning 300–2300 px: a 2000 px tall extent. */
     function layOutArticle(): HTMLElement[] {
       return layOut(
@@ -1103,7 +1104,7 @@ describe('Measurer', () => {
       const measurer = new Measurer()
       measurer.start()
 
-      for (const y of [400, 800, 1200, 1500]) scrollTo(y)
+      for (const y of [400, 800, 1200, 1500]) scrollWindowTo(y)
 
       const metrics = measurer.getMetrics()
       expect(metrics.scanningRatio).toBe(1)
@@ -1117,7 +1118,7 @@ describe('Measurer', () => {
       measurer.start()
 
       // A jump from the top straight to the end: 300–800 and 1500–2300 were seen
-      scrollTo(1500)
+      scrollWindowTo(1500)
 
       expect(measurer.getMetrics().scanningRatio).toBeCloseTo(0.65)
       measurer.stop()
@@ -1143,7 +1144,7 @@ describe('Measurer', () => {
       measurer.start()
 
       // An image above loads and pushes the last paragraph 1000 px down
-      scrollTo(1500)
+      scrollWindowTo(1500)
       mockObserverInstance!.triggerWithRect(paragraphs[3]!, 0, false, 1350, 450, VIEWPORT)
 
       expect(measurer.getMetrics().contentDepth).toBe(3000)
@@ -1326,20 +1327,14 @@ describe('Measurer', () => {
 
     afterEach(() => {
       warnSpy.mockRestore()
-      setScrollY(0)
+      scrollWindowTo(0)
     })
-
-    /** Simulate the window scrolling to `y`. */
-    function setScrollY(y: number): void {
-      Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
-      window.dispatchEvent(new Event('scroll'))
-    }
 
     /** Scroll 500 px in 10 ms, far above the default speed threshold of 200 px/s. */
     function scrollFast(): void {
-      setScrollY(0)
+      scrollWindowTo(0)
       jest.advanceTimersByTime(10)
-      setScrollY(500)
+      scrollWindowTo(500)
     }
 
     function expectOneWarningAbout(field: string): void {

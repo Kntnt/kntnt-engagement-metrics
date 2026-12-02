@@ -7,6 +7,7 @@ const ROUTES: Record<string, string> = {
   '/': 'tests/e2e/fixtures/test-page.html',
   '/overlay': 'tests/e2e/fixtures/overlay-test-page.html',
   '/bundles': 'tests/e2e/fixtures/bundles-test-page.html',
+  '/bundles-twice': 'tests/e2e/fixtures/bundles-twice-test-page.html',
   '/article': 'tests/e2e/fixtures/article-test-page.html',
 }
 
