@@ -35,6 +35,12 @@ measurer.start()
 </script>
 ```
 
+## Scanning events wait for the first scroll
+
+The add-on sends no scanning event until the visitor has scrolled at least once. After the first scroll it reports every scanning threshold already reached. A page that cannot be scrolled therefore sends no scanning events; its reading events are unaffected.
+
+The rule exists for Matomo, which counts every event as an interaction, so a scanning event sent at load would mean the visit can never be a bounce. GA4 bases its bounce rate on engaged sessions, which ordinary events do not create, but this add-on follows the same rule so that one visit gives the same events in both tools.
+
 ## Documentation
 
 See the [main repository](https://github.com/Kntnt/kntnt-engagement-metrics) for full documentation, including how to register custom dimensions in GA4 and view engagement data in your reports.

@@ -41,16 +41,16 @@ export interface EngagementMetrics {
   /** Total characters across all content elements. */
   readonly contentLength: number
 
-  /** Maximum vertical scroll position reached (pixels). */
+  /** Pixels of the content's extent that have been inside the viewport at some point. */
   readonly scanningDepth: number
 
-  /** Total scrollable content height (pixels). */
+  /** Height of the tracked content's extent, from the top of the first tracked element to the bottom of the last (pixels). */
   readonly contentDepth: number
 
   /** `readingLength / contentLength` (0–1). */
   readonly readingRatio: number
 
-  /** `scanningDepth / contentDepth` (0–1, capped at 1). */
+  /** `scanningDepth / contentDepth` (0–1): the share of the content's extent that has been inside the viewport. 1 when the content fits in the viewport. */
   readonly scanningRatio: number
 
   /** True if measurement is still running. */

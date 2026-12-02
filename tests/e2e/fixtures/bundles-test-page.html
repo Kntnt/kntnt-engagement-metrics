@@ -19,6 +19,7 @@
      jQuery-style $ without noConflict. The bundles must not touch them. -->
 <script>
   var C = 'x'
+  // biome-ignore lint/style/useConst: the neighbour's global let is the point of the test
   let X = 1
   window.$ = function () { return 'page $' }
 </script>

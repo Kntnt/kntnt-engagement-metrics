@@ -374,7 +374,7 @@
 
         <p>This approach is efficient. The browser itself handles the geometry calculations on its compositor thread, rather than the library polling element positions on every frame. The library simply receives a callback when a visibility boundary is crossed.</p>
 
-        <p>When an element appears in the viewport for the first time, the library also records how far down the page the visitor has reached. This is the scanning depth: the deepest point scrolled to so far. Scanning depth only increases &ndash; scrolling back up does not reduce it.</p>
+        <p>The library also records which parts of the content have been inside the viewport, whether or not the visitor stopped to read them. This is the scanning depth: how many pixels of the content, from the top of the first paragraph to the bottom of the last, have been in view. Scanning depth only increases &ndash; scrolling back up does not reduce it.</p>
       </section>
 
       <section>
@@ -398,11 +398,11 @@
       <section>
         <h2>Computing the metrics</h2>
 
-        <p>After each tick, the library computes a snapshot of aggregate metrics from all tracked elements. Two of these metrics are the most immediately useful. The reading ratio is the fraction of the page&rsquo;s text content estimated to have been read &ndash; each element contributes its character count multiplied by its timer&rsquo;s progress, and the sum is divided by the total character count across all elements. The scanning ratio is how far down the page the visitor has scrolled, relative to the total scrollable height.</p>
+        <p>After each tick, the library computes a snapshot of aggregate metrics from all tracked elements. Two of these metrics are the most immediately useful. The reading ratio is the fraction of the page&rsquo;s text content estimated to have been read &ndash; each element contributes its character count multiplied by its timer&rsquo;s progress, and the sum is divided by the total character count across all elements. The scanning ratio is the share of the content that has been in view. A page whose content fits on the screen has a scanning ratio of 1 from the start.</p>
 
         <p>A reading ratio of 0.02 and a scanning ratio of 0.95 means the visitor scrolled through nearly the entire page without pausing. A reading ratio of 0.85 and a scanning ratio of 0.90 means they read most of the content carefully. A reading ratio of 0.45 and a scanning ratio of 0.50 means they read the first half and left. Each of these patterns is invisible to traditional analytics but clearly distinguishable with engagement metrics.</p>
 
-        <p>The snapshot also includes the raw values behind those ratios: reading time (estimated seconds of actual reading so far), content time (the total time it would take to read everything), reading length and content length (characters read versus total characters) and scanning depth and content depth (pixels scrolled versus total scrollable pixels). These are available to any code that registers as a listener.</p>
+        <p>The snapshot also includes the raw values behind those ratios: reading time (estimated seconds of actual reading so far), content time (the total time it would take to read everything), reading length and content length (characters read versus total characters) and scanning depth and content depth (pixels of content that have been in view versus the content&rsquo;s total height). These are available to any code that registers as a listener.</p>
       </section>
 
       <section>
@@ -424,7 +424,7 @@
       <section>
         <h2>When the measuring stops</h2>
 
-        <p>Once every element has been fully read and the visitor has scrolled to the bottom of the page, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page. There is nothing left to measure.</p>
+        <p>Once every element has been fully read and all the content has been in view, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page. There is nothing left to measure.</p>
       </section>
 
       <section>

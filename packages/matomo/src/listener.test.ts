@@ -52,12 +52,33 @@ describe('MatomoListener', () => {
 
   it('sends events at configured scanning thresholds', () => {
     const listener = new MatomoListener(DEFAULT_CONFIG)
+    window.dispatchEvent(new Event('scroll'))
 
     // scanningRatio 0.5 = 50%, which crosses both the 25% and 50% thresholds
     listener.update(makeMetrics({ scanningRatio: 0.5 }))
     expect(paq.length).toBe(2)
     expect(paq[0]?.[3]).toBe('25%')
     expect(paq[1]?.[3]).toBe('50%')
+  })
+
+  it('sends no scanning event before the visitor has scrolled', () => {
+    const listener = new MatomoListener(DEFAULT_CONFIG)
+
+    // Content seen at load must not turn the visit into a non-bounce
+    listener.update(makeMetrics({ scanningRatio: 0.6, readingRatio: 0.11 }))
+    expect(paq.map((event) => event[2])).toEqual(['Reading'])
+  })
+
+  it('reports every scanning threshold already reached after the first scroll', () => {
+    const listener = new MatomoListener(DEFAULT_CONFIG)
+    listener.update(makeMetrics({ scanningRatio: 0.6 }))
+
+    window.dispatchEvent(new Event('scroll'))
+    listener.update(makeMetrics({ scanningRatio: 0.6 }))
+    expect(paq.map((event) => [event[2], event[3]])).toEqual([
+      ['Scanning', '25%'],
+      ['Scanning', '50%'],
+    ])
   })
 
   it('does not duplicate events on repeated updates', () => {

@@ -93,10 +93,10 @@ interface EngagementMetrics {
   contentTime: number      // seconds
   readingLength: number    // characters
   contentLength: number    // characters
-  scanningDepth: number    // pixels
-  contentDepth: number     // pixels
+  scanningDepth: number    // pixels of the content's extent that have been in the viewport
+  contentDepth: number     // pixels: height of the content's extent
   readingRatio: number     // 0–1
-  scanningRatio: number    // 0–1
+  scanningRatio: number    // 0–1: scanningDepth / contentDepth
   isActive: boolean
 }
 ```

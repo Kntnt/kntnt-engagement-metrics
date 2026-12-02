@@ -58,11 +58,32 @@ describe('GtagListener', () => {
 
   it('sends events at configured scanning thresholds', () => {
     const listener = new GtagListener(DEFAULT_CONFIG)
+    window.dispatchEvent(new Event('scroll'))
 
     listener.update(makeMetrics({ scanningRatio: 0.26, scanningDepth: 520 }))
     expect(events.length).toBe(1)
     expect(events[0]?.name).toBe('engagement_scanning')
     expect(events[0]?.params.percentage).toBe(25)
+  })
+
+  it('sends no scanning event before the visitor has scrolled', () => {
+    const listener = new GtagListener(DEFAULT_CONFIG)
+
+    // Same rule as the Matomo add-on, so one visit gives the same events in both
+    listener.update(makeMetrics({ scanningRatio: 0.6, readingRatio: 0.11, readingTime: 5 }))
+    expect(events.map((event) => event.name)).toEqual(['engagement_reading'])
+  })
+
+  it('reports every scanning threshold already reached after the first scroll', () => {
+    const listener = new GtagListener(DEFAULT_CONFIG)
+    listener.update(makeMetrics({ scanningRatio: 0.6 }))
+
+    window.dispatchEvent(new Event('scroll'))
+    listener.update(makeMetrics({ scanningRatio: 0.6 }))
+    expect(events.map((event) => [event.name, event.params.percentage])).toEqual([
+      ['engagement_scanning', 25],
+      ['engagement_scanning', 50],
+    ])
   })
 
   it('does not duplicate events on repeated updates', () => {

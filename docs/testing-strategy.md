@@ -62,7 +62,8 @@ Test the metrics math in isolation by constructing elements with known values an
 - `readingLength` = sum of each element's `charCount * progress`.
 - `contentLength` = sum of all `charCount` values.
 - `readingRatio` = `readingLength / contentLength`, or 0 if `contentLength` is 0.
-- `scanningRatio` = clamped to 0–1.
+- `scanningRatio` = the share of the content's extent (first tracked element's top to last one's bottom) that has been inside the viewport; 1 when the content fits in the viewport.
+- Scanning is driven through geometry: give each element a fixed document position (stub `getBoundingClientRect()`), set `window.scrollY` and `window.innerHeight`, and dispatch `scroll` events.
 - Empty element list: all values are 0, `isActive` is false.
 
 ### Add-on listeners
@@ -187,7 +188,7 @@ Simulates a visitor who leaves almost immediately.
 3. Read metrics.
 4. Assert:
    - readingRatio < 0.05
-   - scanningRatio < 0.15
+   - scanningRatio within 0.02 of the share of the content inside the first viewport, computed from the page's layout
 ```
 
 #### Scenario 2: "Fast scroller"

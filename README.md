@@ -51,7 +51,7 @@ Each element gets its own countdown timer. The timer's duration is calculated fr
 
 The library uses the browser's built-in `IntersectionObserver` API to monitor which elements are currently visible in the viewport and how much of each element is showing. This is efficient — the browser itself reports visibility changes rather than the library having to check repeatedly.
 
-When an element appears in the viewport for the first time, the library also records how far down the page the visitor has scrolled. This is the scanning depth: the deepest point the visitor has reached.
+The library also records which parts of the content have been inside the viewport, whether or not the visitor stopped to read them. This is the scanning depth.
 
 ### The reading model
 
@@ -72,11 +72,11 @@ Timers also pause whenever the browser tab is hidden — if a visitor switches t
 After each tick, the library computes a snapshot of aggregate metrics from all tracked elements:
 
 - **Reading ratio** — the fraction of all content characters estimated to have been read. Each element contributes its character count multiplied by its timer's progress (0 to 1). Sum those up, divide by the total character count across all elements, and you get a number between 0 and 1. A reading ratio of 0.75 means roughly 75% of the text has been read.
-- **Scanning ratio** — how far down the page the visitor has scrolled, relative to the total scrollable height. A visitor who scrolls to the very bottom reaches a scanning ratio of 1.
+- **Scanning ratio** — the share of the content that has been inside the viewport at some point. The content runs from the top of the first measured element to the bottom of the last. A visitor who scrolls through all of it reaches a scanning ratio of 1, and so does every visitor to a page whose content fits on the screen.
 - **Reading time** — the total estimated seconds of actual reading so far (the sum of elapsed timer time across all elements).
 - **Content time** — the total estimated time it would take to read everything.
 - **Reading length** and **content length** — characters read and total characters.
-- **Scanning depth** and **content depth** — pixels scrolled and total scrollable pixels.
+- **Scanning depth** and **content depth** — pixels of the content that have been in view, and the content's total height in pixels.
 
 ### When events reach your analytics
 
@@ -90,7 +90,7 @@ This incremental reporting also serves as a safeguard against data loss. Browser
 
 ### Auto-stop
 
-Once every element has been fully read and the visitor has scrolled to the bottom of the page, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page.
+Once every element has been fully read and all the content has been in view, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page.
 
 For the full algorithm specification, see [`docs/algorithm.md`](docs/algorithm.md). For architecture and design principles, see [`docs/architecture.md`](docs/architecture.md).
 
@@ -115,7 +115,7 @@ The core also provides the API that add-on packages build on. Add-ons implement 
 
 The Matomo add-on translates engagement metrics into Matomo tracking events. It registers as a listener on the core measurer and, on each tick, checks whether any reporting threshold has been crossed. When a threshold is reached, it sends a single event via Matomo's standard `_paq.push()` API.
 
-By default, reading events fire at 10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, and 100%. Scanning events fire at 25%, 50%, 75%, and 100%. These thresholds are configurable — the defaults are intentionally granular because a self-hosted Matomo instance has no event quotas or sampling limits. Each threshold fires exactly once per page visit. The add-on also supports Matomo custom dimensions for reading ratio, scanning ratio, and reading time.
+By default, reading events fire at 10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, and 100%. Scanning events fire at 25%, 50%, 75%, and 100%. These thresholds are configurable — the defaults are intentionally granular because a self-hosted Matomo instance has no event quotas or sampling limits. Each threshold fires exactly once per page visit. Scanning events wait for the visitor's first scroll, because Matomo counts every event as an interaction: a scanning event sent at load would mean the visit could never count as a bounce. The add-on also supports Matomo custom dimensions for reading ratio, scanning ratio, and reading time.
 
 ### Google Analytics 4 package
 
@@ -193,10 +193,10 @@ The library computes these metrics after each measurement tick. They are passed 
 | `contentTime` | seconds | Total estimated reading time for all content |
 | `readingLength` | characters | Estimated number of characters read |
 | `contentLength` | characters | Total characters across all content elements |
-| `scanningDepth` | pixels | Deepest scroll position reached |
-| `contentDepth` | pixels | Total scrollable content height |
+| `scanningDepth` | pixels | Pixels of the content that have been in view |
+| `contentDepth` | pixels | Height of the content, first element to last |
 | `readingRatio` | 0–1 | Fraction of content actually read |
-| `scanningRatio` | 0–1 | Fraction of content scrolled through |
+| `scanningRatio` | 0–1 | Share of the content that has been in view |
 
 ### Reading time
 
@@ -218,11 +218,11 @@ The total number of characters across all measured elements. This is a fixed val
 
 ### Scanning depth
 
-The deepest scroll position (in pixels from the top of the page) the visitor has reached. This value only increases — scrolling back up does not reduce it. It represents how far the visitor has explored the page, regardless of whether they read the content.
+How many pixels of the content have been inside the viewport at some point. The content runs from the top of the first measured element to the bottom of the last. This value only increases — scrolling back up does not reduce it. It represents how much of the content the visitor has had in view, regardless of whether they read it.
 
 ### Content depth
 
-The total scrollable height of the page in pixels (the document height minus the viewport height). Together with scanning depth, it gives you the raw numbers behind the scanning ratio.
+The height of the content in pixels, from the top of the first measured element to the bottom of the last. Together with scanning depth, it gives you the raw numbers behind the scanning ratio.
 
 ### Reading ratio
 
@@ -232,7 +232,7 @@ This is typically the most useful metric for evaluating content engagement. A hi
 
 ### Scanning ratio
 
-How far down the page the visitor has scrolled, expressed as a number between 0 and 1. It equals `scanningDepth / contentDepth`, capped at 1. A scanning ratio of 1 means the visitor reached the bottom of the page.
+The share of the content that has been inside the viewport at some point, as a number between 0 and 1. It equals `scanningDepth / contentDepth`. A scanning ratio of 1 means all the content has been in view; a page whose content fits on the screen has a scanning ratio of 1 from the start.
 
 Comparing scanning ratio with reading ratio reveals visitor behaviour: a high scanning ratio with a low reading ratio indicates fast scrolling without reading; similar values for both suggest steady, engaged reading.
 

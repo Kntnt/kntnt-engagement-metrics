@@ -11,9 +11,20 @@ export class MatomoListener implements MetricsListener {
   readonly #config: MatomoConfig
   readonly #reportedReadingThresholds: Set<number> = new Set()
   readonly #reportedScanningThresholds: Set<number> = new Set()
+  #hasScrolled = false
 
   constructor(config: MatomoConfig) {
     this.#config = config
+    // No scanning event before the first scroll: content seen at load would
+    // otherwise send an event, and an analytics tool that counts every event
+    // as an interaction would never count the visit as a bounce
+    window.addEventListener(
+      'scroll',
+      () => {
+        this.#hasScrolled = true
+      },
+      { passive: true, once: true },
+    )
   }
 
   update(metrics: EngagementMetrics): void {
@@ -32,6 +43,7 @@ export class MatomoListener implements MetricsListener {
   }
 
   #checkScanningThresholds(metrics: EngagementMetrics): void {
+    if (!this.#hasScrolled) return
     const scanningPct = metrics.scanningRatio * 100
     for (const threshold of this.#config.scanningThresholds) {
       if (scanningPct >= threshold && !this.#reportedScanningThresholds.has(threshold)) {

@@ -69,9 +69,8 @@ When an element's intersection changes:
 
 1. Look up the corresponding `Element` instance via a `Map<Element, TrackedElement>` for O(1) access (no linear search).
 2. Update `element.visibilityRatio` to `entry.intersectionRatio`.
-3. If `entry.isIntersecting` and `element.hasBeenSeen` is false:
-   - Set `element.hasBeenSeen = true`.
-   - Update the cached `scanningDepth` incrementally: compute the element's absolute bottom position (`el.getBoundingClientRect().bottom + window.scrollY`) and keep the maximum across all seen elements. This avoids recalculating scanning depth on every tick.
+3. If `entry.isIntersecting` and `element.hasBeenSeen` is false, set `element.hasBeenSeen = true`.
+   - When the entry has a root and the element has a height, record the element's position in document coordinates from the entry itself (`entry.boundingClientRect.top + window.scrollY`, plus its height) and recompute the content's extent (see *Scanning* below). The entry carries the position at no layout cost, and it keeps the extent right when images or fonts move the content after load.
 4. Compute the visible interval from entry geometry and store it on the `TrackedElement` as `visibleStart`/`visibleEnd`. Snapshot the timer's current progress and compute `computedTargetRatio = min(1, progress + max(0, end - max(start, progress)))`. This value is frozen until the next IO callback — it does not slide as the timer advances between callbacks. Additionally, the interval is accumulated into the element's `seenIntervals` for diagnostic/overlay purposes.
 
 This callback fires asynchronously and efficiently — no polling needed for visibility changes.
@@ -146,16 +145,16 @@ interface EngagementMetrics {
   /** Total characters across all content elements */
   contentLength: number
 
-  /** Maximum vertical scroll position reached (pixels) */
+  /** Pixels of the content's extent that have been inside the viewport */
   scanningDepth: number
 
-  /** Total scrollable content height (pixels) */
+  /** Height of the content's extent: top of the first tracked element to bottom of the last (pixels) */
   contentDepth: number
 
   /** readingLength / contentLength (0–1) */
   readingRatio: number
 
-  /** scanningDepth / contentDepth (0–1, capped at 1) */
+  /** scanningDepth / contentDepth (0–1); 1 when the content fits in the viewport */
   scanningRatio: number
 
   /** True if measurement is still running */
@@ -169,10 +168,17 @@ interface EngagementMetrics {
 - `contentTime` = sum of `element.timer.initialDuration` for all elements.
 - `readingLength` = sum of `element.textContent.length * element.readingProgress` where `readingProgress = 1 - (remaining / initialDuration)`, capped at 1.
 - `contentLength` = sum of `element.textContent.length` for all elements.
-- `scanningDepth` = the cached maximum absolute bottom position across all seen elements, updated incrementally in the IntersectionObserver callback when an element is first seen (see section 2 above). No DOM reads occur during metrics computation.
-- `contentDepth` = `document.documentElement.scrollHeight - window.innerHeight`.
+- `contentDepth` = the height of the content's **extent**: from the top of the first tracked element to the bottom of the last, in document coordinates.
+- `scanningDepth` = how many pixels of the extent have been inside the viewport at some point.
 - `readingRatio` = `readingLength / contentLength` (0 if contentLength is 0).
-- `scanningRatio` = `Math.min(1, scanningDepth / contentDepth)` (0 if contentDepth is 0).
+- `scanningRatio` = `scanningDepth / contentDepth`, the share of the extent that has been inside the viewport. When all the content fits in the viewport, it is 1. (With no tracked elements it is 0.)
+
+**Scanning.** The measurer keeps two things up to date outside the tick:
+
+1. **Element positions.** At `start()` it measures every tracked element once with `getBoundingClientRect()` plus `window.scrollY`, and again when the page's `load` event fires (images and fonts move content). Observer entries update an element's position whenever they arrive (section 2). The extent is the smallest top and largest bottom of these positions.
+2. **Viewport coverage.** At `start()` and on every `scroll` event it records the range `[scrollY, scrollY + innerHeight]` in document coordinates. The ranges are merged into a short union.
+
+`scanningDepth` is the length of that union within the extent. A visitor who jumps from the top straight to the end has not seen what lies between, so it does not count. The tick only combines these stored numbers: it reads nothing from the DOM.
 
 ## Timer class
 
@@ -263,5 +269,5 @@ Three measurement parameters can be changed at runtime via setter methods on the
 - The tick loop is a `setTimeout` chain at `tickInterval` (200 ms by default), so the main thread wakes five times a second instead of on every frame. No tick is scheduled while the tab is hidden.
 - The scroll listener is registered as `passive: true` to avoid blocking scroll performance.
 - The tick function does minimal work: a single loop over tracked elements with simple arithmetic. No DOM reads during the tick.
-- Scanning depth is cached incrementally in the `IntersectionObserver` callback when elements are first seen, so metrics computation requires no DOM reads at all.
+- Element positions and viewport coverage are kept up to date in the observer, scroll and load callbacks, so metrics computation requires no DOM reads at all.
 - Element lookup in the `IntersectionObserver` callback uses a `Map<Element, TrackedElement>` for O(1) access, avoiding linear search over the tracked element list.

@@ -1037,6 +1037,149 @@ describe('Measurer', () => {
     })
   })
 
+  describe('scanning', () => {
+    const VIEWPORT = 800
+
+    afterEach(() => {
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true })
+    })
+
+    /**
+     * Give each paragraph a fixed position in document coordinates and set
+     * the viewport height. getBoundingClientRect() then answers relative to
+     * the current scroll position, as a browser does.
+     */
+    function layOut(texts: string[], bounds: [top: number, bottom: number][]): HTMLElement[] {
+      setupDOM(texts)
+      Object.defineProperty(window, 'innerHeight', { value: VIEWPORT, configurable: true })
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
+      const paragraphs = [...document.querySelectorAll('p')]
+      paragraphs.forEach((p, i) => {
+        const [top, bottom] = bounds[i]!
+        p.getBoundingClientRect = () =>
+          ({
+            top: top - window.scrollY,
+            bottom: bottom - window.scrollY,
+            height: bottom - top,
+          }) as DOMRect
+      })
+      return paragraphs
+    }
+
+    function scrollTo(y: number): void {
+      Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+    }
+
+    /** Four paragraphs spanning 300–2300 px: a 2000 px tall extent. */
+    function layOutArticle(): HTMLElement[] {
+      return layOut(
+        ['First', 'Second', 'Third', 'Fourth'],
+        [
+          [300, 800],
+          [850, 1300],
+          [1350, 1800],
+          [1850, 2300],
+        ],
+      )
+    }
+
+    it('is the share of the tracked content inside the viewport at load', () => {
+      layOutArticle()
+      const measurer = new Measurer()
+      measurer.start()
+
+      // The 800 px viewport shows 300–800 of the 300–2300 extent
+      const metrics = measurer.getMetrics()
+      expect(metrics.contentDepth).toBe(2000)
+      expect(metrics.scanningDepth).toBe(500)
+      expect(metrics.scanningRatio).toBeCloseTo(0.25)
+      measurer.stop()
+    })
+
+    it('reaches 1 when the visitor scrolls through all the content', () => {
+      layOutArticle()
+      const measurer = new Measurer()
+      measurer.start()
+
+      for (const y of [400, 800, 1200, 1500]) scrollTo(y)
+
+      const metrics = measurer.getMetrics()
+      expect(metrics.scanningRatio).toBe(1)
+      expect(metrics.scanningDepth).toBe(2000)
+      measurer.stop()
+    })
+
+    it('does not count content the viewport jumped over', () => {
+      layOutArticle()
+      const measurer = new Measurer()
+      measurer.start()
+
+      // A jump from the top straight to the end: 300–800 and 1500–2300 were seen
+      scrollTo(1500)
+
+      expect(measurer.getMetrics().scanningRatio).toBeCloseTo(0.65)
+      measurer.stop()
+    })
+
+    it('is 1 when the content fits in the viewport, and the measurer stops once read', () => {
+      const [p] = layOut(['Hi'], [[100, 300]])
+      const measurer = new Measurer({ tickInterval: 200 })
+      measurer.start()
+      expect(measurer.getMetrics().scanningRatio).toBe(1)
+
+      // 2 characters take under one tick to read
+      mockObserverInstance!.triggerWithRect(p!, 1.0, true, 100, 200, VIEWPORT)
+      jest.advanceTimersByTime(600)
+
+      expect(measurer.getMetrics().readingRatio).toBeCloseTo(1)
+      expect(measurer.isActive).toBe(false)
+    })
+
+    it('follows positions the observer reports after a layout shift', () => {
+      const paragraphs = layOutArticle()
+      const measurer = new Measurer()
+      measurer.start()
+
+      // An image above loads and pushes the last paragraph 1000 px down
+      scrollTo(1500)
+      mockObserverInstance!.triggerWithRect(paragraphs[3]!, 0, false, 1350, 450, VIEWPORT)
+
+      expect(measurer.getMetrics().contentDepth).toBe(3000)
+      measurer.stop()
+    })
+
+    it('reads no layout during ticks', () => {
+      layOutArticle()
+      const measurer = new Measurer({ tickInterval: 200 })
+      measurer.start()
+
+      const rectSpy = jest.spyOn(Element.prototype, 'getBoundingClientRect')
+      const root = document.documentElement
+      let layoutReads = 0
+      for (const prop of ['scrollHeight', 'offsetHeight', 'clientHeight'] as const) {
+        Object.defineProperty(root, prop, {
+          get: () => {
+            layoutReads++
+            return 0
+          },
+          configurable: true,
+        })
+      }
+
+      jest.advanceTimersByTime(1000)
+
+      expect(layoutReads).toBe(0)
+      expect(rectSpy).not.toHaveBeenCalled()
+      rectSpy.mockRestore()
+      for (const prop of ['scrollHeight', 'offsetHeight', 'clientHeight'] as const) {
+        delete (root as unknown as Record<string, unknown>)[prop]
+      }
+      measurer.stop()
+    })
+  })
+
   describe('tick loop', () => {
     // 13 800 characters at 1380 chars/min take 600 s: never finished in these tests.
     const LONG_TEXT = 'x'.repeat(13800)

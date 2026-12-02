@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { shareOfContentInViewport } from './helpers.js'
 
 /**
  * Default reading speed (chars/min) matching the measurer default.
@@ -176,7 +177,9 @@ test.describe('Engagement metrics scenarios', () => {
     const metrics = await getMetrics(page)
 
     expect(metrics.readingRatio).toBeLessThan(0.15)
-    expect(metrics.scanningRatio).toBeLessThan(0.5)
+    // Scanning is exactly the share of the content inside the first viewport
+    const inView = await shareOfContentInViewport(page, 'p')
+    expect(Math.abs(metrics.scanningRatio - inView)).toBeLessThan(0.02)
   })
 
   test('Scenario 2: Fast scroller — scrolls to bottom without pausing', async ({ page }) => {
