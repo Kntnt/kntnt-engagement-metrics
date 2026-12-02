@@ -1,6 +1,6 @@
 {
   "name": "@kntnt/engagement-metrics-matomo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Matomo Analytics add-on for @kntnt/engagement-metrics.",
   "license": "MIT",
   "author": "Thomas Barregren",

@@ -1,6 +1,6 @@
 {
   "name": "@kntnt/engagement-metrics-overlay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Real-time visual overlay add-on for @kntnt/engagement-metrics.",
   "license": "MIT",
   "author": "Thomas Barregren",
