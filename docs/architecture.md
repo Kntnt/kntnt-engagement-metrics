@@ -8,7 +8,7 @@ Kntnt Engagement Metrics is a monorepo containing a core library and analytics a
 
 1. **Minimal footprint** — the core library must be as small as possible (target: < 4 KB gzipped) and impose near-zero CPU overhead on the client.
 2. **Zero dependencies** — the core has no runtime dependencies. No jQuery, no framework.
-3. **Modern browser APIs only** — targets browsers supporting ES2022, `IntersectionObserver`, `requestAnimationFrame`, and `Page Visibility API`. No polyfills.
+3. **Modern browser APIs only** — targets browsers supporting ES2022, `IntersectionObserver`, and `Page Visibility API`. No polyfills.
 4. **Plugin architecture** — analytics integrations are separate packages that depend on the core via `peerDependencies`.
 5. **Tree-shakeable** — ESM exports allow bundlers to eliminate unused code.
 6. **IIFE distribution** — each package also ships a pre-built minified IIFE file for direct `<script>` tag inclusion.
@@ -73,7 +73,7 @@ packages/core/src/
 
 ### Key classes
 
-- **`Measurer`** — the central orchestrator. Created with a configuration object. Discovers content elements in the DOM, creates `Element` instances, and runs a measurement tick loop that advances **only the topmost unfinished visible element** per tick (sequential, top-to-bottom reading model). Notifies registered listeners after each tick. Internally it stores tracked elements in a `Map<Element, TrackedElement>` for O(1) lookup when `IntersectionObserver` callbacks fire. Scanning depth is cached incrementally (updated when elements are first seen) rather than recomputed from the DOM on every tick. Listener notifications are error-isolated: each `listener.update()` call is wrapped in a try-catch so that a failing listener cannot break other listeners or the measurement loop.
+- **`Measurer`** — the central orchestrator. Created with a configuration object. Discovers content elements in the DOM, creates `Element` instances, and runs a measurement tick loop (a `setTimeout` chain at `tickInterval`, paused while the page is hidden) that advances **only the topmost unfinished visible element** per tick (sequential, top-to-bottom reading model). Notifies registered listeners after each tick. Internally it stores tracked elements in a `Map<Element, TrackedElement>` for O(1) lookup when `IntersectionObserver` callbacks fire. Scanning depth is cached incrementally (updated when elements are first seen) rather than recomputed from the DOM on every tick. Listener notifications are error-isolated: each `listener.update()` call is wrapped in a try-catch so that a failing listener cannot break other listeners or the measurement loop.
 - **`Element`** — represents a single tracked DOM element (typically a `<p>` tag). Holds a `Timer` and an `IntervalSet`, and tracks the element's visibility ratio within the viewport.
 - **`IntervalSet`** — accumulates `[start, end]` intervals in the range 0–1, merging overlapping or adjacent ones. Used by `Element` to track which fraction of a content element has ever been visible in the viewport.
 - **`Timer`** — a countdown that represents estimated reading time for one element. Each tick, the measurer sets the timer's `targetRatio` to the element's current visibility ratio before calling `advance()`, which caps progress at that ratio. This models "read only up to the visible boundary" semantics: a partially visible element cannot be counted as fully read until it is fully visible.

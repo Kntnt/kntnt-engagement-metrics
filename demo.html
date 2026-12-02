@@ -458,11 +458,11 @@
 
         <p>Size is only one dimension of performance. A small script that monopolises the browser&rsquo;s main thread can still degrade the user experience. Kntnt Engagement Metrics is designed to avoid this.</p>
 
-        <p>The measurement loop runs on <code>requestAnimationFrame</code>, throttled to one tick every 200 milliseconds. Each tick does the minimum possible work: it finds the one element that needs advancing, and updates a single timer with basic arithmetic. No DOM reads happen during the tick. The browser&rsquo;s own compositor thread handles visibility detection through the <code>IntersectionObserver</code> API, which is vastly more efficient than polling element positions with <code>getBoundingClientRect()</code> on every frame.</p>
+        <p>The measurement loop runs on a plain timer, one tick every 200 milliseconds, so the browser&rsquo;s main thread wakes five times a second rather than on every screen refresh. Each tick does the minimum possible work: it finds the one element that needs advancing, and updates a single timer with basic arithmetic. No DOM reads happen during the tick. The browser&rsquo;s own compositor thread handles visibility detection through the <code>IntersectionObserver</code> API, which is vastly more efficient than polling element positions with <code>getBoundingClientRect()</code> on every frame.</p>
 
         <p>All scroll and touch event listeners are registered with the <code>{ passive: true }</code> flag. This tells the browser that the listener will not call <code>preventDefault()</code>, allowing the browser to handle scrolling on a separate thread without waiting for JavaScript to respond. The practical effect is that the library cannot introduce scroll jank &ndash; the stuttering, laggy scrolling that some poorly written tracking scripts cause.</p>
 
-        <p>When the browser tab is hidden, <code>requestAnimationFrame</code> is automatically suspended by the browser itself, and the library&rsquo;s visibility handler pauses all timers. No CPU cycles are spent on a tab the visitor is not looking at.</p>
+        <p>When the browser tab is hidden, the library&rsquo;s visibility handler stops the loop, and it starts again when the visitor returns. A page opened in a background tab does not start measuring until it is first shown. No CPU cycles are spent on a tab the visitor is not looking at.</p>
       </section>
 
       <section>

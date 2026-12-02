@@ -63,7 +63,7 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 ## Critical constraints
 
 1. **Zero runtime dependencies** in the core package. No exceptions.
-2. **Browser-only APIs:** `IntersectionObserver`, `requestAnimationFrame`, `document.visibilityState`, `querySelectorAll`. No jQuery, no DOM abstraction libraries.
+2. **Browser-only APIs:** `IntersectionObserver`, `setTimeout`, `document.visibilityState`, `querySelectorAll`. No jQuery, no DOM abstraction libraries. The measurement tick loop is a `setTimeout` chain, not `requestAnimationFrame`, which would wake the main thread on every frame.
 3. **No polyfills.** Target ES2022-capable browsers.
 4. **Named exports only.** No default exports anywhere.
 5. **Private fields:** use `#` syntax, not the `private` keyword.

@@ -97,9 +97,6 @@ class MockIntersectionObserver {
 }
 
 let originalIntersectionObserver: typeof IntersectionObserver
-let originalRAF: typeof requestAnimationFrame
-let originalCAF: typeof cancelAnimationFrame
-let rafTime: number
 
 /**
  * Create a document with paragraph elements for testing.
@@ -116,24 +113,9 @@ function setupDOM(paragraphs: string[]): void {
 describe('Measurer', () => {
   beforeEach(() => {
     originalIntersectionObserver = globalThis.IntersectionObserver
-    originalRAF = globalThis.requestAnimationFrame
-    originalCAF = globalThis.cancelAnimationFrame
     globalThis.IntersectionObserver =
       MockIntersectionObserver as unknown as typeof IntersectionObserver
     mockObserverInstance = null
-
-    // Replace requestAnimationFrame with a setTimeout-based version
-    // so that jest.advanceTimersByTime() triggers callbacks.
-    rafTime = 0
-    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      return setTimeout(() => {
-        rafTime += 16
-        cb(rafTime)
-      }, 16) as unknown as number
-    }) as typeof requestAnimationFrame
-    globalThis.cancelAnimationFrame = ((id: number) => {
-      clearTimeout(id)
-    }) as typeof cancelAnimationFrame
 
     jest.useFakeTimers()
   })
@@ -141,8 +123,6 @@ describe('Measurer', () => {
   afterEach(() => {
     jest.useRealTimers()
     globalThis.IntersectionObserver = originalIntersectionObserver
-    globalThis.requestAnimationFrame = originalRAF
-    globalThis.cancelAnimationFrame = originalCAF
     mockObserverInstance = null
     document.body.innerHTML = ''
   })
@@ -1057,6 +1037,122 @@ describe('Measurer', () => {
     })
   })
 
+  describe('tick loop', () => {
+    // 13 800 characters at 1380 chars/min take 600 s: never finished in these tests.
+    const LONG_TEXT = 'x'.repeat(13800)
+
+    let originalSetTimeout: typeof setTimeout
+
+    beforeEach(() => {
+      originalSetTimeout = globalThis.setTimeout
+    })
+
+    afterEach(() => {
+      globalThis.setTimeout = originalSetTimeout
+      setVisibility('visible')
+    })
+
+    function setVisibility(state: 'visible' | 'hidden'): void {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+
+    /** Make every timer fire `extraMs` late, as a throttled or busy tab does. */
+    function delayTimersBy(extraMs: number): void {
+      const fakeSetTimeout = globalThis.setTimeout
+      globalThis.setTimeout = ((fn: () => void, ms?: number) =>
+        fakeSetTimeout(fn, (ms ?? 0) + extraMs)) as typeof setTimeout
+    }
+
+    function startReading(config: Partial<MeasurerConfig> = {}): Measurer {
+      setupDOM([LONG_TEXT])
+      const measurer = new Measurer({ tickInterval: 200, ...config })
+      measurer.start()
+      mockObserverInstance!.trigger(document.querySelector('p')!, 1.0, true)
+      return measurer
+    }
+
+    it('ticks once every tickInterval', () => {
+      const update = jest.fn()
+      const measurer = startReading()
+      measurer.addListener({ update })
+
+      jest.advanceTimersByTime(1000)
+      expect(update).toHaveBeenCalledTimes(5)
+      expect(measurer.getMetrics().readingTime).toBeCloseTo(1.0)
+      measurer.stop()
+    })
+
+    it('stops ticking after stop()', () => {
+      const update = jest.fn()
+      const measurer = startReading()
+      measurer.addListener({ update })
+
+      jest.advanceTimersByTime(400)
+      measurer.stop()
+      update.mockClear()
+
+      jest.advanceTimersByTime(2000)
+      expect(update).not.toHaveBeenCalled()
+    })
+
+    it('does not tick or read when started in a hidden tab', () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+      const update = jest.fn()
+      const measurer = startReading()
+      measurer.addListener({ update })
+
+      jest.advanceTimersByTime(5000)
+      expect(update).not.toHaveBeenCalled()
+      expect(measurer.getMetrics().readingTime).toBe(0)
+      measurer.stop()
+    })
+
+    it('resumes when the tab is shown, without crediting the hidden time', () => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+      const measurer = startReading()
+      jest.advanceTimersByTime(10000)
+
+      setVisibility('visible')
+      jest.advanceTimersByTime(1000)
+      expect(measurer.getMetrics().readingTime).toBeCloseTo(1.0)
+      measurer.stop()
+    })
+
+    it('does not tick while the tab is hidden', () => {
+      const update = jest.fn()
+      const measurer = startReading()
+      measurer.addListener({ update })
+      jest.advanceTimersByTime(400)
+
+      setVisibility('hidden')
+      update.mockClear()
+      jest.advanceTimersByTime(5000)
+      expect(update).not.toHaveBeenCalled()
+      measurer.stop()
+    })
+
+    it('credits the real time between ticks when timers fire late', () => {
+      delayTimersBy(100)
+      const measurer = startReading()
+
+      // Each tick now comes 300 ms after the previous one: 10 ticks in 3 s
+      jest.advanceTimersByTime(3000)
+      expect(measurer.getMetrics().readingTime).toBeCloseTo(3.0)
+      measurer.stop()
+    })
+
+    it('credits at most two tick intervals per tick', () => {
+      delayTimersBy(800)
+      const measurer = startReading()
+
+      // Each tick now comes 1000 ms after the previous one, but credits at most 400 ms
+      jest.advanceTimersByTime(5000)
+      expect(measurer.getMetrics().readingTime).toBeCloseTo(2.0)
+      measurer.stop()
+    })
+  })
+
   describe('constructor configuration', () => {
     // 1380 characters at the default 1380 chars/min take exactly 60 s to read.
     const ONE_MINUTE_OF_TEXT = 'x'.repeat(1380)
@@ -1177,14 +1273,15 @@ describe('Measurer', () => {
       measurer.start()
       mockObserverInstance!.trigger(document.querySelector('p')!, 1.0, true)
       scrollFast()
+      const atScroll = measurer.getMetrics().readingTime
 
       // Within the default 50 ms cooldown nothing is read …
       jest.advanceTimersByTime(40)
-      expect(measurer.getMetrics().readingTime).toBe(0)
+      expect(measurer.getMetrics().readingTime).toBe(atScroll)
 
       // … and afterwards reading resumes
       jest.advanceTimersByTime(200)
-      expect(measurer.getMetrics().readingTime).toBeGreaterThan(0)
+      expect(measurer.getMetrics().readingTime).toBeGreaterThan(atScroll)
       measurer.stop()
     })
 

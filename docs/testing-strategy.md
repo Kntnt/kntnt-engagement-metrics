@@ -94,7 +94,7 @@ Component tests exercise the Measurer class with a DOM environment provided by `
 preload = ["./test-preload.ts"]
 ```
 
-The preload script (`test-preload.ts` at the repo root) creates a `jsdom` `Window` and registers essential DOM globals (`document`, `window`, `Element`, `requestAnimationFrame`, etc.) on `globalThis`.
+The preload script (`test-preload.ts` at the repo root) creates a `jsdom` `Window` and registers essential DOM globals (`document`, `window`, `Element`, etc.) on `globalThis`.
 
 Each test creates an HTML document with `<p>` elements, instantiates a Measurer, and controls the IntersectionObserver and time progression manually.
 
@@ -128,7 +128,7 @@ Assign this to `globalThis.IntersectionObserver` before each test.
 
 ### Mocking time
 
-Use `bun:test`'s fake timer support (`jest.useFakeTimers()`) to control `requestAnimationFrame`, `setTimeout`, and `performance.now()`. Advance time in controlled steps to simulate tick intervals.
+Use `bun:test`'s fake timer support (`jest.useFakeTimers()`) to control `setTimeout` and `performance.now()`; the tick loop is a `setTimeout` chain, and each tick credits the real time read from `performance.now()`. Advance time in controlled steps to simulate tick intervals. To simulate a throttled tab, wrap the fake `setTimeout` so that timers fire late.
 
 ### Test scenarios
 

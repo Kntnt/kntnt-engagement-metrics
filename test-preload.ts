@@ -41,15 +41,3 @@ for (const key of globalKeys) {
 
 Object.defineProperty(globalThis, 'window', { value: window, configurable: true, writable: true })
 Object.defineProperty(globalThis, 'self', { value: window, configurable: true, writable: true })
-
-// Register animation frame APIs (jsdom provides them with pretendToBeVisual)
-Object.defineProperty(globalThis, 'requestAnimationFrame', {
-  value: window.requestAnimationFrame.bind(window),
-  configurable: true,
-  writable: true,
-})
-Object.defineProperty(globalThis, 'cancelAnimationFrame', {
-  value: window.cancelAnimationFrame.bind(window),
-  configurable: true,
-  writable: true,
-})

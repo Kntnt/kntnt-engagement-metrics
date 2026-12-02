@@ -59,6 +59,10 @@ function resolveConfig(config: Partial<MeasurerConfig> | null | undefined): Meas
  * Discovers content elements in the DOM, tracks their visibility via
  * IntersectionObserver, and runs a measurement tick loop that estimates
  * reading progress. Notifies registered listeners on each tick.
+ *
+ * The loop is a `setTimeout` chain at `tickInterval`. It runs only while the
+ * page is visible, and each tick credits the real time since the previous
+ * one, capped at two tick intervals, because timers drift and are throttled.
  */
 export class Measurer {
   #config: MeasurerConfig
@@ -67,7 +71,7 @@ export class Measurer {
   #elementMap: Map<Element, TrackedElement> = new Map()
 
   #observer: IntersectionObserver | null = null
-  #animationFrameId: number | null = null
+  #tickTimeoutId: ReturnType<typeof setTimeout> | null = null
   #lastTickTime = 0
   #isScrolling = false
   #isPageVisible = true
@@ -138,10 +142,10 @@ export class Measurer {
     // Set up page visibility listener
     document.addEventListener('visibilitychange', this.#handleVisibilityChange)
 
-    // Start the tick loop
+    // Start the tick loop, unless the page starts out hidden (a background tab)
     this.#isActive = true
-    this.#lastTickTime = performance.now()
-    this.#animationFrameId = requestAnimationFrame((t) => this.#tick(t))
+    this.#isPageVisible = document.visibilityState === 'visible'
+    if (this.#isPageVisible) this.#scheduleFirstTick()
   }
 
   /** Stop measuring and clean up all observers and listeners. */
@@ -149,10 +153,7 @@ export class Measurer {
     if (!this.#isActive) return
     this.#isActive = false
 
-    if (this.#animationFrameId !== null) {
-      cancelAnimationFrame(this.#animationFrameId)
-      this.#animationFrameId = null
-    }
+    this.#cancelTick()
 
     this.#observer?.disconnect()
     this.#observer = null
@@ -299,30 +300,60 @@ export class Measurer {
   }
 
   #handleVisibilityChange = (): void => {
-    this.#isPageVisible = document.visibilityState === 'visible'
-  }
-
-  #tick(timestamp: number): void {
+    const isVisible = document.visibilityState === 'visible'
+    if (isVisible === this.#isPageVisible) return
+    this.#isPageVisible = isVisible
     if (!this.#isActive) return
 
-    if (timestamp - this.#lastTickTime >= this.#config.tickInterval) {
-      this.#advanceTimers()
-      const metrics = this.#notifyListeners()
-      this.#lastTickTime = timestamp
-
-      if (metrics.readingRatio >= 1 && metrics.scanningRatio >= 1) {
-        this.stop()
-        return
-      }
+    // No ticks while hidden; on return, start a fresh interval so the
+    // hidden time is not credited
+    if (isVisible) {
+      this.#scheduleFirstTick()
+    } else {
+      this.#cancelTick()
     }
-
-    this.#animationFrameId = requestAnimationFrame((t) => this.#tick(t))
   }
 
-  /** Advance the topmost unfinished visible element's timer. */
-  #advanceTimers(): void {
-    if (!this.#isPageVisible || this.#isScrolling) return
-    const elapsed = this.#config.tickInterval / 1000
+  #scheduleFirstTick(): void {
+    this.#lastTickTime = performance.now()
+    this.#scheduleTick()
+  }
+
+  #scheduleTick(): void {
+    this.#cancelTick()
+    this.#tickTimeoutId = setTimeout(this.#tick, this.#config.tickInterval)
+  }
+
+  #cancelTick(): void {
+    if (this.#tickTimeoutId !== null) {
+      clearTimeout(this.#tickTimeoutId)
+      this.#tickTimeoutId = null
+    }
+  }
+
+  #tick = (): void => {
+    this.#tickTimeoutId = null
+    if (!this.#isActive || !this.#isPageVisible) return
+
+    // Credit the real time since the last tick, capped at two intervals
+    const now = performance.now()
+    const elapsedMs = Math.max(0, Math.min(now - this.#lastTickTime, 2 * this.#config.tickInterval))
+    this.#lastTickTime = now
+
+    this.#advanceTimers(elapsedMs / 1000)
+    const metrics = this.#notifyListeners()
+
+    if (metrics.readingRatio >= 1 && metrics.scanningRatio >= 1) {
+      this.stop()
+      return
+    }
+
+    this.#scheduleTick()
+  }
+
+  /** Advance the topmost unfinished visible element's timer by `elapsed` seconds. */
+  #advanceTimers(elapsed: number): void {
+    if (this.#isScrolling) return
 
     // Find the topmost unfinished element that is visible
     for (const element of this.#elements) {

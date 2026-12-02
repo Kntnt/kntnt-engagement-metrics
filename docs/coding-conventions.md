@@ -45,7 +45,7 @@ Biome enforces most style rules automatically. These are the project-specific co
 - NEVER use jQuery or any DOM abstraction library.
 - Use `document.querySelectorAll()` for element queries.
 - Use `IntersectionObserver` for visibility detection.
-- Use `requestAnimationFrame` for animation/tick loops.
+- Use a `setTimeout` chain for the measurement tick loop, not `requestAnimationFrame`: the loop does work a few times a second, and a per-frame callback would wake the main thread 60 times a second for nothing. Credit the real elapsed time, because timers drift.
 - Use the `Page Visibility API` (`document.visibilityState` + `visibilitychange` event).
 - All event listeners must use `{ passive: true }` where applicable.
 - Minimize DOM reads. Cache geometry values where possible.

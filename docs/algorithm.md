@@ -89,27 +89,26 @@ Implementation note: use a single `setTimeout` that is reset on each scroll even
 
 ### 4. Page visibility
 
-1. Listen for the `visibilitychange` event on `document`.
-2. When `document.visibilityState !== 'visible'`, set `isPageVisible = false`.
-3. When visible again, set `isPageVisible = true`.
-4. While `isPageVisible` is false, no timers advance.
+1. At `start()`, set `isPageVisible = document.visibilityState === 'visible'`. A page opened in a background tab starts hidden.
+2. Listen for the `visibilitychange` event on `document`.
+3. When `document.visibilityState !== 'visible'`, set `isPageVisible = false` and cancel the pending tick.
+4. When visible again, set `isPageVisible = true`, set `lastTickTime` to now, and schedule the next tick. The hidden time is never credited.
+5. While `isPageVisible` is false, no ticks are scheduled, so no timers advance and listeners are not notified.
 
 ### 5. Measurement tick
 
-A `requestAnimationFrame`-based loop runs every `tickInterval` milliseconds (throttled by checking elapsed time against `tickInterval`). The loop is **sequential**: only one element — the topmost unfinished visible element — advances per tick. This models a human reader who finishes one paragraph before moving to the next.
+A `setTimeout` chain runs one tick every `tickInterval` milliseconds while the page is visible; `stop()` cancels it with `clearTimeout`. Timers drift and are throttled, so each tick credits the real time since the previous tick, capped at two tick intervals. The loop is **sequential**: only one element — the topmost unfinished visible element — advances per tick. This models a human reader who finishes one paragraph before moving to the next.
 
 ```
-function tick(timestamp):
-    if timestamp - lastTickTime < tickInterval: return
-    lastTickTime = timestamp
+function tick():
+    if NOT isActive OR NOT isPageVisible: return
 
-    if NOT isPageVisible: return
-    if isScrolling: return
+    now = performance.now()
+    elapsed = min(now - lastTickTime, 2 * tickInterval) / 1000  // seconds
+    lastTickTime = now
 
-    elapsed = tickInterval / 1000  // seconds
-
-    // Find the topmost unfinished element that is visible
-    for each element in trackedElements (in DOM order):
+    // Find the topmost unfinished element that is visible (skipped while scrolling)
+    for each element in trackedElements (in DOM order) unless isScrolling:
         if element.isFullyRead: continue
         if element.visibilityRatio == 0: continue
 
@@ -126,7 +125,7 @@ function tick(timestamp):
     if metrics.readingRatio == 1.0 AND metrics.scanningRatio == 1.0:
         stop()
     else:
-        requestAnimationFrame(tick)
+        setTimeout(tick, tickInterval)
 ```
 
 ### 6. Metrics computation
@@ -261,7 +260,7 @@ Three measurement parameters can be changed at runtime via setter methods on the
 ## Performance considerations
 
 - The `IntersectionObserver` callback is handled by the browser's compositor thread — it is much cheaper than polling `getBoundingClientRect()` on every tick.
-- The `requestAnimationFrame` loop is automatically paused by the browser when the tab is hidden.
+- The tick loop is a `setTimeout` chain at `tickInterval` (200 ms by default), so the main thread wakes five times a second instead of on every frame. No tick is scheduled while the tab is hidden.
 - The scroll listener is registered as `passive: true` to avoid blocking scroll performance.
 - The tick function does minimal work: a single loop over tracked elements with simple arithmetic. No DOM reads during the tick.
 - Scanning depth is cached incrementally in the `IntersectionObserver` callback when elements are first seen, so metrics computation requires no DOM reads at all.
