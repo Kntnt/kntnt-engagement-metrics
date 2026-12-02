@@ -115,6 +115,8 @@ All analytics add-ons should follow the same pattern for reporting:
 
 This prevents flooding the analytics platform with events on every tick.
 
+**Hold scanning events until the first scroll** when the platform counts every event as an interaction (Matomo does). Content that fits on the first screen has a scanning ratio above 0 at load, so an add-on that sent scanning events at once would make every visit a non-bounce. The Matomo and GA4 add-ons listen for the first `scroll` event on `window` (passive, `once`) and only then report every scanning threshold already reached. Reading events are not held back.
+
 ### 8. Tracker auto-detection
 
 If the analytics platform offers multiple integration methods (e.g., direct API, Tag Manager dataLayer, etc.), implement auto-detection:
@@ -128,5 +130,6 @@ If the analytics platform offers multiple integration methods (e.g., direct API,
 - Mock the `Measurer` by passing fake metrics to the listener's `update()` method.
 - Verify that events are sent at the correct thresholds.
 - Verify that events are not duplicated.
+- Dispatch a `scroll` event on `window` before testing scanning thresholds, and verify that no scanning event is sent before it.
 - Verify auto-detection logic for different tracker configurations.
 - Verify that a broken tracker (one that throws from its push/call function) does not crash the listener — the try-catch in `#trackEvent` / `#sendEvent` should absorb the error.

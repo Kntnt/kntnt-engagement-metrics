@@ -164,15 +164,17 @@ The test page (`test-page.html`) contains 15–20 paragraphs of realistic text (
 
 ### Build before test
 
-The e2e test script must build the core and overlay IIFE bundles first:
+The e2e test script must build all four packages first, because the tests load every IIFE bundle:
 
 ```json
 {
   "scripts": {
-    "test:e2e": "bun run build:core && bun run build:overlay && bunx playwright test --config tests/e2e/playwright.config.ts"
+    "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts"
   }
 }
 ```
+
+The root `build` script builds core before the add-ons, because the add-ons' type declarations import core's.
 
 ### Behaviour scenarios
 
@@ -297,6 +299,6 @@ expect(metrics.readingRatio).toBeLessThan(1.05)  // allow slight overshoot from 
 Both test levels should run in CI (e.g., GitHub Actions):
 
 1. `bun test` — runs unit + component tests.
-2. `bun run test:e2e` — builds the core and overlay IIFE bundles, then runs Playwright with `chromium` only (fastest).
+2. `bun run test:e2e` — builds all four packages, then runs Playwright with `chromium` only (fastest).
 
 The e2e tests require `bunx playwright install chromium` in the CI setup step.

@@ -39,6 +39,8 @@ measurer.start()
 
 The add-on sends no scanning event until the visitor has scrolled at least once. After the first scroll it reports every scanning threshold already reached. A page that cannot be scrolled therefore sends no scanning events; its reading events are unaffected.
 
+Any `scroll` event counts, including the one a browser fires when it restores the scroll position on reload or jumps to a `#fragment` in the address. Those visits send scanning events at load.
+
 The rule exists for Matomo, which counts every event as an interaction, so a scanning event sent at load would mean the visit can never be a bounce. GA4 bases its bounce rate on engaged sessions, which ordinary events do not create, but this add-on follows the same rule so that one visit gives the same events in both tools.
 
 ## Documentation

@@ -53,9 +53,9 @@ The pipeline has two jobs. The second only runs if the first succeeds.
 #### Job 2: `e2e` (slower, ~60 seconds, depends on `check`)
 
 1. Install Bun + dependencies.
-2. `bun run build:core` — build the core IIFE bundle (the `test:e2e` script also builds the overlay).
+2. `bun run build` — build all four packages (core first, then the add-ons).
 3. Install Playwright with headless Chromium.
-4. `bun run test:e2e` — build overlay IIFE, then run integration tests against real browser.
+4. `bun run test:e2e` — build all four packages again, then run the integration tests against a real browser.
 
 ### Branch protection (manual setup on GitHub)
 
