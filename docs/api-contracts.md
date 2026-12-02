@@ -72,6 +72,8 @@ interface MeasurerConfig {
 }
 ```
 
+**Validation.** The constructor checks every field with the same rules as the setters: `readingSpeed`, `tickInterval` and `scrollSpeedThreshold` must be finite and greater than 0, `scrollCooldown` finite and at least 0, `observerThresholds` a non-empty array of finite numbers from 0 to 1, and `selector` and `exclude` strings. An invalid field logs one `console.warn` and gets its default. A field that is missing or `undefined` gets its default without a warning. The constructor never throws, because the values often come from CMS settings.
+
 **`selector`** selects which elements to measure. **`exclude`** is a CSS selector that filters out unwanted elements: any element matched by `selector` is excluded if it matches `exclude` itself or has an ancestor that matches `exclude`. This lets users target broad content selectors while excluding sidebars, navigation, footers, and other non-content areas. When `exclude` is an empty string (the default), no filtering occurs.
 
 Example:

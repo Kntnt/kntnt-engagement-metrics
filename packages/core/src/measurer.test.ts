@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test'
 import { Measurer } from './measurer.js'
-import type { EngagementMetrics, MetricsListener } from './types.js'
+import type { EngagementMetrics, MeasurerConfig, MetricsListener } from './types.js'
 
 // Store the mock observer so tests can trigger intersection changes
 let mockObserverInstance: MockIntersectionObserver | null = null
@@ -1053,6 +1053,188 @@ describe('Measurer', () => {
       const elements = measurer.getElements()
       expect(elements[0]!.seenRatio).toBe(0)
 
+      measurer.stop()
+    })
+  })
+
+  describe('constructor configuration', () => {
+    // 1380 characters at the default 1380 chars/min take exactly 60 s to read.
+    const ONE_MINUTE_OF_TEXT = 'x'.repeat(1380)
+    const DEFAULT_THRESHOLDS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+    let warnSpy: ReturnType<typeof jest.spyOn>
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      warnSpy.mockRestore()
+      setScrollY(0)
+    })
+
+    /** Simulate the window scrolling to `y`. */
+    function setScrollY(y: number): void {
+      Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+      window.dispatchEvent(new Event('scroll'))
+    }
+
+    /** Scroll 500 px in 10 ms, far above the default speed threshold of 200 px/s. */
+    function scrollFast(): void {
+      setScrollY(0)
+      jest.advanceTimersByTime(10)
+      setScrollY(500)
+    }
+
+    function expectOneWarningAbout(field: string): void {
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy.mock.calls[0]!.join(' ')).toContain(field)
+    }
+
+    it('uses the default reading speed when readingSpeed is negative', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({ readingSpeed: -1 })
+      expectOneWarningAbout('readingSpeed')
+
+      measurer.start()
+      mockObserverInstance!.trigger(document.querySelector('p')!, 1.0, true)
+      jest.advanceTimersByTime(250)
+
+      const metrics = measurer.getMetrics()
+      expect(metrics.contentTime).toBeCloseTo(60)
+      expect(metrics.readingRatio).toBeLessThan(0.01)
+      measurer.stop()
+    })
+
+    it('uses the default reading speed when readingSpeed is an empty string', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({ readingSpeed: '' as unknown as number })
+      expectOneWarningAbout('readingSpeed')
+
+      measurer.start()
+      const metrics = measurer.getMetrics()
+      expect(metrics.contentTime).toBeCloseTo(60)
+      expect(metrics.readingRatio).toBe(0)
+      measurer.stop()
+    })
+
+    it('uses the default observer thresholds when one is outside 0–1', () => {
+      setupDOM(['Some text'])
+      const measurer = new Measurer({ observerThresholds: [0, 10] })
+      expectOneWarningAbout('observerThresholds')
+
+      measurer.start()
+      expect(mockObserverInstance!.thresholds).toEqual(DEFAULT_THRESHOLDS)
+      measurer.stop()
+    })
+
+    it('uses the default observer thresholds when given a non-array', () => {
+      setupDOM(['Some text'])
+      const measurer = new Measurer({ observerThresholds: '0.5' as unknown as number[] })
+      expectOneWarningAbout('observerThresholds')
+
+      measurer.start()
+      expect(mockObserverInstance!.thresholds).toEqual(DEFAULT_THRESHOLDS)
+      measurer.stop()
+    })
+
+    it('uses the default tick interval when tickInterval is not a number', () => {
+      setupDOM(['Some text'])
+      const update = jest.fn()
+      const measurer = new Measurer({ tickInterval: 'fast' as unknown as number })
+      expectOneWarningAbout('tickInterval')
+      measurer.addListener({ update })
+
+      measurer.start()
+      jest.advanceTimersByTime(250)
+      expect(update).toHaveBeenCalledTimes(1)
+      measurer.stop()
+    })
+
+    it('uses the default scroll speed threshold when scrollSpeedThreshold is not a number', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({
+        scrollSpeedThreshold: 'x' as unknown as number,
+        scrollCooldown: 1000,
+      })
+      expectOneWarningAbout('scrollSpeedThreshold')
+
+      measurer.start()
+      mockObserverInstance!.trigger(document.querySelector('p')!, 1.0, true)
+      scrollFast()
+      jest.advanceTimersByTime(500)
+
+      // A fast scroll pauses reading for the whole cooldown
+      expect(measurer.getMetrics().readingTime).toBe(0)
+      measurer.stop()
+    })
+
+    it('uses the default scroll cooldown when scrollCooldown is not a number', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({ scrollCooldown: 'x' as unknown as number, tickInterval: 10 })
+      expectOneWarningAbout('scrollCooldown')
+
+      measurer.start()
+      mockObserverInstance!.trigger(document.querySelector('p')!, 1.0, true)
+      scrollFast()
+
+      // Within the default 50 ms cooldown nothing is read …
+      jest.advanceTimersByTime(40)
+      expect(measurer.getMetrics().readingTime).toBe(0)
+
+      // … and afterwards reading resumes
+      jest.advanceTimersByTime(200)
+      expect(measurer.getMetrics().readingTime).toBeGreaterThan(0)
+      measurer.stop()
+    })
+
+    it('uses the default selector when selector is not a string', () => {
+      setupDOM(['First', 'Second'])
+      const measurer = new Measurer({ selector: 42 as unknown as string })
+      expectOneWarningAbout('selector')
+
+      measurer.start()
+      expect(measurer.isActive).toBe(true)
+      expect(measurer.getMetrics().contentLength).toBe('First'.length + 'Second'.length)
+      measurer.stop()
+    })
+
+    it('uses the default exclude when exclude is not a string', () => {
+      setupDOM(['First', 'Second'])
+      const measurer = new Measurer({ exclude: 42 as unknown as string })
+      expectOneWarningAbout('exclude')
+
+      measurer.start()
+      expect(measurer.getMetrics().contentLength).toBe('First'.length + 'Second'.length)
+      measurer.stop()
+    })
+
+    it('treats an undefined field as not given, without a warning', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({ readingSpeed: undefined as unknown as number })
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      measurer.start()
+      expect(measurer.getMetrics().contentTime).toBeCloseTo(60)
+      measurer.stop()
+    })
+
+    it('does not throw on a null configuration', () => {
+      setupDOM(['Some text'])
+      const measurer = new Measurer(null as unknown as Partial<MeasurerConfig>)
+
+      measurer.start()
+      expect(measurer.isActive).toBe(true)
+      measurer.stop()
+    })
+
+    it('keeps valid values without a warning', () => {
+      setupDOM([ONE_MINUTE_OF_TEXT])
+      const measurer = new Measurer({ readingSpeed: 690, scrollCooldown: 0, exclude: '.aside' })
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      measurer.start()
+      expect(measurer.getMetrics().contentTime).toBeCloseTo(120)
       measurer.stop()
     })
   })

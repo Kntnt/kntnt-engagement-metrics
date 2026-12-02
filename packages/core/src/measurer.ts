@@ -11,6 +11,48 @@ const DEFAULTS: MeasurerConfig = {
   scrollCooldown: 50,
 }
 
+const isPositiveFinite = (v: unknown): v is number => Number.isFinite(v) && (v as number) > 0
+const isNonNegativeFinite = (v: unknown): v is number => Number.isFinite(v) && (v as number) >= 0
+const isRatio = (v: unknown): boolean =>
+  Number.isFinite(v) && (v as number) >= 0 && (v as number) <= 1
+
+/** The rule each configuration field must satisfy. The setters use the same rules. */
+const RULES: { readonly [K in keyof MeasurerConfig]: (value: unknown) => boolean } = {
+  selector: (v) => typeof v === 'string',
+  exclude: (v) => typeof v === 'string',
+  readingSpeed: isPositiveFinite,
+  tickInterval: isPositiveFinite,
+  observerThresholds: (v) => Array.isArray(v) && v.length > 0 && v.every(isRatio),
+  scrollSpeedThreshold: isPositiveFinite,
+  scrollCooldown: isNonNegativeFinite,
+}
+
+/**
+ * Merge a user configuration with the defaults. A field that is missing or
+ * `undefined` gets its default silently; an invalid field gets its default
+ * with one warning. Configuration often comes from CMS settings, so this
+ * never throws.
+ */
+function resolveConfig(config: Partial<MeasurerConfig> | null | undefined): MeasurerConfig {
+  const given = (config ?? {}) as Record<string, unknown>
+  const resolved: Record<string, unknown> = { ...DEFAULTS }
+  for (const key of Object.keys(DEFAULTS) as (keyof MeasurerConfig)[]) {
+    const value = given[key]
+    if (value === undefined) continue
+    if (RULES[key](value)) {
+      resolved[key] = value
+    } else {
+      console.warn(
+        `[kntnt-engagement-metrics] Invalid ${key}:`,
+        value,
+        '— using the default:',
+        DEFAULTS[key],
+      )
+    }
+  }
+  return resolved as unknown as MeasurerConfig
+}
+
 /**
  * Central orchestrator for engagement measurement.
  *
@@ -36,7 +78,7 @@ export class Measurer {
   #maxScanningDepth = 0
 
   constructor(config: Partial<MeasurerConfig> = {}) {
-    this.#config = { ...DEFAULTS, ...config }
+    this.#config = resolveConfig(config)
   }
 
   /** True if measurement is currently running. */
@@ -141,7 +183,7 @@ export class Measurer {
    * @param charsPerMinute - New reading speed in characters per minute. Must be a positive number.
    */
   setReadingSpeed(charsPerMinute: number): void {
-    if (!Number.isFinite(charsPerMinute) || charsPerMinute <= 0) {
+    if (!RULES.readingSpeed(charsPerMinute)) {
       console.warn('[kntnt-engagement-metrics] Invalid reading speed:', charsPerMinute)
       return
     }
@@ -158,7 +200,7 @@ export class Measurer {
    * @param ms - Cooldown in milliseconds. Must be a non-negative finite number.
    */
   setScrollCooldown(ms: number): void {
-    if (!Number.isFinite(ms) || ms < 0) {
+    if (!RULES.scrollCooldown(ms)) {
       console.warn('[kntnt-engagement-metrics] Invalid scroll cooldown:', ms)
       return
     }
@@ -171,7 +213,7 @@ export class Measurer {
    * @param pxPerSec - Minimum scroll speed in pixels per second. Must be a positive finite number.
    */
   setScrollSpeedThreshold(pxPerSec: number): void {
-    if (!Number.isFinite(pxPerSec) || pxPerSec <= 0) {
+    if (!RULES.scrollSpeedThreshold(pxPerSec)) {
       console.warn('[kntnt-engagement-metrics] Invalid scroll speed threshold:', pxPerSec)
       return
     }
