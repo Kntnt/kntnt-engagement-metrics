@@ -1,4 +1,4 @@
-import { Coverage } from './coverage.js'
+import { ContentScan } from './content-scan.js'
 import { TrackedElement } from './element.js'
 import type { EngagementMetrics, MeasurerConfig, MetricsListener } from './types.js'
 
@@ -65,11 +65,9 @@ function resolveConfig(config: Partial<MeasurerConfig> | null | undefined): Meas
  * page is visible, and each tick credits the real time since the previous
  * one, capped at two tick intervals, because timers drift and are throttled.
  *
- * Scanning is the share of the tracked content's vertical extent (from the top
- * of the first tracked element to the bottom of the last) that has been inside
- * the viewport. Element positions are measured once at start and when the page
- * finishes loading, and updated from observer entries; the viewport is recorded
- * at start and on every scroll event. A tick reads nothing from the DOM.
+ * Scanning, the share of the content that has been inside the viewport, is
+ * tracked by a `ContentScan`, fed from the start, load, observer and scroll
+ * callbacks. A tick reads nothing from the DOM.
  */
 export class Measurer {
   #config: MeasurerConfig
@@ -86,14 +84,7 @@ export class Measurer {
   #scrollTimeoutId: ReturnType<typeof setTimeout> | null = null
   #lastScrollY = 0
   #lastScrollTime = 0
-
-  /** Document-coordinate position of each tracked element. */
-  readonly #bounds: Map<Element, { top: number; bottom: number }> = new Map()
-  /** The tracked content's vertical extent, in document coordinates. */
-  #extentTop = 0
-  #extentBottom = 0
-  /** The parts of the document that have been inside the viewport. */
-  readonly #coverage = new Coverage()
+  readonly #scan = new ContentScan()
 
   constructor(config: Partial<MeasurerConfig> = {}) {
     this.#config = resolveConfig(config)
@@ -122,10 +113,7 @@ export class Measurer {
     // so that code holding a reference from getElements() stays valid)
     this.#elements.length = 0
     this.#elementMap.clear()
-    this.#bounds.clear()
-    this.#coverage.clear()
-    this.#extentTop = 0
-    this.#extentBottom = 0
+    this.#scan.reset()
 
     // Discover content elements (wrapped in try-catch for invalid selectors)
     const nodes = this.#discoverNodes()
@@ -145,16 +133,19 @@ export class Measurer {
       return
     }
 
-    // Measure where the content is and what the visitor sees now. These are
-    // the only layout reads outside observer and scroll callbacks.
-    this.#measureBounds()
-    this.#recordViewport()
-    if (document.readyState !== 'complete') {
-      // Images and fonts that load later move the content: measure again then
-      window.addEventListener('load', this.#handleLoad, { once: true })
-    }
+    // Measure where the content is and what the visitor sees now
+    this.#scan.measure(this.#elementMap.keys())
+    this.#scan.recordViewport()
+    this.#attach()
 
-    // Set up IntersectionObserver
+    // Start the tick loop, unless the page starts out hidden (a background tab)
+    this.#isActive = true
+    this.#isPageVisible = document.visibilityState === 'visible'
+    if (this.#isPageVisible) this.#scheduleFirstTick()
+  }
+
+  /** Observe the tracked elements and listen for scroll, visibility and load. `stop()` undoes this. */
+  #attach(): void {
     this.#observer = new IntersectionObserver((entries) => this.#handleIntersection(entries), {
       threshold: this.#config.observerThresholds,
     })
@@ -162,16 +153,12 @@ export class Measurer {
       this.#observer.observe(element.node)
     }
 
-    // Set up scroll listener
     window.addEventListener('scroll', this.#handleScroll, { passive: true })
-
-    // Set up page visibility listener
     document.addEventListener('visibilitychange', this.#handleVisibilityChange)
-
-    // Start the tick loop, unless the page starts out hidden (a background tab)
-    this.#isActive = true
-    this.#isPageVisible = document.visibilityState === 'visible'
-    if (this.#isPageVisible) this.#scheduleFirstTick()
+    if (document.readyState !== 'complete') {
+      // Images and fonts that load later move the content: measure again then
+      window.addEventListener('load', this.#handleLoad, { once: true })
+    }
   }
 
   /** Stop measuring and clean up all observers and listeners. */
@@ -282,66 +269,19 @@ export class Measurer {
   }
 
   #handleIntersection(entries: IntersectionObserverEntry[]): void {
-    let boundsChanged = false
     for (const entry of entries) {
-      const element = this.#elementMap.get(entry.target)
-      if (!element) continue
-
-      element.updateVisibility(entry)
-
-      // The entry carries the element's current position at no layout cost.
-      // Skip entries without a root or without a size (a hidden element keeps
-      // its last known position).
-      const rect = entry.boundingClientRect
-      if (entry.rootBounds && rect.height > 0 && element.node.isConnected) {
-        const top = rect.top + window.scrollY
-        this.#bounds.set(element.node, { top, bottom: top + rect.height })
-        boundsChanged = true
-      }
+      this.#elementMap.get(entry.target)?.updateVisibility(entry)
     }
-    if (boundsChanged) this.#updateExtent()
+    this.#scan.update(entries)
   }
 
+  /** Images and fonts that load after start move the content: measure again. */
   #handleLoad = (): void => {
-    if (this.#isActive) this.#measureBounds()
-  }
-
-  /**
-   * Measure every tracked element's position in document coordinates. An
-   * element without a size (hidden since start) keeps its last known position.
-   */
-  #measureBounds(): void {
-    const scrollY = window.scrollY
-    for (const element of this.#elements) {
-      if (!element.node.isConnected) continue
-      const rect = element.node.getBoundingClientRect()
-      if (rect.height <= 0) continue
-      this.#bounds.set(element.node, { top: rect.top + scrollY, bottom: rect.bottom + scrollY })
-    }
-    this.#updateExtent()
-  }
-
-  #updateExtent(): void {
-    let top = Number.POSITIVE_INFINITY
-    let bottom = Number.NEGATIVE_INFINITY
-    for (const bounds of this.#bounds.values()) {
-      if (bounds.top < top) top = bounds.top
-      if (bounds.bottom > bottom) bottom = bounds.bottom
-    }
-    if (top <= bottom) {
-      this.#extentTop = top
-      this.#extentBottom = bottom
-    }
-  }
-
-  /** Record the part of the document that is inside the viewport now. */
-  #recordViewport(): void {
-    const top = window.scrollY
-    this.#coverage.add(top, top + window.innerHeight)
+    if (this.#isActive) this.#scan.measure(this.#elementMap.keys())
   }
 
   #handleScroll = (): void => {
-    this.#recordViewport()
+    this.#scan.recordViewport()
 
     const now = performance.now()
     const scrollY = window.scrollY
@@ -464,20 +404,8 @@ export class Measurer {
       contentLength += element.charCount
     }
 
-    // Scanning: the share of the content's extent that has been inside the
-    // viewport. Positions and coverage are kept up to date by the callbacks,
-    // so nothing here reads from the DOM.
     const readingRatio = contentLength > 0 ? readingLength / contentLength : 0
-    const contentDepth = Math.max(0, this.#extentBottom - this.#extentTop)
-    let scanningDepth = 0
-    let scanningRatio = 0
-    if (contentDepth > 0) {
-      scanningDepth = this.#coverage.lengthWithin(this.#extentTop, this.#extentBottom)
-      scanningRatio = Math.min(1, scanningDepth / contentDepth)
-    } else if (this.#bounds.size > 0 && this.#coverage.includes(this.#extentTop)) {
-      // Content without height counts as scanned once its position has been in view
-      scanningRatio = 1
-    }
+    const { scanningDepth, contentDepth, scanningRatio } = this.#scan.metrics()
 
     return {
       readingTime,
