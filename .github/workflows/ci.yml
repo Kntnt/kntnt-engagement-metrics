@@ -35,7 +35,9 @@ jobs:
 
   e2e:
     name: Integration tests (Playwright)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became Ubuntu 26.04, which Playwright 1.59.1 cannot
+    # install Chromium on. Move to ubuntu-latest again once Playwright supports it.
+    runs-on: ubuntu-24.04
     needs: check
 
     steps:
