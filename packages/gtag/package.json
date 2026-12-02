@@ -1,0 +1,46 @@
+{
+  "name": "@kntnt/engagement-metrics-gtag",
+  "version": "1.0.0",
+  "description": "Google Analytics 4 (gtag.js) add-on for @kntnt/engagement-metrics.",
+  "license": "MIT",
+  "author": "Thomas Barregren",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kntnt/kntnt-engagement-metrics.git",
+    "directory": "packages/gtag"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": {
+      "default": "./dist/kntnt-engagement-metrics-gtag.min.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target browser --format esm && bun build src/iife.ts --outfile dist/kntnt-engagement-metrics-gtag.min.js --target browser --minify",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src/",
+    "test": "bun test"
+  },
+  "peerDependencies": {
+    "@kntnt/engagement-metrics": ">=1.0.0"
+  },
+  "keywords": [
+    "engagement",
+    "metrics",
+    "google-analytics",
+    "gtag",
+    "ga4"
+  ]
+}

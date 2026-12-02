@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Bun
+bun.lockb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Test output
+test-results/
+playwright-report/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Claude Code
+.claude/
+CLAUDE.local.md
+
+# Superpowers skill docs (auto-generated, not version-controlled)
+docs/superpowers/

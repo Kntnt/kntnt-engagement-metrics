@@ -1,0 +1,45 @@
+{
+  "name": "@kntnt/engagement-metrics",
+  "version": "1.0.0",
+  "description": "Lightweight client-side library that measures how deeply users engage with content.",
+  "license": "MIT",
+  "author": "Thomas Barregren",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kntnt/kntnt-engagement-metrics.git",
+    "directory": "packages/core"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": {
+      "default": "./dist/kntnt-engagement-metrics.min.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc && bun build src/index.ts --outdir dist --target browser --format esm && bun build src/iife.ts --outfile dist/kntnt-engagement-metrics.min.js --target browser --minify",
+    "typecheck": "tsc",
+    "lint": "biome check src/",
+    "test": "bun test"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "engagement",
+    "metrics",
+    "analytics",
+    "reading-time",
+    "scroll-depth",
+    "content-analytics"
+  ]
+}
