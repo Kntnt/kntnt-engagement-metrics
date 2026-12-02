@@ -21,7 +21,7 @@
     "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck && bun run --filter '@kntnt/engagement-metrics-*' typecheck",
     "lint": "bun run --filter '*' lint",
     "test": "bun test",
-    "test:e2e": "bun run build:core && bun run build:overlay && bunx playwright test --config tests/e2e/playwright.config.ts",
+    "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts",
     "clean": "rm -rf packages/*/dist",
     "prepare": "lefthook install"
   },

@@ -6,9 +6,15 @@
 const ROUTES: Record<string, string> = {
   '/': 'tests/e2e/fixtures/test-page.html',
   '/overlay': 'tests/e2e/fixtures/overlay-test-page.html',
+  '/bundles': 'tests/e2e/fixtures/bundles-test-page.html',
 }
 
-const DIST_DIRS = ['packages/core/dist', 'packages/overlay/dist']
+const DIST_DIRS = [
+  'packages/core/dist',
+  'packages/matomo/dist',
+  'packages/gtag/dist',
+  'packages/overlay/dist',
+]
 
 Bun.serve({
   port: 3000,

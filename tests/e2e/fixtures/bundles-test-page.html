@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Script-tag bundles next to hostile neighbours</title>
+</head>
+<body>
+
+<p>A paragraph for the measurer to track.</p>
+
+<script>
+  // The window's own properties before anything else loads (declared first,
+  // so that the snapshot includes its own name)
+  window.__globalsBefore = null
+  window.__globalsBefore = Object.getOwnPropertyNames(window)
+</script>
+
+<!-- Hostile neighbours: top-level declarations in a classic script, and a
+     jQuery-style $ without noConflict. The bundles must not touch them. -->
+<script>
+  var C = 'x'
+  let X = 1
+  window.$ = function () { return 'page $' }
+</script>
+
+<!-- All four bundles, as the READMEs show -->
+<script src="/kntnt-engagement-metrics.min.js"></script>
+<script src="/kntnt-engagement-metrics-matomo.min.js"></script>
+<script src="/kntnt-engagement-metrics-gtag.min.js"></script>
+<script src="/kntnt-engagement-metrics-overlay.min.js"></script>
+
+<script>
+  window.__globalsAfter = Object.getOwnPropertyNames(window)
+</script>
+
+</body>
+</html>
