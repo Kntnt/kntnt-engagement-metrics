@@ -20,9 +20,10 @@ export interface FoundText {
  * Finds the text root and the text in it (`docs/algorithm.md`, *Start*,
  * steps 1–4), and counts the letters of each element once.
  *
- * Elements of height 0, such as closed accordions, are kept: they never
- * overlap the zone until they open, and the size observer notices when
- * they do.
+ * Elements of height 0, or that are not rendered, such as closed
+ * accordions, are kept: they never overlap the zone until they open, and
+ * the size observer notices when they do. The geometry batch gives text
+ * that is not rendered its height of 0.
  *
  * @returns No text, with one warning, if a selector is invalid or nothing
  *   with letters is found.
