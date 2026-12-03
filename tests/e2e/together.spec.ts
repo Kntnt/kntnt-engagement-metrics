@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
 import { ga4Events, stubGa4 } from './ga4.js'
 
-// Every script-tag file on one page, in each order: none raises an error or
+// All four script-tag files on one page, in each order: none raises an error or
 // a warning, none adds a global beyond its own, and the add-ons get the
 // core's reports (docs/testing-strategy.md; ADR-0012).
 
@@ -13,10 +13,11 @@ interface File {
   readonly worked: (page: Page) => Promise<void>
 }
 
-/**
- * The script-tag files. Matomo's (#27) joins them when it lands, with its
- * stub installed in the beforeEach below.
- */
+/** The Matomo commands that the stub below has run. */
+const matomoCommands = (page: Page) =>
+  page.evaluate(() => (window as unknown as { matomoCommands: unknown[][] }).matomoCommands)
+
+/** The script-tag files. */
 const files: Record<string, File> = {
   core: {
     src: '/kntnt-engagement-metrics.min.js',
@@ -28,6 +29,18 @@ const files: Record<string, File> = {
             .KntntEngagementMetrics.measurer.isRunning,
       )
       expect(running).toBe(true)
+    },
+  },
+  matomo: {
+    src: '/kntnt-engagement-metrics-matomo.min.js',
+    globals: ['Symbol(kntnt-engagement-metrics-matomo)'],
+    worked: async (page) => {
+      expect(await matomoCommands(page)).toContainEqual([
+        'trackEvent',
+        'Reading',
+        'read 10s',
+        await page.title(),
+      ])
     },
   },
   gtag: {
@@ -70,6 +83,15 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install()
   // The analytics tools come first, as a site loads them in its head.
   await stubGa4(page, 'gtag')
+  // Matomo loaded and ready, with only what the add-on reads: `_paq` runs
+  // each command pushed to it (matomo.spec.ts has the other setups).
+  await page.addInitScript(() => {
+    const page = window as unknown as Record<string, unknown>
+    const commands: unknown[][] = []
+    page.matomoCommands = commands
+    page._paq = { push: (...pushed: unknown[][]) => commands.push(...pushed) }
+    page.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
+  })
   await page.addInitScript((key) => {
     const own = [...Object.getOwnPropertyNames(window), ...Object.getOwnPropertySymbols(window)]
     Object.defineProperty(window, Symbol.for(key), { value: own.map(String) })
