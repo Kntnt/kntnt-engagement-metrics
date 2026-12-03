@@ -69,7 +69,12 @@ const setVisibility = (state: DocumentVisibilityState) => {
   visibility = state
   document.dispatchEvent(new Event('visibilitychange'))
 }
-const pagehide = () => window.dispatchEvent(new Event('pagehide'))
+/**
+ * The page is left, or, with `persisted`, put in the back/forward cache,
+ * from which it may come back with its page view going on.
+ */
+const pagehide = (persisted = false) =>
+  window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted }))
 
 beforeEach(() => {
   pushed = []
@@ -157,8 +162,8 @@ describe('registerMatomo', () => {
     expect(warn).toHaveBeenCalledTimes(1)
     expect(String(warn.mock.calls[0]?.[0])).toContain('Matomo')
 
-    // Back from the back/forward cache, the page view goes on. Matomo still
-    // is not there, but the problem has been told once.
+    // Reports that come all the same wait again. Matomo still is not
+    // there, but the problem has been told once.
     emit(summary(3))
     pagehide()
     expect(warn).toHaveBeenCalledTimes(1)
@@ -167,6 +172,31 @@ describe('registerMatomo', () => {
     matomoReady()
     emit(readTime(30))
     expect(pushed).toEqual([['trackEvent', 'Reading', 'read 30s', 'An article']])
+  })
+
+  it('keeps what waits when the page goes into the back/forward cache', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    emit(readTime(10))
+    // The page may come back, so its page view has not ended.
+    pagehide(true)
+    expect(warn).not.toHaveBeenCalled()
+
+    matomoReady()
+    emit(readTime(30))
+    expect(pushed).toEqual([
+      ['trackEvent', 'Reading', 'read 10s', 'An article'],
+      ['trackEvent', 'Reading', 'read 30s', 'An article'],
+    ])
+  })
+
+  it('sends what waits when the page goes into the back/forward cache with Matomo ready', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    emit(readTime(10))
+    matomoReady()
+    pagehide(true)
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
   })
 
   it('sends what waits when the page is left with Matomo ready, and does not warn', () => {

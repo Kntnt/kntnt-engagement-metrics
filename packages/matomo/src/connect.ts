@@ -25,8 +25,14 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
     { signal },
   )
   // The page view ends when the page is left. pagehide also covers a page
-  // closed without being hidden first.
-  window.addEventListener('pagehide', sender.end, { signal })
+  // closed without being hidden first. A page put in the back/forward cache
+  // may come back with its page view going on, so what waits is kept for
+  // Matomo, and sent now if it is ready.
+  window.addEventListener(
+    'pagehide',
+    (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
+    { signal },
+  )
   const unsubscribe = subscribe(sender.send)
   return () => {
     unsubscribe()
