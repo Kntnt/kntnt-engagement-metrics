@@ -1,7 +1,7 @@
 {
   "name": "@kntnt/engagement-metrics",
   "version": "1.0.1",
-  "description": "Lightweight client-side library that measures how deeply users engage with content.",
+  "description": "Estimates how long a visitor actually read a page's text, and how much of it.",
   "license": "MIT",
   "author": "Thomas Barregren",
   "repository": {
