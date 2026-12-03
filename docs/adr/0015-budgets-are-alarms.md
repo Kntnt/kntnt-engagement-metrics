@@ -2,7 +2,9 @@
 
 CI requires two things:
 
-- the core is at most 4 KB gzipped, with 3 KB as the goal;
+- the core is at most 5 KB gzipped, with 3 KB as the goal;
 - on a long article where nobody does anything, the library uses at most 10 ms of main-thread CPU in the first 30 s after load, measured in Chromium over the DevTools protocol.
 
 The limits were set before anyone knew what 2.0.0 would cost. If 2.0.0 misses them, the agent stops and raises it with the maintainer instead of optimising on its own. Aggressive optimisation risks breaking or degrading the measurement. The limits are tightened once real figures exist.
+
+**2026-12-03:** the size limit was raised from 4 KB to 5 KB. The reports (#24) took the core to about 4.2 KB before covered text and rescanning were added, and the maintainer chose a higher limit over optimising. The CPU budget was unchanged.
