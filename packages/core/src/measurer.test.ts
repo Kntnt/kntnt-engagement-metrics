@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test'
 import { createMeasurer } from './measurer.js'
+import type { Config, Measurer } from './types.js'
 
 // jsdom has no layout, so these tests cover only the wiring. Everything that
 // depends on positions is tested in Playwright (docs/testing-strategy.md).
@@ -608,5 +609,165 @@ describe('covered text', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     expect(measurer.inspect().covered).toEqual([[100, 140]])
     measurer.stop()
+  })
+})
+
+describe('text added later', () => {
+  // As in 'reports': the text is stacked in the window 100 px apart, in
+  // document order, and elementFromPoint answers from the same boxes. The
+  // page cannot scroll, so the zone is the whole window. At 60 letters per
+  // minute, a letter a second: the title's 5 letters, then the body's 8.
+  const config = {
+    readingSpeed: 60,
+    reportingThreshold: 2,
+    readingTimeMilestones: [2],
+    readingRatioMilestones: [],
+    scrollDepthMilestones: [],
+    coverageInterval: 60_000,
+  }
+  let now = 0
+  let stubs: { mockRestore(): void }[]
+  let reports: string[]
+  let timers: { fire: () => void; delay: number }[]
+  const texts = () => [...document.querySelectorAll('h1, p')]
+  const at = (seconds: number) => {
+    now = seconds * 1000
+  }
+
+  beforeEach(() => {
+    now = 0
+    reports = []
+    timers = []
+    document.elementFromPoint = (_x: number, y: number) =>
+      texts()[Math.floor(y / 100)] ?? document.body
+    stubs = [
+      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(performance, 'now').mockImplementation(() => now),
+      spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const top = Math.max(texts().indexOf(this), 0) * 100
+        return { top, left: 0, width: 500, height: 100 } as DOMRect
+      }),
+      // The single timer is captured, so that a test fires it by hand.
+      spyOn(globalThis, 'setTimeout').mockImplementation(((fire: () => void, delay: number) => {
+        timers.push({ fire, delay })
+        return 0
+      }) as unknown as typeof setTimeout),
+    ]
+  })
+
+  afterEach(() => {
+    for (const stub of stubs) stub.mockRestore()
+    delete (document as Partial<Document>).elementFromPoint
+  })
+
+  /** A started measurer whose reports are logged as in 'reports'. */
+  const measuring = (more: Partial<Config> = {}) => {
+    const measurer = createMeasurer({ ...config, ...more })
+    measurer.subscribe((report) =>
+      reports.push(
+        report.type === 'milestone'
+          ? `${report.metric} ${report.value}`
+          : `summary ${report.addedReadingTime}`,
+      ),
+    )
+    measurer.start()
+    return measurer
+  }
+
+  /** Appends a paragraph to the article. */
+  const append = (id: string, text: string) => {
+    const paragraph = document.createElement('p')
+    paragraph.id = id
+    paragraph.textContent = text
+    document.getElementById('story')?.append(paragraph)
+  }
+
+  /** Each text element's id and credited shares, rounded. */
+  const credit = (measurer: Measurer) =>
+    measurer
+      .inspect()
+      .text.map((text) => [
+        text.node.id,
+        text.credited.map((part) => part.map((n) => Math.round(n * 1e6) / 1e6)),
+      ])
+
+  describe('rescan', () => {
+    it('finds text added since the start, and text still on the page keeps its credit', () => {
+      const measurer = measuring()
+      at(3)
+      append('more', 'More words.')
+      measurer.rescan()
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 0.6]]],
+        ['body', []],
+        ['more', []],
+      ])
+      const { letters, metrics } = measurer.inspect()
+      expect(letters).toEqual({ total: 22, credited: 3 })
+      expect(metrics.readingTime).toBeCloseTo(3, 9)
+      // The new text is read after the body, in document order.
+      at(16)
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 1]]],
+        ['body', [[0, 1]]],
+        ['more', [[0, 0.333333]]],
+      ])
+      measurer.stop()
+    })
+
+    it('drops removed text with its letters and credit, and keeps the time and the reports', () => {
+      const measurer = measuring()
+      at(7.5)
+      document.getElementById('title')?.remove()
+      measurer.rescan()
+      expect(credit(measurer)).toEqual([['body', [[0, 0.3125]]]])
+      expect(measurer.inspect().letters).toEqual({ total: 8, credited: 2.5 })
+      const { readingTime, readingRatio } = measurer.getMetrics()
+      expect(readingTime).toBeCloseTo(7.5, 9)
+      expect(readingRatio).toBeCloseTo(0.3125, 9)
+      measurer.stop()
+      // The milestone is not emitted again, and the summary has every second.
+      expect(reports).toEqual(['readingTime 2', 'summary 7'])
+    })
+
+    it('observes the size of the text it finds', () => {
+      const measurer = measuring()
+      append('more', 'More words.')
+      measurer.rescan()
+      expect(FakeResizeObserver.latest?.observed.map((node) => node.id)).toContain('more')
+      measurer.stop()
+    })
+
+    it('does nothing without a page view running', () => {
+      const measurer = measuring()
+      measurer.stop()
+      append('more', 'More words.')
+      measurer.rescan()
+      expect(measurer.isRunning).toBe(false)
+      expect(measurer.inspect().text.map((text) => text.node.id)).toEqual(['title', 'body'])
+    })
+  })
+
+  describe('reset', () => {
+    it('ends the page view with its summary, and starts a new one with every milestone re-armed', () => {
+      const measurer = measuring()
+      at(3.5)
+      // A single-page app shows another view.
+      const story = document.getElementById('story') as Element
+      story.innerHTML = '<h1 id="next">Next</h1><p id="lead">Other words.</p>'
+      measurer.reset()
+      expect(reports).toEqual(['readingTime 2', 'summary 3'])
+      expect(measurer.isRunning).toBe(true)
+      expect(credit(measurer)).toEqual([
+        ['next', []],
+        ['lead', []],
+      ])
+      expect(measurer.getMetrics().readingTime).toBe(0)
+      at(6)
+      measurer.stop()
+      expect(reports).toEqual(['readingTime 2', 'summary 3', 'readingTime 2', 'summary 2'])
+    })
   })
 })

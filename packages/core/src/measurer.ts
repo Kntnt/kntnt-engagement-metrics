@@ -121,6 +121,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     else update()
   }
 
+  /**
+   * Observes the sizes of the document, the text root and the text, so that
+   * anything that can move the text re-measures it.
+   */
+  const watch = (root: Element) => {
+    observer?.disconnect()
+    for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
+      observer?.observe(node)
+    }
+  }
+
   const start = () => {
     if (controller) return
     const { root, texts } = findText(settings)
@@ -161,9 +172,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
     observer = new ResizeObserver(() => update(true))
-    for (const node of [document.documentElement, root, ...texts.map((text) => text.node)]) {
-      observer.observe(node)
-    }
+    watch(root)
     document.fonts?.ready.then(() => update(true))
     view = measure(texts)
     covered = []
@@ -178,6 +187,25 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     clearTimeout(timer)
     controller = undefined
     due = Number.POSITIVE_INFINITY
+  }
+
+  /**
+   * Finds the text again within the same page view (`docs/algorithm.md`,
+   * *Text added later*). Text still on the page keeps its credit, new text
+   * starts uncredited, and removed text takes its letters and its credit
+   * with it. Reading time and what has been reported stay.
+   */
+  const rescan = () => {
+    if (!controller) return
+    // Credit the time so far to the text as it was.
+    update()
+    const { root, texts } = findText(settings)
+    const old = new Map(clock.texts.map((text) => [text.node, text.credited]))
+    for (const text of texts) text.credited = old.get(text.node) ?? []
+    const { readingTime, lowest } = clock
+    clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
+    watch(root)
+    update(true)
   }
 
   const configure = (input: Partial<Config>) => {
@@ -218,6 +246,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   return {
     start,
     stop,
+    // A single-page app's new view is a new page view: the old one ends with
+    // its summary, and start() finds the text again with every state cleared
+    // and the threshold and every milestone re-armed.
+    reset() {
+      stop()
+      start()
+    },
+    rescan,
     configure,
     subscribe: emitter.subscribe,
     getMetrics,
