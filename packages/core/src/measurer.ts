@@ -34,6 +34,10 @@ const timed = 4
  * Creates a measurer with `config` merged over the defaults. It does not
  * start measuring until `start()` is called.
  *
+ * @param config - Settings that differ from the defaults. An invalid one
+ *   keeps its default, with a warning (`docs/api-contracts.md`, *Config*).
+ * @returns The measurer, not yet started.
+ *
  * @example
  * const measurer = createMeasurer({ readingSpeed: 1000 })
  * measurer.start()

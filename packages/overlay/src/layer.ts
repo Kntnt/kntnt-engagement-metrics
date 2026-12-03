@@ -62,6 +62,8 @@ export const layerStyle = `
  * them, so they sit in a part fixed to the window. The text boxes are in a
  * part that scrolls with the page, so that they stay on their text between
  * updates while the page scrolls.
+ *
+ * @returns The layer, to put in the overlay's shadow root and draw.
  */
 export function layer(): Part {
   const zone = element('div', { className: 'zone' })

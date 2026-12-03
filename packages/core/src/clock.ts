@@ -76,6 +76,7 @@ export interface Clock<T extends ClockText = ClockText> {
  *
  * @param texts - The text, in document order.
  * @param now - `performance.now()`.
+ * @returns A clock that is stopped until the first settle.
  */
 export function createClock<T extends ClockText>(texts: T[], now: number): Clock<T> {
   return {
@@ -103,6 +104,9 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
  * fraction of a second of credit placed a few pixels off. Then the zone, the
  * available text, the clock's running state and the scroll depth are
  * recomputed for `moment`.
+ *
+ * @param clock - The clock, updated in place.
+ * @param moment - Everything the settle needs from outside the clock, as of now.
  */
 export function settle(clock: Clock, moment: Moment): void {
   if (!clock.stoppedBy) {
@@ -206,6 +210,8 @@ function depth({ texts, lowest }: Clock): number {
  * stops it, it is the next covered-text check, which is what notices a
  * pop-up or a consent dialog closing without a scroll.
  *
+ * @param clock - The clock, as of its latest settle.
+ * @param readingSpeed - Letters per minute.
  * @param running - Milliseconds of running clock until another event.
  * @param untilCheck - Milliseconds until the next covered-text check is due.
  * @returns Milliseconds, or Infinity while nothing but an event from the
@@ -228,6 +234,9 @@ export function nextEvent(
 /**
  * The metrics as of the latest settle, frozen, because they are handed to
  * the page as they are: by `getMetrics()`, `inspect()` and in every report.
+ *
+ * @param clock - The clock, as of its latest settle.
+ * @returns Reading time, reading ratio and scroll depth.
  */
 export function metrics(clock: Clock): Metrics {
   return Object.freeze({

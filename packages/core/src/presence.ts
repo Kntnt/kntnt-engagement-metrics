@@ -23,6 +23,7 @@ export interface Presence {
  *
  * @param signal - Removes every listener when the page view ends.
  * @param changed - Called when the visitor leaves or comes back.
+ * @returns The presence, which follows the visitor from now on.
  */
 export function watchPresence(signal: AbortSignal, changed: () => void): Presence {
   const options = { passive: true, signal }

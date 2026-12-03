@@ -48,6 +48,7 @@ export interface Sender {
  * Creates a sender for one registration of the add-on (ADR-0011).
  *
  * @param matomo - The page's Matomo, which may not be ready yet.
+ * @returns The sender, with nothing waiting.
  */
 export function createSender(matomo: Matomo): Sender {
   let waiting: Command[] = []

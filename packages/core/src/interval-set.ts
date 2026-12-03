@@ -22,6 +22,8 @@ const sliver = 1e-9
  * it overlaps or touches.
  *
  * @param set - The set to add to. It is not changed.
+ * @param start - The share where the interval starts.
+ * @param end - The share where it ends.
  * @returns A new set. A degenerate or NaN interval leaves it as it was.
  */
 export function add(set: readonly Interval[], start: number, end: number): Interval[] {
@@ -44,6 +46,8 @@ export function add(set: readonly Interval[], start: number, end: number): Inter
 /**
  * Removes every interval in `remove` from the intervals in `from`.
  *
+ * @param from - The set to remove from. It is not changed.
+ * @param remove - The intervals to remove.
  * @returns A new set, without slivers left by rounding.
  */
 export function subtract(from: readonly Interval[], remove: readonly Interval[]): Interval[] {
@@ -61,7 +65,12 @@ function cut(s: number, e: number, rs: number, re: number): Interval[] {
   return pieces
 }
 
-/** The total length of a set's intervals, as a share of the element's height. */
+/**
+ * The total length of a set's intervals.
+ *
+ * @param set - A set of shares of an element's height.
+ * @returns The share of the element's height that the set covers.
+ */
 export function length(set: readonly Interval[]): number {
   let total = 0
   for (const [s, e] of set) total += e - s

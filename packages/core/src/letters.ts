@@ -26,6 +26,9 @@ let segmenter: Intl.Segmenter | undefined
  * Most text on Latin, Greek and Cyrillic pages takes a shortcut that counts
  * code points, which gives the same result as segmenting and is much cheaper
  * at start, where every element is counted once.
+ *
+ * @param text - An element's `textContent`.
+ * @returns The number of letters.
  */
 export function countLetters(text: string): number {
   const normalised = text.replace(/\s+/g, ' ')
@@ -33,7 +36,12 @@ export function countLetters(text: string): number {
   return countLettersExactly(normalised)
 }
 
-/** Counts letters by segmenting into grapheme clusters. Exported for tests. */
+/**
+ * Counts letters by segmenting into grapheme clusters. Exported for tests.
+ *
+ * @param text - Text with its whitespace already normalised.
+ * @returns The number of letters.
+ */
 export function countLettersExactly(text: string): number {
   segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   let letters = 0

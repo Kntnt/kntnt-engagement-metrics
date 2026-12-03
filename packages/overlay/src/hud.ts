@@ -53,6 +53,7 @@ export interface Hud {
  *
  * @param measurer - The measurer that the sliders configure.
  * @param changed - Called after a slider has changed a setting, to show the change at once.
+ * @returns The HUD, to put in the overlay's shadow root and draw.
  */
 export function hud(measurer: Measurer, changed: () => void): Hud {
   const rows = element('dl')

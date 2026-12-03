@@ -15,6 +15,9 @@ export interface View {
  * Everything else, including the scroll handler and the timer, does
  * arithmetic on these cached values, so the core never forces a layout.
  * Reading everything before anything is written keeps the batch to one layout.
+ *
+ * @param texts - The text, whose geometry is cached on it in place.
+ * @returns The window's place on the page, as of this measurement.
  */
 export function measure(texts: Text[]): View {
   const scrollY = window.scrollY

@@ -16,6 +16,8 @@ export interface Emitter {
  * Creates the emitter of a measurer. Each receiver is called in its own
  * `try`/`catch`, so that a broken add-on affects neither the others, nor the
  * DOM event, nor the measurement. It warns once, not on every report.
+ *
+ * @returns The emitter, with no receivers yet.
  */
 export function createEmitter(): Emitter {
   const receivers = new Set<Receiver>()
@@ -63,14 +65,21 @@ export interface Reporting {
   reportedSeconds: number
 }
 
-/** The reporting state of a page view that has reported nothing. */
+/**
+ * The reporting state of a page view that has reported nothing.
+ *
+ * @returns A state with no milestone emitted and no second reported.
+ */
 export const createReporting = (): Reporting => ({ emitted: new Set(), reportedSeconds: 0 })
 
 /**
  * The milestones reached since the previous call, in the order they are
  * emitted, and marks them as emitted.
  *
+ * @param reporting - The page view's reporting state, updated in place.
  * @param metrics - The metrics as of the latest settle, frozen.
+ * @param config - The current settings, with the threshold and milestones.
+ * @returns The milestone reports to emit, frozen, in order.
  */
 export function milestones(
   reporting: Reporting,
@@ -104,7 +113,9 @@ export function milestones(
  * (ADR-0006). Scroll depth milestones are reached by scrolling and by changes
  * in size, which settle anyway.
  *
+ * @param metrics - The metrics as of the latest settle.
  * @param letters - All letters of the text.
+ * @param config - The current settings, with the reading speed and milestones.
  * @returns Milliseconds of running clock, or Infinity if none is left.
  */
 export function nextMilestone(metrics: Metrics, letters: number, config: Config): number {
@@ -123,7 +134,10 @@ export function nextMilestone(metrics: Metrics, letters: number, config: Config)
  * summaries of a page view never count the same time twice, and whole seconds
  * keep the add-ons' totals exact without fractions (ADR-0009).
  *
+ * @param reporting - The page view's reporting state, updated in place.
  * @param metrics - The metrics as of the latest settle, frozen.
+ * @param config - The current settings, with the reporting threshold.
+ * @returns The summary to emit, frozen, or undefined if none is due.
  */
 export function summary(
   reporting: Reporting,

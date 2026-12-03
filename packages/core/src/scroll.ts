@@ -30,6 +30,7 @@ export interface Scroll {
  * The state before the first scroll event.
  *
  * @param fallback - The browser lacks `scrollend`.
+ * @returns A state with no sample and no scroll under way.
  */
 export function createScroll(fallback: boolean): Scroll {
   return {
@@ -84,6 +85,10 @@ export function scrolled(
 /**
  * Whether the timer ends the scroll under way by `now`, where the browser
  * lacks `scrollend`. A scroll ends once.
+ *
+ * @param scroll - The state, updated in place.
+ * @param now - `performance.now()`.
+ * @returns True if the scroll has ended now.
  */
 export function scrollEnded(scroll: Scroll, now: number): boolean {
   if (now < scroll.ends) return false

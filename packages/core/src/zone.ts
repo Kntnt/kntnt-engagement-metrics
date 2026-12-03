@@ -22,6 +22,7 @@ export type Strip = [top: number, bottom: number]
  * @param share - `config.readingZone`.
  * @param scrollY - The current scroll position.
  * @param maxScroll - The largest scroll position the page allows.
+ * @returns The zone in window coordinates.
  */
 export function readingZone(
   windowHeight: number,

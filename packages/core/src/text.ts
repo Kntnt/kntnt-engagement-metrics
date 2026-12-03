@@ -25,6 +25,7 @@ export interface FoundText {
  * the size observer notices when they do. The geometry batch gives text
  * that is not rendered its height of 0.
  *
+ * @param config - The settings, of which `root`, `text` and `exclude` are used.
  * @returns No text, with one warning, if a selector is invalid or nothing
  *   with letters is found.
  */
