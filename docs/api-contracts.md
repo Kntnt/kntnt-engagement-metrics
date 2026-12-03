@@ -99,7 +99,7 @@ interface Measurer {
 | `scrollSpeed` | `data-scroll-speed` | `50` | Pixels per second at or above which scrolling is fast. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
-| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
 | `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported (ADR-0008). |
 | `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
 | `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |

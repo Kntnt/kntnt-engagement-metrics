@@ -101,7 +101,8 @@ The check runs:
 - at start;
 - when a scroll ends;
 - after the window changes size;
-- every `config.coverageInterval` ms while the clock runs.
+- every `config.coverageInterval` ms while the clock runs;
+- every `config.coverageInterval` ms while covered text is the only thing that stops the clock: the page is visible, the visitor is present, no fast scroll is under way, and the zone holds uncredited text, all of it covered. Otherwise nothing would notice a pop-up or a consent dialog closing over the first screen until the visitor scrolled.
 
 It never runs while the page is hidden. Any change in coverage settles the clock first, at the moment of the check.
 
@@ -176,7 +177,7 @@ At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it 
 | The next reading ratio milestone | letters still needed ÷ reading speed |
 | The next covered-text check | `coverageInterval` since the last check |
 
-While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
+While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
 `getMetrics()` and `inspect()` settle to `performance.now()` before answering, and do not reschedule unless the state changed.
 
