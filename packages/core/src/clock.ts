@@ -1,0 +1,179 @@
+import { add, type Interval, length, subtract } from './interval-set.js'
+import type { Metrics, StoppedBy } from './types.js'
+import { readingZone, zoneIntervals } from './zone.js'
+
+/** What the clock needs to know about one text element. */
+export interface ClockText {
+  /** Letters in the element (ADR-0004). */
+  readonly letters: number
+  /** Top in document coordinates, from the geometry cache. */
+  top: number
+  /** Height, from the geometry cache. */
+  height: number
+  /** Credited shares of the element's height. Only ever grows. */
+  credited: Interval[]
+  /** Shares in the zone and not yet credited, as of the latest settle. */
+  available: Interval[]
+}
+
+/** Everything a settle needs from outside the clock, read by the measurer. */
+export interface Moment {
+  /** `performance.now()`. */
+  readonly now: number
+  /** Letters per minute. */
+  readonly readingSpeed: number
+  /** The zone's share of the window's height. */
+  readonly readingZone: number
+  readonly visible: boolean
+  readonly scrollY: number
+  readonly windowHeight: number
+  readonly maxScroll: number
+}
+
+/** The clock's state between events (ADR-0006). */
+export interface Clock<T extends ClockText = ClockText> {
+  /** The text, in document order, which is the order letters are credited in. */
+  readonly texts: T[]
+  /** All letters of the text. */
+  readonly letters: number
+  /** Letters credited so far. */
+  credited: number
+  /** Seconds the clock has run. */
+  readingTime: number
+  /** When the clock was last settled, in ms. */
+  lastSettle: number
+  /** Why the clock is stopped since the latest settle, or null while it runs. */
+  stoppedBy: StoppedBy | null
+  /** Letters available in the zone, as of the latest settle. */
+  available: number
+  /** The zone in window coordinates, as of the latest settle. */
+  zone: Interval
+  /** The lowest point seen, `scrollY + innerHeight`, in document coordinates. */
+  lowest: number
+  scrollDepth: number
+}
+
+/**
+ * Creates a stopped clock for the given text.
+ *
+ * @param texts - The text, in document order.
+ * @param now - `performance.now()`.
+ */
+export function createClock<T extends ClockText>(texts: T[], now: number): Clock<T> {
+  return {
+    texts,
+    letters: texts.reduce((sum, text) => sum + text.letters, 0),
+    credited: 0,
+    readingTime: 0,
+    lastSettle: now,
+    stoppedBy: texts.length ? 'zone-empty' : 'no-text',
+    available: 0,
+    zone: [0, 0],
+    lowest: 0,
+    scrollDepth: 0,
+  }
+}
+
+/**
+ * Brings the clock up to `moment.now`. Every event handler calls it first, so
+ * the state between events is exact without any loop (ADR-0006).
+ *
+ * The time since the previous settle is credited with the zone as it was then:
+ * during a slow scroll the zone moves between settles, and the error is a
+ * fraction of a second of credit placed a few pixels off. Then the zone, the
+ * available text, the clock's running state and the scroll depth are
+ * recomputed for `moment`.
+ */
+export function settle(clock: Clock, moment: Moment): void {
+  if (!clock.stoppedBy) {
+    // Real elapsed time (ADR-0006). If the timer fired late, the budget is
+    // larger than the text available, and only that text is credited: the
+    // clock "ran" only as long as it had text.
+    const budget = ((moment.now - clock.lastSettle) / 60_000) * moment.readingSpeed
+    const credited = credit(clock.texts, budget)
+    clock.credited += credited
+    clock.readingTime += (credited / moment.readingSpeed) * 60
+  }
+  clock.lastSettle = moment.now
+  refresh(clock, moment)
+}
+
+/**
+ * Credits up to `budget` letters, top down: element by element in document
+ * order, and within each element from the top of each available interval.
+ * The uncredited rest of an element thus stays at its bottom, where it is
+ * still in the zone after a short scroll.
+ *
+ * @returns The letters credited, at most `budget`.
+ */
+function credit(texts: ClockText[], budget: number): number {
+  let left = budget
+  for (const text of texts) {
+    for (const [start, end] of text.available) {
+      if (left <= 0) return budget
+      const letters = (end - start) * text.letters
+      const take = Math.min(left, letters)
+      // Credit a whole interval to its exact end, so that rounding cannot
+      // leave a sliver of it available.
+      text.credited = add(text.credited, start, take < letters ? start + take / text.letters : end)
+      left -= take
+    }
+  }
+  return budget - left
+}
+
+/** Recomputes everything that depends on where the page is now. */
+function refresh(clock: Clock, moment: Moment): void {
+  const { scrollY, windowHeight } = moment
+  clock.zone = readingZone(windowHeight, moment.readingZone, scrollY, moment.maxScroll)
+  clock.available = 0
+  for (const text of clock.texts) {
+    text.available = subtract(
+      zoneIntervals(text.top, text.height, scrollY, clock.zone),
+      text.credited,
+    )
+    clock.available += length(text.available) * text.letters
+  }
+  clock.stoppedBy = !clock.texts.length
+    ? 'no-text'
+    : !moment.visible
+      ? 'hidden'
+      : clock.available > 0
+        ? null
+        : 'zone-empty'
+  clock.lowest = Math.max(clock.lowest, scrollY + windowHeight)
+  clock.scrollDepth = depth(clock)
+}
+
+/**
+ * Letters above the lowest point seen ÷ all letters. It is measured from the
+ * text, so a long header or footer does not affect it.
+ */
+function depth({ texts, letters, lowest }: Clock): number {
+  let above = 0
+  for (const { top, height, letters: count } of texts) {
+    // Letters are spread evenly over the element's height.
+    if (top + height <= lowest) above += count
+    else if (top < lowest) above += ((lowest - top) / height) * count
+  }
+  return letters ? above / letters : 0
+}
+
+/**
+ * The time from the latest settle to the clock's next event: the moment the
+ * zone's available text runs out.
+ *
+ * @returns Milliseconds, or Infinity while the clock is stopped.
+ */
+export function nextEvent(clock: Clock, readingSpeed: number): number {
+  return clock.stoppedBy ? Number.POSITIVE_INFINITY : (clock.available / readingSpeed) * 60_000
+}
+
+/** The metrics as of the latest settle. */
+export function metrics(clock: Clock): Metrics {
+  return {
+    readingTime: clock.readingTime,
+    readingRatio: clock.letters ? clock.credited / clock.letters : 0,
+    scrollDepth: clock.scrollDepth,
+  }
+}

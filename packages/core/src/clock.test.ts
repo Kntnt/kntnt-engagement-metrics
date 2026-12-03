@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'bun:test'
+import { type ClockText, createClock, type Moment, metrics, nextEvent, settle } from './clock.js'
+
+// 600 letters per minute is 10 letters per second, which keeps the arithmetic
+// in these tests readable. The window is 1000 px high and the zone is all of
+// it, unless a test says otherwise.
+const speed = 600
+
+const text = (top: number, height: number, letters: number): ClockText => ({
+  top,
+  height,
+  letters,
+  credited: [],
+  available: [],
+})
+
+const at = (seconds: number, moment: Partial<Moment> = {}): Moment => ({
+  now: seconds * 1000,
+  readingSpeed: speed,
+  readingZone: 1,
+  visible: true,
+  scrollY: 0,
+  windowHeight: 1000,
+  maxScroll: 5000,
+  ...moment,
+})
+
+/** A clock started at 0 s, settled once so that it knows what is in the zone. */
+const started = (texts: ClockText[], moment: Partial<Moment> = {}) => {
+  const clock = createClock(texts, 0)
+  settle(clock, at(0, moment))
+  return clock
+}
+
+const round = (value: number) => Math.round(value * 1e6) / 1e6
+
+describe('settle', () => {
+  it('credits an element from the top down', () => {
+    const clock = started([text(0, 100, 100)])
+    settle(clock, at(5))
+    expect(clock.texts[0]?.credited).toEqual([[0, 0.5]])
+    expect(metrics(clock)).toEqual({ readingTime: 5, readingRatio: 0.5, scrollDepth: 1 })
+  })
+
+  it('credits elements in document order', () => {
+    const clock = started([text(0, 100, 100), text(100, 100, 100)])
+    settle(clock, at(15))
+    expect(clock.texts[0]?.credited).toEqual([[0, 1]])
+    expect(clock.texts[1]?.credited).toEqual([[0, 0.5]])
+  })
+
+  it('credits only the part of an element that is in the zone', () => {
+    // The element is 900–1100, so its upper half is in the window's 0–1000.
+    const clock = started([text(900, 200, 100)])
+    settle(clock, at(60))
+    expect(clock.texts[0]?.credited).toEqual([[0, 0.5]])
+    expect(metrics(clock).readingTime).toBe(5)
+  })
+
+  it('stops when the zone runs out of text, however much time has passed', () => {
+    const clock = started([text(0, 100, 100)])
+    settle(clock, at(600))
+    expect(clock.texts[0]?.credited).toEqual([[0, 1]])
+    expect(metrics(clock).readingTime).toBe(10)
+    expect(clock.stoppedBy).toBe('zone-empty')
+  })
+
+  it('never credits a letter twice', () => {
+    const clock = started([text(0, 100, 100), text(3000, 100, 100)])
+    settle(clock, at(10))
+    // Scroll away, read the other element, and scroll back.
+    settle(clock, at(10, { scrollY: 2500 }))
+    settle(clock, at(30, { scrollY: 2500 }))
+    settle(clock, at(30))
+    settle(clock, at(90))
+    expect(metrics(clock)).toMatchObject({ readingTime: 20, readingRatio: 1 })
+    expect(clock.stoppedBy).toBe('zone-empty')
+  })
+
+  it('skips text already credited and credits what follows it', () => {
+    const clock = started([text(0, 100, 100)], { scrollY: 2000 })
+    clock.texts[0]?.credited.push([0, 0.5])
+    settle(clock, at(0))
+    settle(clock, at(2))
+    expect(clock.texts[0]?.credited).toEqual([[0, 0.7]])
+  })
+
+  it('credits the zone of the previous settle for the time since then', () => {
+    // The first element is in the window at 0, the second at 2000.
+    const clock = started([text(0, 100, 100), text(2000, 100, 100)])
+    settle(clock, at(5, { scrollY: 2000 }))
+    expect(clock.texts[0]?.credited).toEqual([[0, 0.5]])
+    expect(clock.texts[1]?.credited).toEqual([])
+    settle(clock, at(8, { scrollY: 2000 }))
+    expect(clock.texts[1]?.credited.map(([s, e]) => [s, round(e)])).toEqual([[0, 0.3]])
+  })
+
+  it('credits nothing while the page is hidden, and nothing for the hidden time', () => {
+    const clock = started([text(0, 100, 100)], { visible: false })
+    settle(clock, at(30, { visible: false }))
+    expect(metrics(clock).readingTime).toBe(0)
+    expect(clock.stoppedBy).toBe('hidden')
+    settle(clock, at(30))
+    settle(clock, at(32))
+    expect(metrics(clock).readingTime).toBe(2)
+    expect(clock.stoppedBy).toBeNull()
+  })
+
+  it('credits the time until the page was hidden', () => {
+    const clock = started([text(0, 100, 100)])
+    settle(clock, at(3, { visible: false }))
+    settle(clock, at(60, { visible: false }))
+    expect(metrics(clock).readingTime).toBe(3)
+  })
+
+  it('applies a change of reading speed from the settle that brings it', () => {
+    const clock = started([text(0, 100, 1000)])
+    settle(clock, at(10))
+    settle(clock, at(20, { readingSpeed: 1200 }))
+    expect(clock.credited).toBe(300)
+    expect(metrics(clock).readingTime).toBe(20)
+  })
+
+  it('reports no-text, and zeros, when there is no text', () => {
+    const clock = started([])
+    settle(clock, at(60))
+    expect(clock.stoppedBy).toBe('no-text')
+    expect(metrics(clock)).toEqual({ readingTime: 0, readingRatio: 0, scrollDepth: 0 })
+  })
+
+  it('keeps the zone of the latest settle in window coordinates', () => {
+    const clock = started([text(0, 100, 100)], { readingZone: 0.5, scrollY: 500 })
+    expect(clock.zone).toEqual([250, 750])
+  })
+})
+
+describe('nextEvent', () => {
+  it('is when the text available in the zone runs out', () => {
+    const clock = started([text(0, 100, 100), text(100, 100, 50)])
+    expect(nextEvent(clock, speed)).toBe(15_000)
+    settle(clock, at(4))
+    expect(round(nextEvent(clock, speed))).toBe(11_000)
+  })
+
+  it('never comes while the clock is stopped', () => {
+    expect(nextEvent(started([text(0, 100, 100)], { visible: false }), speed)).toBe(
+      Number.POSITIVE_INFINITY,
+    )
+    expect(nextEvent(started([text(2000, 100, 100)]), speed)).toBe(Number.POSITIVE_INFINITY)
+  })
+})
+
+describe('scroll depth', () => {
+  // 100 letters each at 0–500, 800–1200 and 1500–1600.
+  const page = () => [text(0, 500, 100), text(800, 400, 100), text(1500, 100, 100)]
+
+  it('counts the letters above the lowest point seen', () => {
+    // The window's bottom is at 1000, halfway through the second element.
+    expect(metrics(started(page())).scrollDepth).toBe(0.5)
+  })
+
+  it('keeps the lowest point seen when the page scrolls back up', () => {
+    const clock = started(page())
+    settle(clock, at(0, { scrollY: 300 }))
+    expect(round(metrics(clock).scrollDepth)).toBe(round(2 / 3))
+    settle(clock, at(0, { scrollY: 0 }))
+    expect(round(metrics(clock).scrollDepth)).toBe(round(2 / 3))
+  })
+
+  it('is 1 at once on a page that cannot scroll', () => {
+    const clock = started([text(100, 300, 100), text(500, 200, 100)], { maxScroll: 0 })
+    expect(metrics(clock).scrollDepth).toBe(1)
+  })
+
+  it('counts an element of height 0 above the lowest point as seen', () => {
+    expect(metrics(started([text(500, 0, 100), text(2000, 0, 100)])).scrollDepth).toBe(0.5)
+  })
+})
