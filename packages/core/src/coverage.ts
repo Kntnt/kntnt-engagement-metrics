@@ -1,0 +1,59 @@
+import type { Interval } from './interval-set.js'
+import type { Text } from './text.js'
+
+/** The distance between the points sampled down an element, in px. */
+const step = 20
+
+/**
+ * The covered-text check (ADR-0003): finds the strips of the reading zone
+ * where the text is under something else, such as a fixed header, a banner
+ * or a pop-up.
+ *
+ * It asks the browser which element is on top at points down the centre
+ * line of each text element in the zone, one point in the middle of every
+ * 20 px of the element's span inside the zone. Where the answer is neither
+ * the element nor something inside it, that strip is covered. A few dozen
+ * hit tests find every case the maintainer named; layers that let the
+ * pointer through, and covering that leaves the centre line free, are
+ * accepted misses.
+ *
+ * This and the geometry batch are the only places that read layout.
+ *
+ * @param texts - The text, with geometry cached in document coordinates.
+ * @param scrollY - The scroll position the geometry is read at.
+ * @param zone - The reading zone in window coordinates.
+ * @returns Disjoint covered strips in window coordinates, sorted from the
+ *   top. They stay valid while the page scrolls, because whatever covers
+ *   text is almost always fixed to the window.
+ */
+export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Interval): Interval[] {
+  const strips: Interval[] = []
+  // A point outside the window hits nothing, so the centre line is clamped
+  // into it.
+  const width = window.innerWidth - 1
+  for (const { node, top, height, centerX } of texts) {
+    const x = Math.min(Math.max(centerX, 0), width)
+    const from = Math.max(top - scrollY, zone[0])
+    const to = Math.min(top - scrollY + height, zone[1])
+    // Every 20 px from the top of the span is one strip, sampled in its
+    // middle, 10 px down. The strips tile the span, so the last one is
+    // shorter and sampled in its own middle: a line at the bottom of the
+    // span is not left untested.
+    for (let y = from; y < to; y += step) {
+      const end = Math.min(y + step, to)
+      if (!node.contains(document.elementFromPoint(x, (y + end) / 2))) strips.push([y, end])
+    }
+  }
+  return merge(strips)
+}
+
+/** Sorts strips from the top and merges those that touch or overlap. */
+function merge(strips: Interval[]): Interval[] {
+  const merged: Interval[] = []
+  for (const [start, end] of strips.sort((a, b) => a[0] - b[0])) {
+    const last = merged[merged.length - 1]
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else merged.push([start, end])
+  }
+  return merged
+}

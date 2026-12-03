@@ -62,3 +62,47 @@ describe('zoneIntervals', () => {
     expect(zoneIntervals(1300, 0, scrollY, zone)).toEqual([])
   })
 })
+
+describe('zoneIntervals with covered strips', () => {
+  // The element is 1200–1400 in the document and the window is scrolled to
+  // 1000, so the element is 200–400 in the window, inside the whole-window
+  // zone. Covered strips are in window coordinates, like the zone.
+  const scrollY = 1000
+  const zone: [number, number] = [0, 800]
+
+  it('leaves out a strip across the middle of the element', () => {
+    expect(zoneIntervals(1200, 200, scrollY, zone, [[250, 300]])).toEqual([
+      [0, 0.25],
+      [0.5, 1],
+    ])
+  })
+
+  it('leaves out a fixed header over the top of the element', () => {
+    expect(zoneIntervals(1200, 200, scrollY, zone, [[0, 250]])).toEqual([[0.25, 1]])
+  })
+
+  it('leaves out several strips, and ignores those beside the element', () => {
+    const covered: [number, number][] = [
+      [0, 60],
+      [220, 240],
+      [380, 450],
+      [700, 800],
+    ]
+    expect(zoneIntervals(1200, 200, scrollY, zone, covered)).toEqual([
+      [0, 0.1],
+      [0.2, 0.9],
+    ])
+  })
+
+  it('is empty when the element is covered entirely', () => {
+    expect(zoneIntervals(1200, 200, scrollY, zone, [[150, 450]])).toEqual([])
+  })
+
+  it('subtracts the strips from the part inside the zone only', () => {
+    // The zone is 300–800, so only the lower half of the element is in it.
+    expect(zoneIntervals(1200, 200, scrollY, [300, 800], [[350, 360]])).toEqual([
+      [0.5, 0.75],
+      [0.8, 1],
+    ])
+  })
+})
