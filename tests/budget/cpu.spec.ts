@@ -23,10 +23,10 @@ async function taskDuration(cdp: CDPSession): Promise<number> {
 async function idleCpu(browser: Browser, baseURL: string, library: boolean): Promise<number> {
   const context = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 } })
   const page = await context.newPage()
-  // Without the library, the page's module script is served empty, so the
+  // Without the library, the core's script-tag file is served empty, so the
   // two pages differ in nothing else.
   if (!library) {
-    await page.route('**/esm-harness.js', (route) =>
+    await page.route('**/kntnt-engagement-metrics.min.js', (route) =>
       route.fulfill({ contentType: 'text/javascript', body: '' }),
     )
   }

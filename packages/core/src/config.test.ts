@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import { defaults, resolveConfig } from './config.js'
+import { defaults, parseDataset, resolveConfig } from './config.js'
 import type { Config } from './types.js'
 
 let warn: ReturnType<typeof spyOn>
@@ -182,5 +182,103 @@ describe('resolveConfig', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     resolveConfig({ readingSpeed: 1000 }, current)
     expect(current.readingSpeed).toBe(900)
+  })
+})
+
+describe('parseDataset', () => {
+  /** The dataset of a script tag with these attributes. */
+  const dataset = (attributes: string) => {
+    document.body.innerHTML = `<script ${attributes}></script>`
+    return (document.body.firstElementChild as HTMLScriptElement).dataset
+  }
+
+  /** The config that the attributes give, once validated. */
+  const parsed = (attributes: string) => resolveConfig(parseDataset(dataset(attributes)).config)
+
+  afterEach(() => {
+    document.body.textContent = ''
+  })
+
+  it('reads decimal numbers', () => {
+    const config = parsed(
+      'data-reading-speed="900" data-reading-zone="0.5" data-scroll-speed="80" ' +
+        'data-scroll-average="150" data-scroll-release="750" ' +
+        'data-coverage-interval="5000" data-reporting-threshold="2.5"',
+    )
+    expect(config).toMatchObject({
+      readingSpeed: 900,
+      readingZone: 0.5,
+      scrollSpeed: 80,
+      scrollAverage: 150,
+      scrollRelease: 750,
+      coverageInterval: 5000,
+      reportingThreshold: 2.5,
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads milestone lists as numbers separated by spaces, sorted and de-duplicated', () => {
+    const config = parsed(
+      'data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100" ' +
+        'data-reading-time-milestones=" 60  15\t30 15 " data-reading-ratio-milestones="33.3"',
+    )
+    expect(config.scrollDepthMilestones).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
+    expect(config.readingTimeMilestones).toEqual([15, 30, 60])
+    expect(config.readingRatioMilestones).toEqual([33.3])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads an empty milestone list as no milestones', () => {
+    expect(parsed('data-reading-ratio-milestones=""').readingRatioMilestones).toEqual([])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads a boolean as true when it is empty or true, and false when it is false', () => {
+    expect(parsed('data-observe').observe).toBe(true)
+    expect(parsed('data-observe=""').observe).toBe(true)
+    expect(parsed('data-observe="true"').observe).toBe(true)
+    expect(parsed('data-observe="false"').observe).toBe(false)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads selectors as they are written', () => {
+    const config = parsed(
+      'data-root="#story" data-text="p, li" data-exclude=".ad, [data-kind=\'promo\']"',
+    )
+    expect(config).toMatchObject({
+      root: '#story',
+      text: 'p, li',
+      exclude: ".ad, [data-kind='promo']",
+    })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  const invalid: [string, keyof Config][] = [
+    ['data-reading-speed="fast"', 'readingSpeed'],
+    ['data-reading-speed=""', 'readingSpeed'],
+    ['data-reading-zone="0,5"', 'readingZone'],
+    ['data-scroll-depth-milestones="25,50"', 'scrollDepthMilestones'],
+    ['data-reading-time-milestones="10 30 soon"', 'readingTimeMilestones'],
+    ['data-observe="yes"', 'observe'],
+    ['data-observe="constructor"', 'observe'],
+    ['data-root=""', 'root'],
+    ['data-text="p,,"', 'text'],
+  ]
+
+  for (const [attribute, key] of invalid) {
+    it(`keeps the default for ${attribute}, with one warning`, () => {
+      expect(parsed(attribute)[key]).toEqual(defaults[key])
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  it('ignores data attributes that are not settings', () => {
+    expect(parseDataset(dataset('data-cfasync="false" data-colour="red"')).config).toEqual({})
+  })
+
+  it('reads data-start="manual" as a measurer that is not started', () => {
+    expect(parseDataset(dataset('data-start="manual"')).manual).toBe(true)
+    expect(parseDataset(dataset('data-start="auto"')).manual).toBe(false)
+    expect(parseDataset(dataset('')).manual).toBe(false)
   })
 })

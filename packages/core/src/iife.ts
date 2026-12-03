@@ -1,0 +1,7 @@
+// The entry of the script-tag file, kntnt-engagement-metrics.min.js. It is
+// configured by its own tag's data- attributes (ADR-0012), which can be read
+// only while the file runs: document.currentScript is null afterwards, and
+// in a module script.
+import { boot } from './boot.js'
+
+boot(document.currentScript)

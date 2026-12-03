@@ -24,25 +24,43 @@ export interface Received {
 }
 
 export interface OpenOptions {
-  /** Settings for the measurer, passed to the ESM harness. */
+  /** Settings for the measurer, written as data- attributes on the core's script tag. */
   config?: Partial<Config>
+  /** Attributes for the core's script tag as a site writes them, e.g. `{ 'data-start': 'manual' }`. */
+  attributes?: Record<string, string>
   /** Fake the page's visibility from the start, so a test can change it. */
   visibility?: DocumentVisibilityState
 }
 
 /**
  * Opens a fixture with Playwright's fake clock installed, so that minutes of
- * reading take milliseconds with page.clock.runFor(). The measurer has
- * started when this returns, because the page's module script runs before
- * the load event that page.goto() waits for.
+ * reading take milliseconds with page.clock.runFor(). The fixture loads the
+ * core's script-tag file with `defer`, and the server adds the options'
+ * data- attributes to its tag (`server.ts`). The measurer has started when
+ * this returns, because a deferred script runs before the load event that
+ * page.goto() waits for.
  */
 export async function open(page: Page, fixture: string, options: OpenOptions = {}): Promise<void> {
   await page.clock.install()
   if (options.visibility) await page.addInitScript(fakeVisibility, options.visibility)
-  const query = options.config
-    ? `?config=${encodeURIComponent(JSON.stringify(options.config))}`
-    : ''
-  await page.goto(`/${fixture}.html${query}`)
+  const query = new URLSearchParams({ ...dataAttributes(options.config), ...options.attributes })
+  await page.goto(`/${fixture}.html${query.size ? `?${query}` : ''}`)
+}
+
+/**
+ * Settings as the data- attributes that give them (`docs/api-contracts.md`,
+ * *Config*): `readingSpeed: 600` is `data-reading-speed="600"`, a list is
+ * numbers separated by spaces, and a boolean is `true` or `false`.
+ */
+function dataAttributes(config: Partial<Config> = {}): Record<string, string> {
+  const attributes: Record<string, string> = {}
+  for (const [key, value] of Object.entries(config)) {
+    // A null root means the default, which no attribute is.
+    if (value === null || value === undefined) continue
+    const name = `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`
+    attributes[name] = Array.isArray(value) ? value.join(' ') : String(value)
+  }
+  return attributes
 }
 
 /**
