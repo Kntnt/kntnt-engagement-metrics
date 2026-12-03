@@ -148,6 +148,14 @@ describe('nextEvent', () => {
     )
     expect(nextEvent(started([text(2000, 100, 100)]), speed)).toBe(Number.POSITIVE_INFINITY)
   })
+
+  it('is a milestone of the running clock when that comes before the text runs out', () => {
+    const clock = started([text(0, 100, 100)])
+    expect(nextEvent(clock, speed, 4000)).toBe(4000)
+    expect(nextEvent(clock, speed, 12_000)).toBe(10_000)
+    const stopped = started([text(0, 100, 100)], { visible: false })
+    expect(nextEvent(stopped, speed, 4000)).toBe(Number.POSITIVE_INFINITY)
+  })
 })
 
 describe('scroll depth', () => {

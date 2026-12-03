@@ -99,11 +99,21 @@ export interface Measurer {
   /** Starts a page view. Does nothing if one is already running. */
   start(): void
 
-  /** Ends the page view and removes every listener, observer and timer. */
+  /**
+   * Ends the page view: emits a summary of any unreported reading time,
+   * then removes every listener, observer and timer.
+   */
   stop(): void
 
   /** Changes settings while running. Validated as in `createMeasurer()`. */
   configure(config: Partial<Config>): void
+
+  /**
+   * Registers a receiver for reports. Returns a function that unregisters
+   * it. A receiver that throws affects neither other receivers nor the
+   * measurement; the error is logged once with console.warn.
+   */
+  subscribe(receiver: (report: Report) => void): () => void
 
   /** The current metrics. */
   getMetrics(): Metrics

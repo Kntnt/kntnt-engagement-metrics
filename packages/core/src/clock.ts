@@ -161,12 +161,16 @@ function depth({ texts, letters, lowest }: Clock): number {
 
 /**
  * The time from the latest settle to the clock's next event: the moment the
- * zone's available text runs out.
+ * zone's available text runs out, or an event that comes after `running` ms
+ * of running clock, such as a milestone, if that is earlier.
  *
+ * @param running - Milliseconds of running clock until another event.
  * @returns Milliseconds, or Infinity while the clock is stopped.
  */
-export function nextEvent(clock: Clock, readingSpeed: number): number {
-  return clock.stoppedBy ? Number.POSITIVE_INFINITY : (clock.available / readingSpeed) * 60_000
+export function nextEvent(clock: Clock, readingSpeed: number, running = Infinity): number {
+  return clock.stoppedBy
+    ? Number.POSITIVE_INFINITY
+    : Math.min((clock.available / readingSpeed) * 60_000, running)
 }
 
 /** The metrics as of the latest settle. */
