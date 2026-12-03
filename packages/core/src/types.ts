@@ -105,6 +105,19 @@ export interface Measurer {
    */
   stop(): void
 
+  /**
+   * Ends the page view and starts a new one: finds the text again, and
+   * re-arms the reporting threshold and every milestone. For a single-page
+   * app that changes its view.
+   */
+  reset(): void
+
+  /**
+   * Finds the text again within the same page view. Credited letters in
+   * text that is still on the page stay credited.
+   */
+  rescan(): void
+
   /** Changes settings while running. Validated as in `createMeasurer()`. */
   configure(config: Partial<Config>): void
 
