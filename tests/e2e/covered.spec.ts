@@ -1,6 +1,15 @@
 import { expect, type Page, test } from '@playwright/test'
 import type { Config } from '../../packages/core/src/types.js'
-import { box, creditedIn, inspect, lettersIn, open, scrollTo, viewport } from './helpers.js'
+import {
+  box,
+  creditedIn,
+  inspect,
+  lettersIn,
+  open,
+  scrollTo,
+  seconds,
+  viewport,
+} from './helpers.js'
 
 const minutes = (n: number) => n * 60_000
 
@@ -104,8 +113,8 @@ async function bannerLeftOpen(page: Page, id: string, config?: Partial<Config>) 
   await expectAllCredited(page, above)
 
   // The visitor closes the banner, reads on and scrolls down a line. The
-  // clock had run out of text, so the end of the scroll is what checks the
-  // page again and finds the text uncovered.
+  // end of the scroll checks the page again at once and finds the text
+  // uncovered.
   await page.click(`#${id} [data-close]`)
   const line = 30
   await scrollAndEnd(page, line)
@@ -156,4 +165,33 @@ test('pop-up opened while reading: its text earns nothing from the next check un
   await page.clock.runFor(minutes(10))
   expect((await inspect(page)).covered).toEqual([])
   await expectAllCredited(page, under)
+})
+
+test('consent dialog over the whole window: the text earns reading time once it closes, without a scroll', async ({
+  page,
+}) => {
+  await open(page, 'overlays', { query: { open: 'consent' } })
+  const { zone } = await inspect(page)
+  const band: [number, number] = [zone.top, zone.bottom]
+  const letters = await lettersIn(page, band)
+  expect(letters).toBeGreaterThan(0)
+
+  // The dialog's backdrop covers all the text in the zone, so the clock is
+  // stopped from the start.
+  await page.clock.runFor(minutes(1))
+  const covering = await inspect(page)
+  expect(covering.stoppedBy).toBe('zone-empty')
+  expect(covering.metrics.readingTime).toBe(0)
+  expect(await creditedIn(page, band)).toBe(0)
+
+  // The visitor accepts and reads on, without a scroll. Nothing on the page
+  // tells the core that the dialog closed, so the next periodic check is
+  // what finds the text uncovered.
+  await page.click('#consent [data-close]')
+  await page.clock.runFor(minutes(10))
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  const closed = await inspect(page)
+  expect(closed.covered).toEqual([])
+  await expectAllCredited(page, band)
+  expect(closed.metrics.readingTime).toBeCloseTo(seconds(letters), 0)
 })

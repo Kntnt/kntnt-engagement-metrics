@@ -33,6 +33,12 @@
       top: 50%; left: 50%; width: 440px; height: 280px; z-index: 40;
       transform: translate(-50%, -50%); border-radius: 8px;
     }
+    /* A modal dialog, as consent tools show it: its backdrop covers the whole window. */
+    #consent {
+      width: 440px; padding: 24px; border: 0; border-radius: 8px;
+      font: 15px/1.5 system-ui, sans-serif;
+    }
+    #consent::backdrop { background: rgb(0 0 0 / 60%); }
   </style>
 </head>
 <body>
@@ -94,13 +100,21 @@
     <p>Readers like you keep The Reading Desk independent. Subscribe for a year and get the archive for free.</p>
     <p><button type="button" data-close="popup">No, thanks</button></p>
   </div>
+  <dialog id="consent" aria-label="Consent">
+    <h2>Your privacy</h2>
+    <p>We and our partners use cookies to measure how our stories are read. Choose whether you accept them before you read on.</p>
+    <p><button type="button" data-close="consent">Accept</button> <button type="button" data-close="consent">Reject</button></p>
+  </dialog>
   <script>
     // Each overlay opens when ?open= names it, e.g. ?open=cookie-banner+popup,
     // before the deferred library starts, and closes with its buttons.
     // window.overlay(id, open) opens or closes one later, as a site's own
-    // script would.
+    // script would. The dialog opens as a modal, with its backdrop.
     window.overlay = (id, open) => {
-      document.getElementById(id).hidden = !open
+      const overlay = document.getElementById(id)
+      if (!(overlay instanceof HTMLDialogElement)) overlay.hidden = !open
+      else if (open) overlay.showModal()
+      else overlay.close()
     }
     for (const id of new URLSearchParams(location.search).get('open')?.split(' ') ?? []) {
       window.overlay(id, true)
