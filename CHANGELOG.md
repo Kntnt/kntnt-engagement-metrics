@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] – 2026-12-03
+
 ### Changed
 
 - The Matomo and GA4 add-ons send no scanning event until the visitor has scrolled, so a visit to a short page that fits on the screen can still count as a bounce in Matomo.
