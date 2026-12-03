@@ -1,5 +1,16 @@
 import { expect, type Page, test } from '@playwright/test'
-import { inspect, lettersIn, metrics, open, readingSpeed, seconds, viewport } from './helpers.js'
+import {
+  inspect,
+  lettersIn,
+  metrics,
+  open,
+  readingSpeed,
+  received,
+  record,
+  reports,
+  seconds,
+  viewport,
+} from './helpers.js'
 
 // The core's script-tag file on a real page: its data- attributes, its
 // branded namespace and its behaviour in an older browser (ADR-0005,
@@ -60,6 +71,17 @@ test.describe('data attributes', () => {
     expect((await inspect(page)).config.scrollDepthMilestones).toEqual([
       10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
     ])
+
+    // At the reporting threshold, the tenths already reached are emitted.
+    await record(page)
+    await page.clock.runFor(10_500)
+    const [first] = await received(page)
+    const depth = (first?.report.metrics.scrollDepth ?? 0) * 100
+    const tenths = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].filter((value) => value <= depth)
+    expect(tenths.length).toBeGreaterThan(1)
+    expect((await reports(page)).filter((report) => report.startsWith('scrollDepth'))).toEqual(
+      tenths.map((value) => `scrollDepth ${value}`),
+    )
   })
 
   test('data-start="manual" creates the measurer without starting it', async ({ page }) => {

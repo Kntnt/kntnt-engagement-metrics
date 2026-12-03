@@ -44,6 +44,30 @@ export interface Metrics {
   readonly scrollDepth: number
 }
 
+/** What the core emits, to `subscribe()` receivers and then as a DOM event (ADR-0007). */
+export type Report = MilestoneReport | SummaryReport
+
+/** A milestone reached, emitted once per page view (ADR-0009). */
+export interface MilestoneReport {
+  readonly type: 'milestone'
+  readonly metric: 'readingTime' | 'readingRatio' | 'scrollDepth'
+  /** The milestone as configured: seconds for readingTime, percent otherwise. */
+  readonly value: number
+  readonly metrics: Metrics
+}
+
+/**
+ * The reading time not yet reported, emitted each time the page is hidden
+ * (ADR-0009). Summing the summaries of a page view gives its reading time in
+ * whole seconds.
+ */
+export interface SummaryReport {
+  readonly type: 'summary'
+  /** Whole seconds of reading time added since the previous summary, at least 1. */
+  readonly addedReadingTime: number
+  readonly metrics: Metrics
+}
+
 /** Why the clock is stopped, as `inspect()` reports it. */
 export type StoppedBy = 'hidden' | 'absent' | 'fast-scroll' | 'zone-empty' | 'no-text'
 
@@ -75,11 +99,21 @@ export interface Measurer {
   /** Starts a page view. Does nothing if one is already running. */
   start(): void
 
-  /** Ends the page view and removes every listener, observer and timer. */
+  /**
+   * Ends the page view: emits a summary of any unreported reading time,
+   * then removes every listener, observer and timer.
+   */
   stop(): void
 
   /** Changes settings while running. Validated as in `createMeasurer()`. */
   configure(config: Partial<Config>): void
+
+  /**
+   * Registers a receiver for reports. Returns a function that unregisters
+   * it. A receiver that throws affects neither other receivers nor the
+   * measurement; the error is logged once with console.warn.
+   */
+  subscribe(receiver: (report: Report) => void): () => void
 
   /** The current metrics. */
   getMetrics(): Metrics

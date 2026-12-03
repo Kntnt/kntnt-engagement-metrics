@@ -4,6 +4,7 @@ import { coveredStrips } from './coverage.js'
 import { measure, type View } from './geometry.js'
 import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
+import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -19,6 +20,9 @@ import type { Config, Inspection, Measurer, Metrics } from './types.js'
 export function createMeasurer(config?: Partial<Config>): Measurer {
   let settings = resolveConfig(config)
   let clock = createClock<Text>([], performance.now())
+  // What the current page view has reported, and to whom.
+  let reporting = createReporting()
+  const emitter = createEmitter()
   // Set while a page view runs. Every listener is tied to its signal.
   let controller: AbortController | undefined
   let observer: ResizeObserver | undefined
@@ -33,8 +37,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let checked = Number.NEGATIVE_INFINITY
 
   /**
-   * Settles the clock to now and sets the timer for its next event. Every
-   * event handler calls it, so there is no loop.
+   * Settles the clock to now, sets the timer for its next event and emits the
+   * milestones now reached. Every event handler calls it, so there is no loop.
    *
    * @param remeasure - Measure the geometry first, unless the page is hidden.
    * @param check - Check for covered text, unless the page is hidden.
@@ -63,9 +67,31 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
       settle(clock, { ...moment, covered })
     }
-    // Where the browser lacks scrollend, the timer also ends a scroll.
-    const next = nextEvent(clock, readingSpeed, checked + coverageInterval - now)
-    schedule(now, Math.min(now + next, scroll.ends))
+    const current = Object.freeze(metrics(clock))
+    const reached = milestones(reporting, current, settings)
+    // The next milestone and the next check both come after some time of
+    // running clock. Where the browser lacks scrollend, the timer also ends
+    // a scroll.
+    const running = Math.min(
+      nextMilestone(current, clock.letters, settings),
+      checked + coverageInterval - now,
+    )
+    schedule(now, Math.min(now + nextEvent(clock, readingSpeed, running), scroll.ends))
+    // Last, so that a receiver that calls back into the measurer, even to
+    // stop it, finds its state complete.
+    for (const report of reached) emitter.emit(report)
+  }
+
+  /**
+   * Settles and emits a summary of the reading time not yet reported, if a
+   * whole second is due. Runs whenever the visitor may not come back: the
+   * page is hidden or left, or the page view ends (ADR-0009).
+   */
+  const summarise = () => {
+    if (!controller) return
+    update()
+    const report = summary(reporting, Object.freeze(metrics(clock)), settings)
+    if (report) emitter.emit(report)
   }
 
   /**
@@ -82,9 +108,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     due = next
     if (next === Number.POSITIVE_INFINITY) return
     // Rounded up, so that the text has run out when the timer fires. At
-    // least 1 ms, because rounding can leave the next check a hair away, too
-    // close for performance.now() to tell apart: a timer due at once would
-    // find nothing due, and under a fake clock it would fire again forever.
+    // least 1 ms, because rounding can leave a milestone or the next check a
+    // hair away, too close for performance.now() to tell apart: a timer due
+    // at once would find nothing due, and under a fake clock it would fire
+    // again forever.
     timer = setTimeout(fire, Math.max(1, Math.ceil(next - now)))
   }
 
@@ -98,6 +125,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (controller) return
     const { root, texts } = findText(settings)
     clock = createClock(texts, performance.now())
+    // A new page view re-arms the threshold and every milestone.
+    reporting = createReporting()
     // Without text, nothing is registered and nothing is reported.
     if (!texts.length) return
     controller = new AbortController()
@@ -121,8 +150,16 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Anything that can move the text re-measures it. A new window size can
     // also move or resize whatever covers the text.
     listen(window, ['resize'], () => update(true, true))
-    listen(window, ['load'], () => update(true))
-    listen(document, ['visibilitychange'], () => update(true))
+    // A page restored from the back/forward cache continues its page view,
+    // with the milestones already emitted kept, and the hidden time is never
+    // credited.
+    listen(window, ['load', 'pageshow'], () => update(true))
+    listen(document, ['visibilitychange'], () =>
+      document.visibilityState === 'hidden' ? summarise() : update(true),
+    )
+    // Covers a page that is closed without being hidden first. One that is
+    // hidden as well sends nothing twice, because only unreported seconds go.
+    listen(window, ['pagehide'], summarise)
     observer = new ResizeObserver(() => update(true))
     for (const node of [document.documentElement, root, ...texts.map((text) => text.node)]) {
       observer.observe(node)
@@ -135,7 +172,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   const stop = () => {
-    update()
+    summarise()
     controller?.abort()
     observer?.disconnect()
     clearTimeout(timer)
@@ -182,6 +219,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     start,
     stop,
     configure,
+    subscribe: emitter.subscribe,
     getMetrics,
     inspect,
     get isRunning() {

@@ -181,8 +181,8 @@ function depth({ texts, letters, lowest }: Clock): number {
 /**
  * The time from the latest settle to the clock's next event: the moment the
  * zone's available text runs out, or an event that comes after `running` ms
- * of running clock, such as the next covered-text check, if that is
- * earlier, or the end of the fast scroll that stops the clock.
+ * of running clock, such as a milestone or the next covered-text check, if
+ * that is earlier, or the end of the fast scroll that stops the clock.
  *
  * @param running - Milliseconds of running clock until another event.
  * @returns Milliseconds, or Infinity while nothing but an event from the
