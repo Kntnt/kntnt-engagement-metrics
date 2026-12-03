@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is not maintained once 2.0.0 is released. The README has a guide to migrating from 1.x.
+
+### Changed
+
+- Only text in the reading zone, the middle two thirds of the window, earns reading time, and each letter earns it once. A visitor who leaves a tab open is credited with at most one zone of text.
+- Text is measured in letters, without spaces and punctuation, from paragraphs, list items, headings, quotes and captions in the article. The default reading speed is 1100 letters per minute, the same pace as 1.x's 1380 characters.
+- The clock also stops while the window has lost focus and the visitor has not used the page since. Scrolling counts as fast, and stops the clock, from 50 px/s averaged over 200 ms instead of 200 px/s.
+- `scanningRatio` became `scrollDepth`: the share of the text's letters above the lowest point that has been inside the window.
+- The core owns the milestones and emits reports: milestones of reading time, reading ratio and scroll depth, each once per page view, and a summary of the added reading time each time the page is hidden. Nothing is reported before 10 seconds of reading time.
+- The Matomo and GA4 add-ons send machine-readable names, such as `read 50%` in the category `Reading` in Matomo and `read_50pct` in GA4.
+- The script tags are configured with `data-` attributes and start by themselves, without an inline script.
+- The core runs no loop and keeps at most one timer, and does nothing while the page is hidden.
+
+### Added
+
+- Text under a fixed header, a banner or a pop-up earns no reading time.
+- Reports are dispatched as the DOM events `kntnt-engagement-metrics:milestone` and `kntnt-engagement-metrics:summary`, so a few lines of script can send them to any tool.
+- `reset()` for single-page apps, `rescan()` and the `observe` setting for text added later, and `configure()` for changing settings while running.
+- The Matomo add-on waits until Matomo has loaded and applied its settings. The GA4 add-on adds `send_to` with the measurement IDs already on the page, so its events reach GA4 under Google Tag Manager.
+- The overlay has an inspect mode, which draws the reading zone, covered text and credited text, and a check mode with only a start and stop button.
+- A table of typical reading speeds per script, with sources, in the README.
+
+### Removed
+
+- `contentTime`, `readingLength`, `contentLength`, `scanningDepth` and `contentDepth`.
+- The settings `tickInterval` and `observerThresholds`, and the add-ons' own thresholds, event names and Matomo custom dimensions.
+- `addListener()`, `getElements()` and the `set…()` methods, replaced by `subscribe()`, `inspect()` and `configure()`.
+- `KntntEngagementMetrics.start()` and the add-ons' `register()` functions on the global namespace.
+
 ## [1.0.1] – 2026-12-03
 
 ### Changed
