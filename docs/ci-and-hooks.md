@@ -81,10 +81,15 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 
 A version already on npm is skipped, so a run that failed halfway can be re-run. Running the workflow by hand (`workflow_dispatch`) is a dry run by default: it stops at `npm publish --dry-run` and attaches nothing.
 
-**One-time manual setup by the maintainer on npmjs.com:**
+**Manual setup by the maintainer on npmjs.com,** for each of the four packages, on its settings page (`https://www.npmjs.com/package/<name>/access`):
 
-1. For each of the four packages, add `Kntnt/kntnt-engagement-metrics` with `release.yml` as a trusted publisher.
-2. Then set publishing access to require 2FA and disallow tokens.
+1. **Once, at any time:** under **Publishing access**, choose **Require two-factor authentication and disallow tokens**, then click **Update Package Settings**. This does not affect trusted publishing.
+2. **On the day of the first release from GitHub Actions, not earlier:** under **Trusted Publisher**, choose **GitHub Actions** and enter `Kntnt`, `kntnt-engagement-metrics` and `release.yml`, with no environment. All fields are case-sensitive.
+   - Allow `npm publish`. A trusted publisher created after 2026-09-03 allows only `npm stage publish` unless told otherwise.
+   - Leave `npm dist-tag` off.
+   - Publish the release within 2 days. npm lets a new trusted publisher expire if it has not published by then.
+
+npm checks none of these fields when they are saved. A mistake shows up only when the release is published, usually as `E404` or `ENEEDAUTH`. The `repository.url` in each `package.json` must match the GitHub repository exactly, as it does now.
 
 ### Branch protection (manual setup on GitHub)
 
