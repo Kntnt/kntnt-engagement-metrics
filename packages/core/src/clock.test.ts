@@ -304,7 +304,15 @@ describe('scroll depth', () => {
     expect(metrics(clock).scrollDepth).toBe(1)
   })
 
-  it('counts an element of height 0 above the lowest point as seen', () => {
-    expect(metrics(started([text(500, 0, 100), text(2000, 0, 100)])).scrollDepth).toBe(0.5)
+  it('leaves text of height 0, which is not rendered, out of both sides', () => {
+    // Above the lowest point, at 1000, are the first element and one of
+    // height 0; below it, another of height 0 and the last element. Only
+    // the two rendered elements count, and one of them is above.
+    const texts = [text(0, 500, 100), text(600, 0, 100), text(1500, 0, 300), text(2000, 100, 100)]
+    expect(metrics(started(texts)).scrollDepth).toBe(0.5)
+  })
+
+  it('is 0 while no text is rendered', () => {
+    expect(metrics(started([text(0, 0, 100), text(2000, 0, 100)])).scrollDepth).toBe(0)
   })
 })

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { box, inspect, open, record, reports, scrollTo, viewport } from './helpers.js'
+import { box, inspect, metrics, open, record, reports, scrollTo, viewport } from './helpers.js'
 
 /**
  * dynamic.html's own script, as a site's would be: it adds text after load,
@@ -97,6 +97,50 @@ test('closed <details>: its text earns nothing, and the text after it is read', 
   await expect.poll(async () => (await inspect(page)).stoppedBy).toBeNull()
   await page.clock.runFor(minutes(1))
   expect((await inspect(page)).text.find(({ id }) => id === 'notes-1')?.credited).toEqual([[0, 1]])
+})
+
+/**
+ * Scroll depth from the page's own layout, independently of the library:
+ * the rendered letters above the lowest point seen ÷ all rendered letters.
+ * The page has not been scrolled, so the lowest point seen is the window's
+ * bottom.
+ */
+const renderedDepth = (page: Page) =>
+  page.evaluate(() => {
+    const selector = 'article :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption)'
+    let above = 0
+    let all = 0
+    for (const node of document.querySelectorAll(selector)) {
+      if (!node.checkVisibility()) continue
+      const letters = node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+      const rect = node.getBoundingClientRect()
+      all += letters
+      above += letters * Math.max(0, Math.min(1, (window.innerHeight - rect.top) / rect.height))
+    }
+    return above / all
+  })
+
+test('text that is not rendered counts on neither side of scroll depth', async ({ page }) => {
+  await open(page, 'dynamic')
+  await record(page)
+  // Most of the text is in "Read more", the accordion and the <details>,
+  // none of which is rendered. Counted as seen, it would put scroll depth
+  // near 1 before the visitor has scrolled at all.
+  const depth = await renderedDepth(page)
+  expect(depth).toBeLessThan(0.7)
+  expect((await metrics(page)).scrollDepth).toBeCloseTo(depth, 2)
+
+  // At the threshold, only the scroll depth milestones that the rendered
+  // text has reached are sent.
+  await page.clock.runFor(12_000)
+  const scrolled = (await reports(page)).filter((report) => report.startsWith('scrollDepth'))
+  expect(scrolled).toEqual(['scrollDepth 25', 'scrollDepth 50'])
+
+  // Opened, "Read more" is rendered below the window, and scroll depth
+  // falls to count it. What was sent stays sent.
+  await page.evaluate(() => document.getElementById('more-toggle')?.click())
+  await expect.poll(async () => (await metrics(page)).scrollDepth).toBeLessThan(depth - 0.1)
+  expect((await metrics(page)).scrollDepth).toBeCloseTo(await renderedDepth(page), 2)
 })
 
 test('reset(): a summary for the old view, and every milestone re-armed', async ({ page }) => {

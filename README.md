@@ -23,7 +23,7 @@ The library measures three things for each page view:
 
 - **Reading time:** the time the visitor is estimated to have spent reading the text, in seconds.
 - **Reading ratio:** the share of the text's letters that have earned their reading time.
-- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window.
+- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. Text that is not rendered, such as a closed accordion, is left out until it is.
 
 All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them.
 

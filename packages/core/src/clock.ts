@@ -181,17 +181,23 @@ function reason(clock: Clock, moment: Moment): StoppedBy | null {
 }
 
 /**
- * Letters above the lowest point seen ÷ all letters. It is measured from the
- * text, so a long header or footer does not affect it.
+ * Rendered letters above the lowest point seen ÷ all rendered letters. It is
+ * measured from the text, so a long header or footer does not affect it.
  */
-function depth({ texts, letters, lowest }: Clock): number {
+function depth({ texts, lowest }: Clock): number {
   let above = 0
-  for (const { top, height, letters: count } of texts) {
+  let all = 0
+  for (const { top, height, letters } of texts) {
+    // Text that is not rendered, such as a closed accordion, is cached with
+    // height 0 and has no position to be above or below the lowest point.
+    // It is left out until it is rendered; until then, counted as seen, it
+    // would put scroll depth near 1 on a page that hides much of its text.
+    if (!height) continue
+    all += letters
     // Letters are spread evenly over the element's height.
-    if (top + height <= lowest) above += count
-    else if (top < lowest) above += ((lowest - top) / height) * count
+    above += Math.min(Math.max((lowest - top) / height, 0), 1) * letters
   }
-  return letters ? above / letters : 0
+  return all ? above / all : 0
 }
 
 /**

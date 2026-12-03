@@ -41,6 +41,17 @@
       <h2 id="arrival">Arrival</h2>
       <p id="morning">In the morning the coast appears as a grey line that slowly becomes cliffs, houses and cranes. The breakfast queue is long, the announcements are repeated in three languages, and the drivers are called down to their vehicles while the ship is still turning in the harbour basin.</p>
       <p id="quay">By half past seven the quay is almost empty again. The ferry is cleaned, refuelled and loaded with new passengers, and in the evening it leaves for the crossing back, as it has done every night for more than thirty years.</p>
+      <!-- "Read more": the rest of the story is on the page from the start, but not rendered until the visitor asks for it. -->
+      <button id="more-toggle" type="button" aria-expanded="false" aria-controls="more">Read more</button>
+      <div id="more" hidden>
+        <h2 id="history">Thirty years of crossings</h2>
+        <p id="history-1">The first ship on the route was a converted cargo vessel with room for two hundred passengers and forty cars. It had no cabins at all, and those who wanted to sleep rented a blanket from the purser and found a bench in the saloon or a corner of the deck.</p>
+        <p id="history-2">The present ferry was built twelve years later in a yard on the other side of the sea. She was the first on the route with cabins for everyone, a restaurant that served hot food all night, and a car deck high enough for the lorries that had begun to replace the railway.</p>
+        <p id="history-3">In the winter of the great storm she stayed in the harbour for four nights in a row, the longest the service has ever been suspended. The crew still talk about the fifth night, when she sailed into waves higher than the bridge and arrived three hours late with every passenger safe.</p>
+        <p id="history-4">The company has twice planned to replace her with a faster ship, and twice given up. A fast ship would cross in four hours and leave its passengers on the quay in the middle of the night, which is the one thing the night ferry was made to avoid.</p>
+        <p id="history-5">Several of the crew have worked on board for more than twenty years. The chief steward started as a dishwasher in the galley, and the captain first came aboard as a cadet who was seasick on every crossing of his first winter.</p>
+        <p id="history-6">Regular passengers have their favourite cabins, their favourite tables in the restaurant and their favourite spot on the top deck, and some of them write to the company when the menu changes. The letters are pinned to the wall of the crew mess.</p>
+      </div>
     </article>
   </main>
   <script>
@@ -68,6 +79,10 @@
     }
     document.getElementById('toggle').addEventListener('click', () => {
       window.accordion(document.getElementById('panel').hidden)
+    })
+    document.getElementById('more-toggle').addEventListener('click', (event) => {
+      document.getElementById('more').hidden = false
+      event.currentTarget.remove()
     })
     window.changeView = () => {
       const story = document.getElementById('story')
