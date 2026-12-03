@@ -594,6 +594,27 @@ describe('covered text', () => {
     measurer.stop()
   })
 
+  it('runs a due check from the timer only, never from a handler, getMetrics() or inspect()', () => {
+    const measurer = measuring()
+    // The timer is set for the check at 3 s, but has not fired yet.
+    expect(delay).toBe(3000)
+    hit.mockClear()
+    now = 3500
+    measurer.getMetrics()
+    measurer.inspect()
+    // A slow scroll, which settles at its second speed sample.
+    window.dispatchEvent(new Event('scroll'))
+    now = 3800
+    window.dispatchEvent(new Event('scroll'))
+    // The window regains focus, and the page is shown again.
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(hit).not.toHaveBeenCalled()
+    timer?.()
+    expect(hit).toHaveBeenCalled()
+    measurer.stop()
+  })
+
   it('does not check on its own while the clock is stopped for any other reason', () => {
     const measurer = measuring()
     window.dispatchEvent(new Event('blur'))
@@ -626,9 +647,12 @@ describe('covered text', () => {
     measurer.getMetrics()
     expect(hit).not.toHaveBeenCalled()
     expect(measurer.inspect().covered).toEqual([])
-    // Shown again, the clock runs, and a check is long overdue.
+    // Shown again, the clock runs, and a check is long overdue, so the
+    // timer is set to run it at once.
     visibility = 'visible'
     document.dispatchEvent(new Event('visibilitychange'))
+    expect(delay).toBe(1)
+    timer?.()
     expect(measurer.inspect().covered).toEqual([[100, 140]])
     measurer.stop()
   })

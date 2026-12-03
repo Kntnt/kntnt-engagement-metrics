@@ -56,8 +56,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    *
    * @param remeasure - Measure the geometry first, unless the page is hidden.
    * @param check - Check for covered text, unless the page is hidden.
+   * @param timed - Called by the timer, which runs the periodic check when due.
    */
-  const update = (remeasure?: boolean, check?: boolean) => {
+  const update = (remeasure?: boolean, check?: boolean, timed?: boolean) => {
     if (!controller) return
     const visible = document.visibilityState === 'visible'
     // No layout is read while the page is hidden. Showing it again calls
@@ -70,15 +71,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const moment = { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone }
     settle(clock, { ...moment, covered })
     // The covered-text check (ADR-0003) runs when asked: at start, when a
-    // scroll ends and when the window changes size. It also runs every
-    // coverageInterval while the clock runs, to catch a banner or a pop-up
-    // that opens or closes while the visitor reads, and while covered text
-    // is all that stops the clock, to catch one closing over the text left
-    // in the zone, which nothing else on the page announces. It comes after
-    // the settle, so the time until now is credited with the strips as they
-    // were. The second settle credits nothing more, and applies the new
-    // strips from now on.
-    const periodic = !clock.stoppedBy || clock.coveredOnly
+    // scroll ends and when the window changes size. The timer also runs it
+    // every coverageInterval while the clock runs, to catch a banner or a
+    // pop-up that opens or closes while the visitor reads, and while covered
+    // text is all that stops the clock, to catch one closing over the text
+    // left in the zone, which nothing else on the page announces. Only the
+    // timer runs it when due: the scroll handler, getMetrics() and the other
+    // handlers do arithmetic only, and leave it to the timer, which is set
+    // for it. It comes after the settle, so the time until now is credited
+    // with the strips as they were. The second settle credits nothing more,
+    // and applies the new strips from now on.
+    const periodic = timed && (!clock.stoppedBy || clock.coveredOnly)
     if (visible && (check || (periodic && now >= checked + coverageInterval))) {
       checked = now
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
@@ -142,7 +145,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const now = performance.now()
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
-    else update()
+    else update(false, false, true)
   }
 
   /**
