@@ -238,7 +238,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Visitor reads above the reading speed | They scroll before the zone is credited. The rest stays available, so little is lost except at the very end. That is why the last reading ratio milestone is 90 % (ADR-0009). |
 | `scrollY` jumps, e.g. via an anchor | The text in between was never in the zone, so it earns nothing. Scroll depth counts what lies above the lowest point seen. |
 | Iframes | Only the document the core runs in is measured. |
-| Browser without the required APIs | The core does nothing and raises nothing (ADR-0005). The IIFE checks for `Intl.Segmenter` and `ResizeObserver` before it starts. |
+| Browser without the required APIs | The core does nothing and raises nothing (ADR-0005). The IIFE checks for `Intl.Segmenter`, `ResizeObserver` and `Element.prototype.checkVisibility` before it starts. |
 
 ## Performance rules
 

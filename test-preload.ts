@@ -44,3 +44,7 @@ for (const key of globalKeys) {
 
 Object.defineProperty(globalThis, 'window', { value: window, configurable: true, writable: true })
 Object.defineProperty(globalThis, 'self', { value: window, configurable: true, writable: true })
+
+// jsdom has no layout and no Element.checkVisibility(), which the geometry
+// batch calls. Everything counts as rendered there.
+window.Element.prototype.checkVisibility ??= () => true

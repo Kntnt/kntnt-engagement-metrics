@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { inspect, open, record, reports, scrollTo, viewport } from './helpers.js'
+import { box, inspect, open, record, reports, scrollTo, viewport } from './helpers.js'
 
 /**
  * dynamic.html's own script, as a site's would be: it adds text after load,
@@ -67,6 +67,36 @@ test('accordion opened: its text becomes available', async ({ page }) => {
   const opened = await text(page)
   expect(opened['panel-1']?.credited).toEqual([[0, 1]])
   expect(opened['panel-2']?.credited).toEqual([[0, 1]])
+})
+
+test('closed <details>: its text earns nothing, and the text after it is read', async ({
+  page,
+}) => {
+  await open(page, 'dynamic')
+  // The case this guards: Chromium gives the closed text a box on top of
+  // the paragraph after it. If a later Chromium stops doing so, the test
+  // below proves nothing, and this says why.
+  const [hiddenTop, hiddenBottom] = await box(page, '#notes-1')
+  const [deckTop] = await box(page, '#deck')
+  expect(hiddenBottom - hiddenTop).toBeGreaterThan(0)
+  expect(hiddenBottom).toBeGreaterThan(deckTop)
+
+  // Read everything the first zone shows, with the <details> closed.
+  await page.clock.runFor(minutes(5))
+  const closed = await inspect(page)
+  expect(closed.stoppedBy).toBe('zone-empty')
+  const text = Object.fromEntries(closed.text.map(({ id, credited }) => [id, credited]))
+  expect(text['notes-1']).toEqual([])
+  expect(text.deck).toEqual([[0, 1]])
+  // Nothing covers the text: the closed text's box is not taken for
+  // something on top of the paragraph after it.
+  expect(closed.covered).toEqual([])
+
+  await page.click('#notes summary')
+  // The size observer notices it open, and its text is in the zone.
+  await expect.poll(async () => (await inspect(page)).stoppedBy).toBeNull()
+  await page.clock.runFor(minutes(1))
+  expect((await inspect(page)).text.find(({ id }) => id === 'notes-1')?.credited).toEqual([[0, 1]])
 })
 
 test('reset(): a summary for the old view, and every milestone re-armed', async ({ page }) => {

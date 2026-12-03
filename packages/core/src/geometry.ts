@@ -24,7 +24,12 @@ export function measure(texts: Text[]): View {
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     text.top = rect.top + scrollY
-    text.height = rect.height
+    // Text that is not rendered, such as text in a closed <details>, still
+    // has a box in Chromium, on top of the text after it. Measured as it is,
+    // it could earn credit unseen, and the covered-text check would find the
+    // visible text there and mark that strip covered for all text. At height
+    // 0 it is out of the zone until it opens, which the size observer sees.
+    text.height = text.node.checkVisibility() ? rect.height : 0
     text.centerX = rect.left + rect.width / 2
   }
   return {

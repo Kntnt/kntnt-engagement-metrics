@@ -26,8 +26,11 @@ interface Namespace {
 export function boot(script: HTMLOrSVGScriptElement | null): void {
   // An older browser is not measured, and nothing tells the page so
   // (ADR-0005): mixing in figures from a simpler method would make the
-  // reports harder to read than a known gap.
-  if (!(globalThis.ResizeObserver && Intl.Segmenter)) return
+  // reports harder to read than a known gap. The geometry batch needs
+  // checkVisibility(), which Safari has had only since 17.4.
+  if (!(globalThis.ResizeObserver && Intl.Segmenter && Element.prototype.checkVisibility)) {
+    return
+  }
   const page = window as unknown as { KntntEngagementMetrics?: Partial<Namespace> }
   // The brand, not mere truthiness, tells a copy of the library from an
   // element with id="KntntEngagementMetrics", which the browser exposes

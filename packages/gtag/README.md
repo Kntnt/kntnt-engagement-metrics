@@ -49,7 +49,7 @@ Nothing is sent before the visitor has read for 10 seconds, the core's reporting
 | Scroll depth milestone | `scroll_25pct`, `scroll_50pct`, `scroll_75pct`, `scroll_100pct` | — |
 | Summary, each time the page is hidden | `read_time` | `read_seconds`: the whole seconds of reading time added since the previous summary |
 
-The names above are for the default milestones. A milestone set on the core gets its own name in the same pattern. Use whole numbers for milestones: GA4 event names may hold only letters, digits and underscores.
+The names above are for the default milestones. A milestone set on the core gets its own name in the same pattern. The core accepts only whole numbers as milestones, because GA4 event names may hold only letters, digits and underscores: a list with a fraction, such as `[10, 2.5]`, logs a warning and leaves the milestones as they were.
 
 Every event also carries the measurement at the moment it was sent, in whole numbers rounded down:
 
