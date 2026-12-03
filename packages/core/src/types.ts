@@ -1,67 +1,95 @@
 /**
- * Configuration for the engagement metrics measurer.
- * All fields are optional — defaults are applied for missing values.
+ * The settings of a measurer. Every field has a default, and an invalid value
+ * keeps the default (or the current value in `configure()`) with one warning,
+ * because values often come from CMS settings that nobody checks.
  */
-export interface MeasurerConfig {
-  /** CSS selector for content elements. Default: `'p'` */
-  readonly selector: string
-
-  /** CSS selector for elements to exclude. Any element matched by `selector` is excluded if it matches `exclude` itself or has an ancestor matching `exclude`. Default: `''` (no exclusions) */
+export interface Config {
+  /** CSS selector for the text root. `null` means the first `article`, else `main`, else `body`. */
+  readonly root: string | null
+  /** CSS selector for the text, matched inside the text root. */
+  readonly text: string
+  /** CSS selector for text that is not measured, together with everything inside it. */
   readonly exclude: string
-
-  /** Average reading speed in characters per minute. Default: `1380` */
+  /** Letters per minute (ADR-0004). */
   readonly readingSpeed: number
-
-  /** Milliseconds between measurement ticks. Default: `200` */
-  readonly tickInterval: number
-
-  /** IntersectionObserver threshold steps (array of ratios 0–1). Default: `[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]` */
-  readonly observerThresholds: number[]
-
-  /** Minimum scroll speed (px/sec) to count as active scrolling. Default: `200` */
-  readonly scrollSpeedThreshold: number
-
-  /** Milliseconds after last scroll event before reading resumes. Default: `50` */
-  readonly scrollCooldown: number
+  /** The reading zone's share of the window's height, centred, from 0.1 to 1 (ADR-0002). */
+  readonly readingZone: number
+  /** Pixels per second at or above which scrolling is fast. */
+  readonly scrollSpeed: number
+  /** Milliseconds over which the scroll speed is averaged. */
+  readonly scrollAverage: number
+  /** Milliseconds after the last fast scroll before the clock may run again. */
+  readonly scrollRelease: number
+  /** Milliseconds between checks for covered text while the clock runs. */
+  readonly coverageInterval: number
+  /** Seconds of reading time before anything is reported (ADR-0008). */
+  readonly reportingThreshold: number
+  /** Reading time milestones, in seconds. */
+  readonly readingTimeMilestones: readonly number[]
+  /** Reading ratio milestones, in percent. */
+  readonly readingRatioMilestones: readonly number[]
+  /** Scroll depth milestones, in percent. */
+  readonly scrollDepthMilestones: readonly number[]
+  /** Rescan automatically when text is added inside the text root. */
+  readonly observe: boolean
 }
 
-/**
- * Snapshot of engagement metrics at a point in time.
- */
-export interface EngagementMetrics {
-  /** Estimated seconds of actual reading so far. */
+/** What the core has measured so far in the current page view. */
+export interface Metrics {
+  /** Seconds the clock has run. */
   readonly readingTime: number
-
-  /** Total estimated reading time for all content (seconds). */
-  readonly contentTime: number
-
-  /** Estimated characters read so far. */
-  readonly readingLength: number
-
-  /** Total characters across all content elements. */
-  readonly contentLength: number
-
-  /** Pixels of the content's extent that have been inside the viewport at some point. */
-  readonly scanningDepth: number
-
-  /** Height of the tracked content's extent, from the top of the first tracked element to the bottom of the last (pixels). */
-  readonly contentDepth: number
-
-  /** `readingLength / contentLength` (0–1). */
+  /** Credited letters ÷ all letters, 0–1. */
   readonly readingRatio: number
-
-  /** `scanningDepth / contentDepth` (0–1): the share of the content's extent that has been inside the viewport. 1 when the content fits in the viewport. */
-  readonly scanningRatio: number
-
-  /** True if measurement is still running. */
-  readonly isActive: boolean
+  /** Letters above the lowest point seen ÷ all letters, 0–1. */
+  readonly scrollDepth: number
 }
 
+/** Why the clock is stopped, as `inspect()` reports it. */
+export type StoppedBy = 'hidden' | 'absent' | 'fast-scroll' | 'zone-empty' | 'no-text'
+
 /**
- * Interface for consumers of engagement metrics.
- * Implement this to receive metric updates on each measurement tick.
+ * A frozen diagnostic snapshot for the overlay. Unstable: its shape may change
+ * in any release.
  */
-export interface MetricsListener {
-  /** Called on each measurement tick with a fresh metrics snapshot. */
-  update(metrics: EngagementMetrics): void
+export interface Inspection {
+  readonly metrics: Metrics
+  readonly clock: 'running' | 'stopped'
+  /** Why the clock is stopped, or null while it runs. */
+  readonly stoppedBy: StoppedBy | null
+  /** The reading zone in window coordinates (px from the top of the window). */
+  readonly zone: { readonly top: number; readonly bottom: number }
+  /** Covered strips in window coordinates. */
+  readonly covered: ReadonlyArray<readonly [number, number]>
+  readonly text: ReadonlyArray<{
+    readonly node: Element
+    readonly letters: number
+    /** Credited shares of the element's height, 0 = top, 1 = bottom. */
+    readonly credited: ReadonlyArray<readonly [number, number]>
+  }>
+  readonly letters: { readonly total: number; readonly credited: number }
+  readonly config: Readonly<Config>
+}
+
+/** Measures one page view at a time. Created by `createMeasurer()`. */
+export interface Measurer {
+  /** Starts a page view. Does nothing if one is already running. */
+  start(): void
+
+  /** Ends the page view and removes every listener, observer and timer. */
+  stop(): void
+
+  /** Changes settings while running. Validated as in `createMeasurer()`. */
+  configure(config: Partial<Config>): void
+
+  /** The current metrics. */
+  getMetrics(): Metrics
+
+  /**
+   * A frozen diagnostic snapshot for the overlay. Unstable: its shape may
+   * change in any release.
+   */
+  inspect(): Inspection
+
+  /** True while a page view is running. */
+  readonly isRunning: boolean
 }

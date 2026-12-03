@@ -1,0 +1,44 @@
+/**
+ * Counting letters (ADR-0004): one letter per grapheme cluster that begins
+ * with a letter or a digit. Spaces and punctuation are not counted, because
+ * the published reading rates are not counted with them.
+ */
+
+const startsWithLetter = /^[\p{L}\p{N}]/u
+const notLetter = /[^\p{L}\p{N}]/gu
+
+/**
+ * Text in which every code point is a grapheme cluster of its own: Latin,
+ * Greek and Cyrillic letters without combining marks, plus typographic
+ * punctuation. The test in letters.test.ts checks every code point in it.
+ * It leaves out combining marks (U+0300–036F, U+0483–0489), joiners
+ * (U+200C–200D) and everything beyond U+205E, such as emoji and Hangul jamo.
+ */
+const ownClusters = /^[\0-˿Ͱ-҂Ҋ-ԯ‐-⁞]*$/
+
+// Created on first use, so that merely importing the core in a browser
+// without Intl.Segmenter does not throw (ADR-0005).
+let segmenter: Intl.Segmenter | undefined
+
+/**
+ * Counts the letters of a text, with each run of whitespace taken as one space.
+ *
+ * Most text on Latin, Greek and Cyrillic pages takes a shortcut that counts
+ * code points, which gives the same result as segmenting and is much cheaper
+ * at start, where every element is counted once.
+ */
+export function countLetters(text: string): number {
+  const normalised = text.replace(/\s+/g, ' ')
+  if (ownClusters.test(normalised)) return normalised.replace(notLetter, '').length
+  return countLettersExactly(normalised)
+}
+
+/** Counts letters by segmenting into grapheme clusters. Exported for tests. */
+export function countLettersExactly(text: string): number {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  let letters = 0
+  for (const { segment } of segmenter.segment(text)) {
+    if (startsWithLetter.test(segment)) letters++
+  }
+  return letters
+}

@@ -1,75 +1,67 @@
 /**
- * Accumulates [start, end] intervals in the range 0–1 and merges overlapping
- * or adjacent ones. Used to track which fraction of a content element has
- * ever been visible in the viewport.
+ * Sets of disjoint `[start, end]` shares of an element's height, from 0 (top)
+ * to 1 (bottom), sorted by start. They hold what part of an element is in the
+ * reading zone, what part is credited, and what part is still available.
+ *
+ * The functions never change the sets they are given, so a set computed at
+ * one settle can safely be kept until the next.
  */
-export class IntervalSet {
-  #intervals: [number, number][] = []
+export type Interval = [start: number, end: number]
 
-  /**
-   * Add a visible interval. Values are clamped to [0, 1].
-   * Degenerate, NaN, and Infinity inputs are silently ignored.
-   */
-  add(start: number, end: number): void {
-    // Guard against non-finite inputs
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return
+/**
+ * Shares computed from positions at different scroll offsets differ in their
+ * last bits. A piece shorter than this is rounding noise, not text, and is
+ * dropped so that it cannot keep the clock running or set a timer for it.
+ */
+const sliver = 1e-9
 
-    // Clamp to [0, 1]
-    const s = Math.max(0, Math.min(1, start))
-    const e = Math.max(0, Math.min(1, end))
-
-    // Degenerate interval
-    if (s >= e) return
-
-    // Short-circuit when already fully covered
-    if (this.coverage >= 1) return
-
-    this.#intervals.push([s, e])
-    this.#merge()
-  }
-
-  /** Total covered fraction (0–1). */
-  get coverage(): number {
-    let total = 0
-    for (const [s, e] of this.#intervals) {
-      total += e - s
+/**
+ * Adds `[start, end]` to a set, clamped to 0–1 and merged with any interval
+ * it overlaps or touches.
+ *
+ * @param set - The set to add to. It is not changed.
+ * @returns A new set. A degenerate or NaN interval leaves it as it was.
+ */
+export function add(set: readonly Interval[], start: number, end: number): Interval[] {
+  let s = Math.max(0, start)
+  let e = Math.min(1, end)
+  // Also false for NaN, so a NaN interval is ignored.
+  if (!(s < e)) return [...set]
+  const out: Interval[] = []
+  for (const [a, b] of set) {
+    if (b < s || a > e) out.push([a, b])
+    else {
+      s = Math.min(s, a)
+      e = Math.max(e, b)
     }
-    return total
   }
+  out.push([s, e])
+  return out.sort((x, y) => x[0] - y[0])
+}
 
-  /** Number of disjoint intervals currently stored. */
-  get size(): number {
-    return this.#intervals.length
-  }
+/**
+ * Removes every interval in `remove` from the intervals in `from`.
+ *
+ * @returns A new set, without slivers left by rounding.
+ */
+export function subtract(from: readonly Interval[], remove: readonly Interval[]): Interval[] {
+  let out = [...from]
+  for (const [rs, re] of remove) out = out.flatMap(([s, e]) => cut(s, e, rs, re))
+  return out.filter(([s, e]) => e - s > sliver)
+}
 
-  /** The merged intervals, for diagnostic/overlay use. */
-  get intervals(): ReadonlyArray<readonly [number, number]> {
-    return this.#intervals.map(([s, e]) => [s, e] as const)
-  }
+/** `[s, e]` minus `[rs, re]`: nothing, one piece or two. */
+function cut(s: number, e: number, rs: number, re: number): Interval[] {
+  if (re <= s || rs >= e) return [[s, e]]
+  const pieces: Interval[] = []
+  if (rs > s) pieces.push([s, rs])
+  if (re < e) pieces.push([re, e])
+  return pieces
+}
 
-  /** Reset to empty. */
-  clear(): void {
-    this.#intervals.length = 0
-  }
-
-  /** Sort by start, then merge overlapping/adjacent intervals in a single sweep. */
-  #merge(): void {
-    const iv = this.#intervals
-    iv.sort((a, b) => a[0] - b[0])
-
-    let write = 0
-    for (let read = 1; read < iv.length; read++) {
-      const cur = iv[write] as [number, number]
-      const next = iv[read] as [number, number]
-      if (next[0] <= cur[1]) {
-        // Overlapping or adjacent — extend current
-        cur[1] = Math.max(cur[1], next[1])
-      } else {
-        // Disjoint — advance write pointer
-        write++
-        iv[write] = next
-      }
-    }
-    iv.length = write + 1
-  }
+/** The total length of a set's intervals, as a share of the element's height. */
+export function length(set: readonly Interval[]): number {
+  let total = 0
+  for (const [s, e] of set) total += e - s
+  return total
 }
