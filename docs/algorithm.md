@@ -31,7 +31,7 @@ Three rules carry the model:
 2. **Find the text:** `root.querySelectorAll(config.text)`, then:
    - drop elements that match `config.exclude` or lie inside an element that does (`el.closest(exclude)`);
    - **drop nested matches:** keep only the outermost of elements that contain one another, so that no letter counts twice. A `<p>` inside a matched `<li>` is dropped, and the `<li>` counts its letters.
-   - keep elements whose height is 0, such as closed accordions. They simply never overlap the zone until they open, and the size observer (below) notices when they do.
+   - keep elements whose height is 0, or that are not rendered, such as closed accordions (see *Geometry*). They simply never overlap the zone until they open, and the size observer (below) notices when they do.
 
    Every `querySelectorAll`, `closest` and `matches` call is wrapped in `try`/`catch`. An invalid selector logs one warning and leaves the list empty.
 3. **Count the letters** of each element once (see *Counting letters*). Elements with 0 letters are dropped.
@@ -60,6 +60,8 @@ For every text element the core caches, in one batch of `getBoundingClientRect()
 - `top`: rect top + `scrollY`, in document coordinates;
 - `height`;
 - `centerX`: rect left + width / 2, in window coordinates.
+
+Text that is not rendered is cached with height 0: an element for which `el.checkVisibility()` is false, such as text in a closed `<details>`, under `hidden="until-found"` or under `content-visibility: hidden`. In Chromium such text still has a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
 
 It also caches `maxScroll = document.documentElement.scrollHeight − innerHeight`, floored at 0.
 
