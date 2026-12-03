@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readingZone as exactZone, zoneIntervals } from './zone.js'
+import { readingZone as exactZone, uncovered, zoneIntervals } from './zone.js'
 
 // A share such as 2/3 leaves rounding noise in the last bits.
 const readingZone = (...args: Parameters<typeof exactZone>) =>
@@ -70,15 +70,23 @@ describe('zoneIntervals with covered strips', () => {
   const scrollY = 1000
   const zone: [number, number] = [0, 800]
 
+  /** The element's zone intervals, minus the covered strips. */
+  const visible = (
+    top: number,
+    height: number,
+    zone: [number, number],
+    covered: [number, number][],
+  ) => uncovered(zoneIntervals(top, height, scrollY, zone), top, height, scrollY, covered)
+
   it('leaves out a strip across the middle of the element', () => {
-    expect(zoneIntervals(1200, 200, scrollY, zone, [[250, 300]])).toEqual([
+    expect(visible(1200, 200, zone, [[250, 300]])).toEqual([
       [0, 0.25],
       [0.5, 1],
     ])
   })
 
   it('leaves out a fixed header over the top of the element', () => {
-    expect(zoneIntervals(1200, 200, scrollY, zone, [[0, 250]])).toEqual([[0.25, 1]])
+    expect(visible(1200, 200, zone, [[0, 250]])).toEqual([[0.25, 1]])
   })
 
   it('leaves out several strips, and ignores those beside the element', () => {
@@ -88,19 +96,19 @@ describe('zoneIntervals with covered strips', () => {
       [380, 450],
       [700, 800],
     ]
-    expect(zoneIntervals(1200, 200, scrollY, zone, covered)).toEqual([
+    expect(visible(1200, 200, zone, covered)).toEqual([
       [0, 0.1],
       [0.2, 0.9],
     ])
   })
 
   it('is empty when the element is covered entirely', () => {
-    expect(zoneIntervals(1200, 200, scrollY, zone, [[150, 450]])).toEqual([])
+    expect(visible(1200, 200, zone, [[150, 450]])).toEqual([])
   })
 
   it('subtracts the strips from the part inside the zone only', () => {
     // The zone is 300–800, so only the lower half of the element is in it.
-    expect(zoneIntervals(1200, 200, scrollY, [300, 800], [[350, 360]])).toEqual([
+    expect(visible(1200, 200, [300, 800], [[350, 360]])).toEqual([
       [0.5, 0.75],
       [0.8, 1],
     ])

@@ -29,32 +29,52 @@ export function readingZone(
 }
 
 /**
- * The visible part of an element inside the zone, as shares of its height:
- * its span cut to the zone, minus the covered strips (ADR-0003).
+ * The part of an element inside the zone, as shares of its height.
  *
- * Positions are cached in document coordinates, and the zone and the covered
- * strips are in window coordinates, so the element's span is moved by
- * `scrollY` before cutting.
+ * Positions are cached in document coordinates, and the zone is in window
+ * coordinates, so the element's span is moved by `scrollY` before cutting.
  *
  * @param top - The element's top in document coordinates.
  * @param height - The element's height. At 0 it is never in the zone.
- * @param covered - Covered strips in window coordinates.
+ * @param scrollY - The current scroll position.
+ * @param zone - The reading zone in window coordinates.
+ * @returns No interval, or one.
  */
 export function zoneIntervals(
   top: number,
   height: number,
   scrollY: number,
   [zoneTop, zoneBottom]: Interval,
-  covered: readonly Interval[] = [],
 ): Interval[] {
   const spanTop = top - scrollY
-  const share = (y: number) => (y - spanTop) / height
-  const start = share(Math.max(spanTop, zoneTop))
-  const end = share(Math.min(spanTop + height, zoneBottom))
+  const start = (Math.max(spanTop, zoneTop) - spanTop) / height
+  const end = (Math.min(spanTop + height, zoneBottom) - spanTop) / height
   // Also false for height 0, where both shares are NaN or infinite.
-  if (!(start < end && height > 0)) return []
+  return start < end && height > 0 ? [[start, end]] : []
+}
+
+/**
+ * The part of `intervals` that no covered strip is over (ADR-0003), as
+ * shares of the element's height. The strips are in window coordinates, so
+ * the element's span is moved by `scrollY` before they are cut out.
+ *
+ * @param intervals - Shares of the element's height, such as its zone intervals.
+ * @param top - The element's top in document coordinates.
+ * @param height - The element's height.
+ * @param scrollY - The current scroll position.
+ * @param covered - Covered strips in window coordinates.
+ * @returns A new set, without the covered shares.
+ */
+export function uncovered(
+  intervals: readonly Interval[],
+  top: number,
+  height: number,
+  scrollY: number,
+  covered: readonly Interval[],
+): Interval[] {
+  const spanTop = top - scrollY
   return subtract(
-    [[start, end]],
-    covered.map(([s, e]) => [share(s), share(e)]),
+    intervals,
+    covered.map(([s, e]) => [(s - spanTop) / height, (e - spanTop) / height]),
   )
 }

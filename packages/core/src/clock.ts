@@ -1,6 +1,6 @@
 import { add, type Interval, length, subtract } from './interval-set.js'
 import type { Metrics, StoppedBy } from './types.js'
-import { readingZone, zoneIntervals } from './zone.js'
+import { readingZone, uncovered, zoneIntervals } from './zone.js'
 
 /** What the clock needs to know about one text element. */
 export interface ClockText {
@@ -147,23 +147,20 @@ function refresh(clock: Clock, moment: Moment): void {
   const { scrollY, windowHeight } = moment
   clock.zone = readingZone(windowHeight, moment.readingZone, scrollY, moment.maxScroll)
   clock.available = 0
+  // Whether the zone holds uncredited text, covered or not.
+  let uncredited = false
   for (const text of clock.texts) {
-    text.available = subtract(
-      zoneIntervals(text.top, text.height, scrollY, clock.zone, moment.covered),
-      text.credited,
-    )
+    const { top, height } = text
+    const open = subtract(zoneIntervals(top, height, scrollY, clock.zone), text.credited)
+    uncredited ||= open.length > 0
+    text.available = uncovered(open, top, height, scrollY, moment.covered)
     clock.available += length(text.available) * text.letters
   }
   clock.fastScrollUntil = moment.fastScrollUntil
   clock.stoppedBy = reason(clock, moment)
   // The zone would hold uncredited text but for the covered strips. Only
   // then can an overlay that closes start the clock again.
-  clock.coveredOnly =
-    clock.stoppedBy === 'zone-empty' &&
-    clock.texts.some(
-      ({ top, height, credited }) =>
-        length(subtract(zoneIntervals(top, height, scrollY, clock.zone), credited)) > 0,
-    )
+  clock.coveredOnly = clock.stoppedBy === 'zone-empty' && uncredited
   clock.lowest = Math.max(clock.lowest, scrollY + windowHeight)
   clock.scrollDepth = depth(clock)
 }
