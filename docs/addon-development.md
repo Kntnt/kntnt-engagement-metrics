@@ -1,135 +1,66 @@
 # Add-on development guide
 
-## What is an add-on?
+> **Status:** this document specifies 2.0.0. Until the 2.0.0 tickets land, the code on `main` is 1.x and does not match it. Terms are defined in `GLOSSARY.md`.
 
-An add-on is a separate npm package that consumes engagement metrics from the core library and reports or visualizes them. Each add-on is a package within this monorepo under `packages/`.
+## What an add-on is
 
-Most add-ons work with aggregate `EngagementMetrics` only. Add-ons that need per-element data (like the overlay add-on) can use `measurer.getElements()` to access individual `TrackedElement` instances and their reading state.
+An add-on receives the core's reports and passes them on, usually to an analytics tool. The core decides *what* is reported and *when* (ADR-0007): the reporting threshold, the milestones and the summaries. The add-on only decides *how*. It never measures anything itself and never keeps thresholds of its own.
 
-## Creating a new add-on
+There are two kinds of report (`docs/api-contracts.md`):
 
-### 1. Create the package directory
+- `MilestoneReport`: `{ type: 'milestone', metric, value, metrics }`, emitted once per milestone per page view;
+- `SummaryReport`: `{ type: 'summary', addedReadingTime, metrics }`, emitted each time the page is hidden. It carries the whole seconds added since the previous summary.
+
+## The smallest add-on: a few lines on a page
+
+Any script can listen for the core's DOM events, without importing anything. This example sends reports to Plausible:
+
+```html
+<script>
+  document.addEventListener('kntnt-engagement-metrics:milestone', (e) => {
+    const r = e.detail
+    const unit = r.metric === 'readingTime' ? 's' : '%'
+    const word = r.metric === 'scrollDepth' ? 'scroll' : 'read'
+    window.plausible?.(`${word} ${r.value}${unit}`)
+  })
+  document.addEventListener('kntnt-engagement-metrics:summary', (e) => {
+    window.plausible?.('read time', { props: { seconds: e.detail.addedReadingTime } })
+  })
+</script>
+```
+
+On a site with a strict CSP, put the same code in a file of its own.
+
+## Rules for every add-on
+
+1. **Use the names from ADR-0010** unless the tool forbids them. That means a short metric word, then the value, then the unit, with seconds for time and percent for shares. Programs that read the reports then work across tools.
+2. **Never throw.** Wrap every call to the analytics tool in `try`/`catch`, and warn at most once per problem.
+3. **Use the tool already on the page.** Wait until it is ready if it has settings to apply, and never load it yourself (ADR-0011).
+4. **Never touch consent.** That belongs to the analytics tool.
+5. **Send nothing the core did not report.** In particular, send nothing before the reporting threshold. The core already guarantees this, so do not add delays or thresholds of your own.
+6. **Keep the totals exact.** Send `addedReadingTime` as it is. Summing the summaries gives the page view's total reading time in whole seconds.
+
+## A packaged add-on in this repository
 
 ```
 packages/<name>/
 ├── src/
-│   ├── index.ts       → Public API exports
-│   ├── iife.ts        → IIFE entry point
-│   ├── listener.ts    → MetricsListener implementation
-│   └── types.ts       → Configuration types
-├── package.json
+│   ├── index.ts      → export function register<Name>(measurer, options?): () => void
+│   ├── send.ts       → (report) => calls to the tool: the whole logic, pure where possible
+│   ├── tool.ts       → finds the tool on the page and checks it is ready (DOM)
+│   ├── iife.ts       → reads data- attributes from document.currentScript, listens for the DOM events
+│   └── *.test.ts
+├── package.json      → name @kntnt/engagement-metrics-<name>, peerDependencies core ^2
 └── tsconfig.json
 ```
 
-### 2. Package naming
+- **The npm package** is `@kntnt/engagement-metrics-<name>`. **The IIFE file** is `kntnt-engagement-metrics-<name>.min.js`.
+- **The ESM entry** subscribes with `measurer.subscribe(handler)` and returns the unsubscribe function.
+- **The IIFE entry** adds listeners for `kntnt-engagement-metrics:milestone` and `kntnt-engagement-metrics:summary` on `document`. It needs nothing from the core's namespace, so script order does not matter. It guards against loading twice with `Symbol.for('kntnt-engagement-metrics-<name>')` on `window`.
+- **Options** come from `data-` attributes on the add-on's own script tag, read once while the script executes (`document.currentScript` is `null` later).
 
-- npm package: `@kntnt/engagement-metrics-<name>`
-- IIFE file: `kntnt-engagement-metrics-<name>.min.js`
-- IIFE namespace: `window.KntntEngagementMetrics.<name>`
+## Testing an add-on
 
-### 3. Implement the listener
-
-```typescript
-import type { MetricsListener, EngagementMetrics } from '@kntnt/engagement-metrics'
-
-export class MyAnalyticsListener implements MetricsListener {
-  #config: MyConfig
-  #reportedThresholds: Set<number> = new Set()
-
-  constructor(config: MyConfig) {
-    this.#config = config
-  }
-
-  update(metrics: EngagementMetrics): void {
-    // Check which thresholds have been crossed
-    for (const threshold of this.#config.readingThresholds) {
-      if (metrics.readingRatio * 100 >= threshold && !this.#reportedThresholds.has(threshold)) {
-        this.#reportedThresholds.add(threshold)
-        this.#sendEvent('reading_progress', { percentage: threshold })
-      }
-    }
-  }
-
-  #sendEvent(name: string, params: Record<string, unknown>): void {
-    // Send to your analytics platform
-  }
-}
-```
-
-### 4. Export a registration function
-
-```typescript
-import type { Measurer } from '@kntnt/engagement-metrics'
-import { MyAnalyticsListener } from './listener.js'
-import type { MyConfig } from './types.js'
-
-const DEFAULTS: MyConfig = {
-  readingThresholds: [10, 25, 50, 75, 100],
-  scanningThresholds: [25, 50, 75, 100],
-}
-
-export function registerMyAnalytics(measurer: Measurer, config?: Partial<MyConfig>): void {
-  const mergedConfig = { ...DEFAULTS, ...config }
-  const listener = new MyAnalyticsListener(mergedConfig)
-  measurer.addListener(listener)
-}
-```
-
-### 5. Create the IIFE entry point
-
-The IIFE entry point exposes a `register` function on the global namespace:
-
-```typescript
-import { registerMyAnalytics } from './index.js'
-import type { MyConfig } from './types.js'
-
-const ns = (window as unknown as Record<string, unknown>).KntntEngagementMetrics as
-  | { measurer?: { addListener: (l: unknown) => void }; myAnalytics?: unknown }
-  | undefined
-
-if (ns) {
-  const config = ((window as unknown as Record<string, unknown>).kntntEngagementMetricsMyConfig ??
-    {}) as Partial<MyConfig>
-  ns.myAnalytics = {
-    register: (cfg?: Partial<MyConfig>) => registerMyAnalytics(ns.measurer as never, cfg ?? config),
-  }
-}
-```
-
-### 6. Set up package.json
-
-Copy from an existing add-on (e.g., `packages/matomo/package.json`) and update:
-
-- `name` → `@kntnt/engagement-metrics-<name>`
-- `description`
-- Build script naming
-
-### 7. Threshold-based reporting pattern
-
-All analytics add-ons should follow the same pattern for reporting:
-
-1. Define configurable threshold arrays (e.g., `[10, 25, 50, 75, 100]`).
-2. Track which thresholds have been reported (using a `Set<number>`).
-3. On each `update()` call, check if any new thresholds have been crossed.
-4. Send an event only once per threshold.
-
-This prevents flooding the analytics platform with events on every tick.
-
-**Hold scanning events until the first scroll** when the platform counts every event as an interaction (Matomo does). Content that fits on the first screen has a scanning ratio above 0 at load, so an add-on that sent scanning events at once would make every visit a non-bounce. The Matomo and GA4 add-ons listen for the first `scroll` event on `window` (passive, `once`) and only then report every scanning threshold already reached. Reading events are not held back.
-
-### 8. Tracker auto-detection
-
-If the analytics platform offers multiple integration methods (e.g., direct API, Tag Manager dataLayer, etc.), implement auto-detection:
-
-1. Check for the most specific API first (e.g., `window._paq` for Matomo).
-2. Fall back to generic APIs (e.g., `window.dataLayer`).
-3. Fall back to `console.warn()` if no tracker is found.
-
-### 9. Testing add-ons
-
-- Mock the `Measurer` by passing fake metrics to the listener's `update()` method.
-- Verify that events are sent at the correct thresholds.
-- Verify that events are not duplicated.
-- Dispatch a `scroll` event on `window` before testing scanning thresholds, and verify that no scanning event is sent before it.
-- Verify auto-detection logic for different tracker configurations.
-- Verify that a broken tracker (one that throws from its push/call function) does not crash the listener — the try-catch in `#trackEvent` / `#sendEvent` should absorb the error.
+- **Unit-test `send.ts`** with hand-made reports. Assert the exact calls: names, values, parameters and order.
+- **Unit-test `tool.ts`** against stubs of each way the tool can be installed, plus "absent" and "throws".
+- **Add a Playwright scenario** that loads the core's and the add-on's IIFE files on a real page with the tool stubbed. Fast-forward the clock past the reporting threshold with `page.clock`, and assert what reached the stub. `docs/testing-strategy.md` lists the stubs for Matomo and GA4.

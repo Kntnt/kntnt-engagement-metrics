@@ -35,43 +35,62 @@ Use sparingly — CI will still catch problems.
 
 ## GitHub Actions CI
 
-The workflow file `.github/workflows/ci.yml` runs on GitHub's servers. It triggers on every push to `main` and on every pull request targeting `main`.
+> **Status:** this section specifies the target for 2.0.0. The publishing workflow, the pinned actions and Bun, the `permissions:` blocks and the `budget` job arrive with their tickets.
+
+The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`.
+
+### Hardening
+
+- **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them.
+- **Bun is pinned in one place,** `.bun-version`, and every workflow passes it to `oven-sh/setup-bun` as `bun-version-file`.
+- **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block.
 
 ### Pipeline
 
-The pipeline has two jobs. The second only runs if the first succeeds.
+The `check` job runs first. `e2e` and `budget` run after it, in parallel.
 
-#### Job 1: `check` (fast, ~30 seconds)
+#### Job 1: `check`
 
 1. Install Bun.
-2. `bun install --frozen-lockfile` — install dependencies reproducibly.
-3. `bun run lint` — Biome lint.
-4. `bun run typecheck` — TypeScript strict checking.
-5. `bun test` — unit and component tests.
-6. `bun run build` — verify all packages build successfully.
+2. `bun install --frozen-lockfile`.
+3. `bun run lint`, `bun run typecheck` and `bun test`.
+4. `bun run build`.
 
-#### Job 2: `e2e` (slower, ~60 seconds, depends on `check`)
+#### Job 2: `e2e`
 
-1. Install Bun + dependencies.
-2. `bun run build` — build all four packages (core first, then the add-ons).
-3. Install Playwright with headless Chromium.
-4. `bun run test:e2e` — build all four packages again, then run the integration tests against a real browser.
+1. Install Bun and the dependencies.
+2. `bunx playwright install chromium`.
+3. `bun run test:e2e`, which builds all four packages and then runs Playwright.
+
+#### Job 3: `budget`
+
+1. Build.
+2. Check the gzipped size of the core's IIFE file.
+3. Run the CPU measurement in Chromium (`docs/testing-strategy.md`, *Budgets*).
+
+A failing budget is an alarm. The agent stops and raises it with the maintainer (ADR-0015).
+
+### Publishing
+
+The workflow `.github/workflows/release.yml` runs when a GitHub release is published (ADR-0013). It:
+
+1. checks that the release tag equals the version in every `package.json`;
+2. runs `check`, `e2e` and `budget`;
+3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
+4. attaches the four IIFE files and their SRI hashes to the release.
+
+**One-time manual setup by the maintainer on npmjs.com:**
+
+1. For each of the four packages, add `Kntnt/kntnt-engagement-metrics` with `release.yml` as a trusted publisher.
+2. Then set publishing access to require 2FA and disallow tokens.
 
 ### Branch protection (manual setup on GitHub)
 
-After creating the repository, configure branch protection for `main`:
-
-1. Go to **Settings → Branches → Add branch ruleset**.
-2. Target: `main`.
-3. Enable **Require status checks to pass before merging**.
-4. Add required checks: `check` and `e2e`.
-5. Enable **Require branches to be up to date before merging**.
-
-This prevents anyone (including the repo owner) from merging a PR that hasn't passed CI.
+Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date.
 
 ### `--frozen-lockfile`
 
-CI uses `bun install --frozen-lockfile` instead of plain `bun install`. This means the lockfile (`bun.lockb`) must be committed and up to date. If dependencies have changed but the lockfile hasn't been regenerated, CI will fail. This ensures reproducible builds — everyone tests against the exact same dependency versions.
+CI installs with `bun install --frozen-lockfile`, so `bun.lock` must be committed and up to date. Everyone tests against the same dependency versions.
 
 ## How hooks and CI relate
 

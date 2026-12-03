@@ -1,9 +1,11 @@
 # Coding conventions
 
+> **Status:** updated for 2.0.0. Terms are defined in `GLOSSARY.md`.
+
 ## Language and compilation
 
 - All source code is TypeScript (strict mode).
-- Target: ES2022. Do not use features newer than ES2022.
+- Target: ES2022 syntax. Browser APIs may be newer, within the baseline of about two years (ADR-0005). Detect an API before use where the baseline does not guarantee it, as with `scrollend`.
 - No runtime dependencies in the core package. Zero. None.
 - Add-on packages may only depend on the core via `peerDependencies`.
 
@@ -43,12 +45,12 @@ Biome enforces most style rules automatically. These are the project-specific co
 ### DOM interaction
 
 - NEVER use jQuery or any DOM abstraction library.
-- Use `document.querySelectorAll()` for element queries.
-- Use `IntersectionObserver` for visibility detection.
-- Use a `setTimeout` chain for the measurement tick loop, not `requestAnimationFrame`: the loop does work a few times a second, and a per-frame callback would wake the main thread 60 times a second for nothing. Credit the real elapsed time, because timers drift.
-- Use the `Page Visibility API` (`document.visibilityState` + `visibilitychange` event).
-- All event listeners must use `{ passive: true }` where applicable.
-- Minimize DOM reads. Cache geometry values where possible.
+- No loop, no `requestAnimationFrame` and at most one timer in the core. Compute when the next event happens and set the timer for it (ADR-0006, `docs/algorithm.md`).
+- Credit the real elapsed time from `performance.now()`, never a fixed amount per call.
+- Read layout only in the batched geometry measurement and in the covered-text check. Scroll handlers, timers and `getMetrics()` do arithmetic on cached values.
+- Register every listener through the measurer's single `AbortController`, with `{ passive: true }` where the option applies.
+- Never write to the host page's elements or styles, and never use `innerHTML`.
+- Wrap every `querySelectorAll`, `closest` and `matches` with a user-supplied selector in `try`/`catch`.
 
 ### Error handling
 
@@ -61,8 +63,8 @@ Biome enforces most style rules automatically. These are the project-specific co
 - Test framework: `bun test` (built-in, Jest-compatible API).
 - Test files: co-located with source files as `*.test.ts` (e.g., `timer.test.ts`).
 - Test naming: use `describe` / `it` blocks with descriptive names.
-- Focus on unit tests for Timer, Element, and metrics computation.
-- Integration tests for the full Measurer lifecycle use `jsdom`.
+- Write the test first.
+- Unit-test the pure modules; use jsdom only for wiring without layout; test anything that depends on positions in Playwright (`docs/testing-strategy.md`).
 
 ## Git conventions
 
@@ -74,5 +76,6 @@ Biome enforces most style rules automatically. These are the project-specific co
 
 - Every public function, class, interface, and type must have a JSDoc comment.
 - JSDoc comments should describe *why*, not *what* (the code shows the what).
+- Inside functions, comment every rule whose reason is not obvious, as the 2018 code does: the scroll thresholds, the zone's edges, why a check runs when it does.
 - Use `@param` and `@returns` tags for functions.
 - Use `@example` for non-obvious usage.

@@ -1,373 +1,293 @@
 # API contracts
 
-This document defines the public API surface for all packages. Everything not listed here is considered internal and may change without notice.
+> **Status:** this document specifies 2.0.0. Until the 2.0.0 tickets land, the code on `main` is 1.x and does not match it. Terms are defined in `GLOSSARY.md`, and the decisions behind them are in `docs/adr/`.
 
-## Core: @kntnt/engagement-metrics
+This document defines the public API of every package. Anything not listed here is internal and may change without notice.
 
-### Factory function
+## Installation forms
 
-```typescript
-function createMeasurer(config?: Partial<MeasurerConfig>): Measurer
+Every package ships in two forms:
+
+- **ESM**, for bundlers. Named exports only.
+- **IIFE**, a minified file for a plain `<script>` tag. It is configured with `data-` attributes on its own script tag and needs no inline script (ADR-0012). It reads them from `document.currentScript`, so it must be loaded as a classic script (with or without `defer` or `async`), not as `type="module"`.
+
+```html
+<script src="kntnt-engagement-metrics.min.js" data-reading-speed="1000" defer></script>
+<script src="kntnt-engagement-metrics-matomo.min.js" defer></script>
 ```
 
-Creates a new `Measurer` instance with the given configuration merged with defaults.
+```ts
+import { createMeasurer } from '@kntnt/engagement-metrics'
+import { registerMatomo } from '@kntnt/engagement-metrics-matomo'
 
-### Measurer class
+const measurer = createMeasurer({ readingSpeed: 1000 })
+registerMatomo(measurer)
+measurer.start()
+```
 
-```typescript
-class Measurer {
-  /** Start measuring. Call after DOM is ready. */
+The add-ons' IIFE files listen for the core's DOM events (below), so the order in which the script tags load does not matter.
+
+## Core: `@kntnt/engagement-metrics`
+
+### `createMeasurer`
+
+```ts
+function createMeasurer(config?: Partial<Config>): Measurer
+```
+
+Creates a measurer with `config` merged over the defaults. It does not start measuring.
+
+### `Measurer`
+
+```ts
+interface Measurer {
+  /** Starts a page view. Does nothing if one is already running. */
   start(): void
 
-  /** Stop measuring and clean up observers/listeners. */
+  /**
+   * Ends the page view: emits a summary of any unreported reading time,
+   * then removes every listener, observer and timer.
+   */
   stop(): void
 
-  /** Register a metrics listener. */
-  addListener(listener: MetricsListener): void
-
-  /** Remove a previously registered listener. */
-  removeListener(listener: MetricsListener): void
-
-  /** Get the current metrics snapshot (without waiting for next tick). */
-  getMetrics(): EngagementMetrics
-
-  /** Expose tracked elements for visualization or diagnostic purposes. */
-  getElements(): ReadonlyArray<TrackedElement>
+  /**
+   * Ends the page view and starts a new one: finds the text again, and
+   * re-arms the reporting threshold and every milestone. For a single-page
+   * app that changes its view.
+   */
+  reset(): void
 
   /**
-   * Change the reading speed and recalibrate all timers, preserving progress.
-   * Non-positive, NaN, and Infinity values are silently ignored (a warning is logged).
+   * Finds the text again within the same page view. Credited letters in
+   * text that is still on the page stay credited.
    */
-  setReadingSpeed(charsPerMinute: number): void
+  rescan(): void
+
+  /** Changes settings while running. Validated as in createMeasurer. */
+  configure(config: Partial<Config>): void
 
   /**
-   * Change the scroll cooldown duration at runtime.
-   * Negative, NaN, and Infinity values are silently ignored (a warning is logged).
-   * Zero disables the cooldown (reading resumes immediately after scrolling stops).
+   * Registers a receiver for reports. Returns a function that unregisters
+   * it. A receiver that throws affects neither other receivers nor the
+   * measurement; the error is logged once with console.warn.
    */
-  setScrollCooldown(ms: number): void
+  subscribe(receiver: (report: Report) => void): () => void
+
+  /** The current metrics. */
+  getMetrics(): Metrics
 
   /**
-   * Change the scroll speed threshold at runtime.
-   * Non-positive, NaN, and Infinity values are silently ignored (a warning is logged).
+   * A frozen diagnostic snapshot for the overlay. Unstable: its shape may
+   * change in any release.
    */
-  setScrollSpeedThreshold(pxPerSec: number): void
+  inspect(): Inspection
 
-  /** True if measurement is currently running. */
-  readonly isActive: boolean
+  /** True while a page view is running. */
+  readonly isRunning: boolean
 }
 ```
 
-### Configuration type
+### `Config`
 
-```typescript
-interface MeasurerConfig {
-  selector: string              // Default: 'p'
-  exclude: string               // Default: '' (no exclusions)
-  readingSpeed: number          // Default: 1380 (chars/min)
-  tickInterval: number          // Default: 200 (ms)
-  observerThresholds: number[]  // Default: [0, 0.1, 0.2, ..., 0.9, 1.0]
-  scrollSpeedThreshold: number  // Default: 200 (px/sec)
-  scrollCooldown: number        // Default: 50 (ms)
+| Field | Data attribute | Default | Meaning |
+|---|---|---|---|
+| `root` | `data-root` | `null` | CSS selector for the text root. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
+| `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
+| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
+| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
+| `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred (ADR-0002). From 0.1 to 1. |
+| `scrollSpeed` | `data-scroll-speed` | `50` | Pixels per second at or above which scrolling is fast. |
+| `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
+| `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs. |
+| `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported (ADR-0008). |
+| `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
+| `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |
+| `scrollDepthMilestones` | `data-scroll-depth-milestones` | `[25, 50, 75, 100]` | Percent. |
+| `observe` | `data-observe` | `false` | Rescan automatically when text is added inside the text root. |
+
+**Data attributes.** Numbers are written as decimal numbers. Milestone lists are numbers separated by spaces, for example `data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"`. A boolean is true when the attribute is present with an empty value or the value `true`. The IIFE also reads `data-start`: with the value `manual` it creates the measurer without starting it.
+
+**Validation.** Every field is checked when given, whether at creation or in `configure()`:
+
+- Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0, and `readingZone` must be from 0.1 to 1.
+- Milestones must be positive and finite, and shares must be at most 100. A list is sorted and de-duplicated.
+- Selectors must parse.
+
+An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Nothing throws, because values often come from CMS settings.
+
+### `Metrics`
+
+```ts
+interface Metrics {
+  /** Seconds the clock has run. */
+  readonly readingTime: number
+  /** Credited letters ÷ all letters, 0–1. */
+  readonly readingRatio: number
+  /** Letters above the lowest point seen ÷ all letters, 0–1. */
+  readonly scrollDepth: number
 }
 ```
 
-**Validation.** The constructor checks every field with the same rules as the setters: `readingSpeed`, `tickInterval` and `scrollSpeedThreshold` must be finite and greater than 0, `scrollCooldown` finite and at least 0, `observerThresholds` a non-empty array of finite numbers from 0 to 1, and `selector` and `exclude` strings. An invalid field logs one `console.warn` and gets its default. A field that is missing or `undefined` gets its default without a warning. The constructor never throws, because the values often come from CMS settings.
+### `Report`
 
-**`selector`** selects which elements to measure. **`exclude`** is a CSS selector that filters out unwanted elements: any element matched by `selector` is excluded if it matches `exclude` itself or has an ancestor that matches `exclude`. This lets users target broad content selectors while excluding sidebars, navigation, footers, and other non-content areas. When `exclude` is an empty string (the default), no filtering occurs.
+```ts
+type Report = MilestoneReport | SummaryReport
 
-Example:
+interface MilestoneReport {
+  readonly type: 'milestone'
+  readonly metric: 'readingTime' | 'readingRatio' | 'scrollDepth'
+  /** The milestone as configured: seconds for readingTime, percent otherwise. */
+  readonly value: number
+  readonly metrics: Metrics
+}
 
-```typescript
-createMeasurer({
-  selector: '#content :is(h1, h2, h3, p, ul, ol)',
-  exclude: '.sidebar, .footer, .table-of-contents',
-})
-```
-
-### Metrics type
-
-```typescript
-interface EngagementMetrics {
-  readingTime: number      // seconds
-  contentTime: number      // seconds
-  readingLength: number    // characters
-  contentLength: number    // characters
-  scanningDepth: number    // pixels of the content's extent that have been in the viewport
-  contentDepth: number     // pixels: height of the content's extent
-  readingRatio: number     // 0–1
-  scanningRatio: number    // 0–1: scanningDepth / contentDepth
-  isActive: boolean
+interface SummaryReport {
+  readonly type: 'summary'
+  /** Whole seconds of reading time added since the previous summary, at least 1. */
+  readonly addedReadingTime: number
+  readonly metrics: Metrics
 }
 ```
 
-### TrackedElement interface
+Reports are frozen. The rules for when they are emitted are in `docs/algorithm.md`, under *Reporting*.
 
-```typescript
-interface TrackedElement {
-  /** The DOM element being tracked. */
-  readonly node: Element
+### DOM events
 
-  /** The countdown timer for this element's estimated reading time. */
-  readonly timer: Timer
+Every report is also dispatched on `document` as a `CustomEvent` whose `detail` is the report:
 
-  /** Number of characters in the element's text content. */
-  readonly charCount: number
+| Event type | Report |
+|---|---|
+| `kntnt-engagement-metrics:milestone` | `MilestoneReport` |
+| `kntnt-engagement-metrics:summary` | `SummaryReport` |
 
-  /** Fraction (0–1) of the element currently visible in the viewport. */
-  readonly visibilityRatio: number
+The events do not bubble and cannot be cancelled. They are dispatched after the receivers registered with `subscribe()` have been called.
 
-  /** True once the element has been scrolled into view at least once. */
-  readonly hasBeenSeen: boolean
+### `Inspection` (unstable)
 
-  /** True when the element's reading timer has reached zero. */
-  readonly isFullyRead: boolean
-
-  /** Reading progress (0–1), derived from the timer's progress. */
-  readonly readingProgress: number
-
-  /** Cumulative fraction (0–1) of this element that has ever been visible. */
-  readonly seenRatio: number
-
-  /** The merged seen intervals, for diagnostic/overlay use. */
-  readonly seenIntervals: ReadonlyArray<readonly [number, number]>
-
-  /** Start of the currently visible interval (0 = element top, 1 = element bottom). Resets to 0 when element leaves viewport. */
-  readonly visibleStart: number
-
-  /** End of the currently visible interval (0 = element top, 1 = element bottom). Resets to 0 when element leaves viewport. */
-  readonly visibleEnd: number
-
-  /**
-   * Precomputed targetRatio based on the visible interval at the time of the last
-   * IO callback. Snapshots timer progress so the ceiling doesn't slide between callbacks.
-   */
-  readonly computedTargetRatio: number
-
-  /**
-   * Record a visible interval for this element.
-   * @internal Used by Measurer — add-ons and external code must not call this.
-   */
-  addSeenInterval(start: number, end: number): void
-
-  /** Update visibility state from an IntersectionObserver entry. */
-  updateVisibility(entry: IntersectionObserverEntry): void
-}
-```
-
-### IntervalSet class
-
-```typescript
-class IntervalSet {
-  /** Add a visible interval. Values are clamped to [0, 1]. Degenerate, NaN, and Infinity inputs are silently ignored. */
-  add(start: number, end: number): void
-
-  /** Total covered fraction (0–1). */
-  readonly coverage: number
-
-  /** Number of disjoint intervals currently stored. */
-  readonly size: number
-
-  /** The merged intervals, for diagnostic/overlay use. */
-  readonly intervals: ReadonlyArray<readonly [number, number]>
-
-  /** Reset to empty. */
-  clear(): void
-}
-```
-
-### Listener interface
-
-```typescript
-interface MetricsListener {
-  update(metrics: EngagementMetrics): void
+```ts
+interface Inspection {
+  readonly metrics: Metrics
+  readonly clock: 'running' | 'stopped'
+  /** Why the clock is stopped, or null while it runs. */
+  readonly stoppedBy: 'hidden' | 'absent' | 'fast-scroll' | 'zone-empty' | 'no-text' | null
+  /** The reading zone in window coordinates (px from the top of the window). */
+  readonly zone: { readonly top: number; readonly bottom: number }
+  /** Covered strips in window coordinates. */
+  readonly covered: ReadonlyArray<readonly [number, number]>
+  readonly text: ReadonlyArray<{
+    readonly node: Element
+    readonly letters: number
+    /** Credited shares of the element's height, 0 = top, 1 = bottom. */
+    readonly credited: ReadonlyArray<readonly [number, number]>
+  }>
+  readonly letters: { readonly total: number; readonly credited: number }
+  readonly config: Readonly<Config>
 }
 ```
 
 ### IIFE global
 
-When loaded via `<script>` tag, the IIFE build exposes:
-
-```typescript
+```ts
 window.KntntEngagementMetrics = {
-  createMeasurer: (config?) => Measurer,
-  start: (config?) => Measurer,   // Convenience: create + start + return measurer
   version: string,
-  measurer: Measurer | null        // Initially null — see note below
+  createMeasurer: (config?: Partial<Config>) => Measurer,
+  /** The measurer the IIFE created from its script tag. */
+  measurer: Measurer,
 }
 ```
 
-**`measurer` property:** The `start()` convenience function creates and starts a measurer, then returns it, but does **not** automatically assign it to the namespace. To make the measurer available for add-on IIFE scripts that look for it on the namespace, assign it explicitly:
+- **The brand:** the object carries `[Symbol.for('kntnt-engagement-metrics')]: true`. Code that looks for the namespace, including the IIFE's own guard against double loading, checks this brand rather than mere truthiness. An element with `id="KntntEngagementMetrics"` therefore cannot disable the library through DOM clobbering.
+- **Double loading:** if a branded namespace already exists, a second copy logs a warning and does nothing.
+- **Starting:** unless `data-start="manual"` is set, the IIFE starts the measurer once the document has been parsed, immediately if it already has been.
 
-```javascript
-KntntEngagementMetrics.measurer = KntntEngagementMetrics.start({ /* config */ })
+## Matomo add-on: `@kntnt/engagement-metrics-matomo`
+
+```ts
+/** Sends the measurer's reports to Matomo. Returns a function that stops it. */
+function registerMatomo(measurer: Measurer): () => void
 ```
 
-**Double-load protection:** The IIFE entry point guards against being loaded more than once. If the `window.KntntEngagementMetrics` namespace already exists, the duplicate script logs a warning and is skipped.
+The IIFE takes no attributes. It listens for the core's DOM events.
 
-## Matomo add-on: @kntnt/engagement-metrics-matomo
+**Events sent** (ADR-0010). Each is `_paq.push(['trackEvent', 'Reading', action, document.title, value?])`:
 
-### Registration function
+| Report | Action | Value |
+|---|---|---|
+| Reading time milestone *n* | `read ns`, e.g. `read 30s` | none |
+| Reading ratio milestone *n* | `read n%`, e.g. `read 50%` | none |
+| Scroll depth milestone *n* | `scroll n%`, e.g. `scroll 75%` | none |
+| Summary | `read time` | `addedReadingTime` |
 
-```typescript
-function registerMatomo(measurer: Measurer, config?: Partial<MatomoConfig>): void
-```
+**Delivery** (ADR-0011):
 
-### Configuration type
+- The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`.
+- Until then, reports wait in a queue. The queue is flushed when a later report arrives and Matomo is ready, and when the page is hidden. If Matomo never becomes ready, the queue is dropped when the page view ends, and one `console.warn` says so.
+- The add-on never calls `Matomo.getAsyncTracker()`, which creates a tracker as a side effect, nor `getTracker()`, nor any consent API.
+- A throwing tracker is caught.
 
-```typescript
-interface MatomoConfig {
-  /** Matomo custom dimension ID for reading ratio. */
-  readingRatioDimension?: number
+## GA4 add-on: `@kntnt/engagement-metrics-gtag`
 
-  /** Matomo custom dimension ID for scanning ratio. */
-  scanningRatioDimension?: number
-
-  /** Matomo custom dimension ID for reading time. */
-  readingTimeDimension?: number
-
-  /** Reading ratio threshold (0–1) below which the visit is considered a bounce. Default: 0.1 */
-  bounceThreshold: number
-
-  /** Reporting thresholds for reading ratio (percentages). Default: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100] */
-  readingThresholds: number[]
-
-  /** Reporting thresholds for scanning ratio (percentages). Default: [25, 50, 75, 100] */
-  scanningThresholds: number[]
-
-  /** How to detect the Matomo tracker. Default: 'auto' */
-  trackerMode: 'auto' | 'matomo' | 'dataLayer'
+```ts
+interface GtagOptions {
+  /** G- measurement IDs to send to. Default: detect the IDs on the page. */
+  measurementIds?: string[]
 }
+
+/** Sends the measurer's reports to GA4. Returns a function that stops it. */
+function registerGtag(measurer: Measurer, options?: GtagOptions): () => void
 ```
 
-### IIFE global
+The IIFE reads `data-measurement-id`, which takes one or more G- IDs separated by spaces, and listens for the core's DOM events.
 
-```typescript
-window.KntntEngagementMetrics.matomo = {
-  register: (config?) => void   // Auto-registers with the global measurer
+**Events sent** (ADR-0010):
+
+| Report | Event name | Extra parameter |
+|---|---|---|
+| Reading time milestone *n* | `read_ns`, e.g. `read_30s` | — |
+| Reading ratio milestone *n* | `read_npct`, e.g. `read_50pct` | — |
+| Scroll depth milestone *n* | `scroll_npct`, e.g. `scroll_75pct` | — |
+| Summary | `read_time` | `read_seconds`: `addedReadingTime` |
+
+Every event also carries these parameters, all whole numbers rounded down:
+
+- `reading_time`, in seconds;
+- `reading_ratio`, in percent;
+- `scroll_depth`, in percent.
+
+**Delivery** (ADR-0011). The add-on decides how to send each time it sends, because GA may load late:
+
+1. **The send function:** if `window.gtag` is a function, the add-on calls it. Otherwise it pushes `arguments` to the data layer, as Google's own snippet does. The data layer is `window.dataLayer`, unless `window.google_tag_manager` names exactly one other data layer.
+2. **`send_to`:** with configured IDs, the add-on adds `send_to` with them, as given. Otherwise it collects the G- IDs loaded on the page:
+   - the `destinations` of each container in `window.google_tag_data?.tidr?.container`;
+   - the keys of `window.google_tag_manager` that begin with `G-`.
+
+   If it finds any, it adds `send_to` with them. If it finds none, it sends without `send_to`, which reaches every ID set up with an in-page `config` command. It never adds an ID that is not on the page.
+3. **No consent calls:** the add-on never calls `gtag('consent', …)`.
+4. **Errors:** a throwing `gtag` is caught.
+
+## Overlay: `@kntnt/engagement-metrics-overlay`
+
+A developer tool. It is never to be loaded in production.
+
+```ts
+interface OverlayOptions {
+  /** Default: 'inspect'. */
+  mode?: 'inspect' | 'check'
+  /** KeyboardEvent.code toggled with Ctrl+Shift. Default: 'KeyD'. */
+  hotkey?: string
 }
+
+function registerOverlay(measurer: Measurer, options?: OverlayOptions): { destroy(): void }
 ```
 
-**Double-load protection:** If the `.matomo` namespace property already exists, the duplicate script logs a warning and is skipped.
+The IIFE reads `data-mode` and `data-hotkey`. It finds the measurer through the branded namespace once the document has been parsed.
 
-## Google Analytics 4 add-on: @kntnt/engagement-metrics-gtag
+- **Inspect mode** shows two things:
+  - **The page layer:** the reading zone as a band, covered strips, and the credited and uncredited parts of each text element. It is drawn in its own layer from `inspect()` and never touches the page's elements.
+  - **The HUD:** the metrics, the clock's state and why it is stopped, the latest reports, and sliders for reading speed, zone size and scroll speed, which call `configure()`.
+- **Check mode** is for the rough check (ADR-0014) and shows only a small start and stop button:
+  - **Start** records the time and the current metrics.
+  - **Stop** shows the time that has passed, together with the reading time, reading ratio and scroll depth added between start and stop. It also offers the result as JSON to copy, with the URL, the title and the settings. Nothing is sent anywhere.
 
-### Registration function
-
-```typescript
-function registerGtag(measurer: Measurer, config?: Partial<GtagConfig>): void
-```
-
-### Configuration type
-
-```typescript
-interface GtagConfig {
-  /** GA4 event name for reading progress. Default: 'engagement_reading' */
-  readingEventName: string
-
-  /** GA4 event name for scanning progress. Default: 'engagement_scanning' */
-  scanningEventName: string
-
-  /** Reporting thresholds for reading ratio (percentages). Default: [10, 25, 50, 75, 90, 100] */
-  readingThresholds: number[]
-
-  /** Reporting thresholds for scanning ratio (percentages). Default: [25, 50, 75, 100] */
-  scanningThresholds: number[]
-
-  /** How to detect gtag. Default: 'auto' */
-  trackerMode: 'auto' | 'gtag' | 'dataLayer'
-}
-```
-
-### IIFE global
-
-```typescript
-window.KntntEngagementMetrics.gtag = {
-  register: (config?) => void   // Auto-registers with the global measurer
-}
-```
-
-**Double-load protection:** If the `.gtag` namespace property already exists, the duplicate script logs a warning and is skipped.
-
-## Visual overlay add-on: @kntnt/engagement-metrics-overlay
-
-### Registration function
-
-```typescript
-function registerOverlay(measurer: Measurer, config?: Partial<OverlayConfig>): EngagementOverlay
-```
-
-Returns the `EngagementOverlay` instance for programmatic control (unlike the analytics add-ons which return `void`).
-
-### Configuration type
-
-```typescript
-interface OverlayConfig {
-  /** Whether the overlay is initially enabled. Default: true */
-  readonly enabled: boolean
-
-  /** Whether to show the HUD metrics panel. Default: true */
-  readonly showHud: boolean
-
-  /** Whether to show per-element color coding. Default: true */
-  readonly showElements: boolean
-
-  /** HUD panel position on screen. Default: 'bottom-right' */
-  readonly hudPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-
-  /** Keyboard code for the Ctrl+Shift toggle shortcut. Default: 'KeyD' */
-  readonly toggleKey: string
-}
-```
-
-### EngagementOverlay class
-
-```typescript
-class EngagementOverlay implements MetricsListener {
-  /** Called on every measurement tick with a fresh metrics snapshot. */
-  update(metrics: EngagementMetrics): void
-
-  /** Toggle the overlay on or off. */
-  toggle(): void
-
-  /** Enable the overlay, creating the HUD and element visualizer. */
-  enable(): void
-
-  /** Disable the overlay, restoring element styles and hiding the HUD. */
-  disable(): void
-
-  /** Fully tear down the overlay: remove listener, keyboard handler, and DOM elements. */
-  destroy(): void
-}
-```
-
-### Element color coding
-
-| State | Condition | Visual indicator |
-|-------|-----------|-----------------|
-| Unseen | Not yet scrolled into view | Blue outline |
-| Running | Visible and being read | Gold outline + yellow gradient showing reading progress |
-| Paused | Previously seen but no longer visible | Red outline |
-| Finished | Fully read | Green outline + light green background |
-
-### HUD panel
-
-The HUD panel displays live metrics (reading %, scanning %, element counts, status) and includes interactive controls for tuning measurement parameters:
-
-- **Reading speed** — range slider (50–5,000 cpm) and numeric input. Changes take effect immediately via `measurer.setReadingSpeed()`.
-- **Scroll cooldown** — range slider (0–2,000 ms) and numeric input. Changes take effect immediately via `measurer.setScrollCooldown()`.
-- **Scroll speed threshold** — range slider (10–500 px/s) and numeric input. Changes take effect immediately via `measurer.setScrollSpeedThreshold()`.
-
-Slider controls use fixed step increments (50/50/10). Numeric inputs accept free-form typing and apply the value on blur or Enter (clamped to the valid range).
-
-Toggle the overlay with `Ctrl+Shift+D` (configurable).
-
-### IIFE global
-
-```typescript
-window.KntntEngagementMetrics.overlay = {
-  register: (config?) => EngagementOverlay   // Auto-registers with the global measurer
-}
-```
-
-**Double-load protection:** If the `.overlay` namespace property already exists, the duplicate script logs a warning and is skipped.
+The overlay renders in a closed Shadow DOM. It builds its DOM without `innerHTML`, and it uses constructable stylesheets where the browser allows it.

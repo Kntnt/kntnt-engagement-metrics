@@ -1,129 +1,99 @@
 # Architecture
 
+> **Status:** this document specifies 2.0.0. Until the 2.0.0 tickets land, the code on `main` is 1.x and does not match it. Terms are defined in `GLOSSARY.md`, and the decisions and their reasons are in `docs/adr/`.
+
 ## Overview
 
-Kntnt Engagement Metrics is a monorepo containing a core library and analytics add-ons. The core library runs in the browser and measures how deeply a user engages with text content on a web page. Add-ons consume the metrics and send them to analytics platforms.
+Kntnt Engagement Metrics is a monorepo with four browser packages. The **core** measures reading and emits **reports**. **Add-ons** pass the reports on to Matomo and GA4. The **overlay** shows the measurement to a developer. 2.0.0 is written from scratch (ADR-0001). The model comes from the hand-written 2018 version in `legacy/2018/`, and the tooling from 1.x.
 
 ## Design principles
 
-1. **Minimal footprint** — the core library must be as small as possible (target: < 4 KB gzipped) and impose near-zero CPU overhead on the client.
-2. **Zero dependencies** — the core has no runtime dependencies. No jQuery, no framework.
-3. **Modern browser APIs only** — targets browsers supporting ES2022, `IntersectionObserver`, and `Page Visibility API`. No polyfills.
-4. **Plugin architecture** — analytics integrations are separate packages that depend on the core via `peerDependencies`.
-5. **Tree-shakeable** — ESM exports allow bundlers to eliminate unused code.
-6. **IIFE distribution** — each package also ships a pre-built minified IIFE file for direct `<script>` tag inclusion.
+1. **Small and cheap.** The core is at most 4 KB gzipped, with 3 KB as the goal. On a page where nobody does anything, it uses almost no CPU: it runs no loop and keeps at most one timer (ADR-0006). The budgets are alarms, not targets to optimise towards (ADR-0015).
+2. **No runtime dependencies** and no polyfills. It supports browsers from about the last two years, and does nothing at all in older ones (ADR-0005).
+3. **Harmless to the host page.**
+   - It defines no globals beyond `window.KntntEngagementMetrics`, which is branded.
+   - It never throws into the page, writes no page styles, makes no network requests and stores nothing.
+   - Every listener goes through one `AbortController`.
+4. **Installed without code.** The IIFE files are configured with `data-` attributes and start by themselves (ADR-0012).
+5. **The core decides what is reported; add-ons decide how** (ADR-0007).
+6. **Comments explain why.** Like the 2018 code, the source records the reason behind every rule that is not obvious.
 
-## Monorepo structure
-
-```
-kntnt-engagement-metrics/
-├── packages/
-│   ├── core/           → @kntnt/engagement-metrics
-│   ├── matomo/         → @kntnt/engagement-metrics-matomo
-│   ├── gtag/           → @kntnt/engagement-metrics-gtag
-│   └── overlay/        → @kntnt/engagement-metrics-overlay
-├── docs/               → Detailed technical documentation
-├── CLAUDE.md           → Claude Code agent instructions
-├── AGENTS.md           → Universal AI agent instructions
-└── README.md           → Human-facing documentation
-```
-
-## Package dependency graph
+## Packages
 
 ```
-@kntnt/engagement-metrics           (zero dependencies)
-    ↑ peerDependency
-@kntnt/engagement-metrics-matomo    (peer: core)
-@kntnt/engagement-metrics-gtag      (peer: core)
-@kntnt/engagement-metrics-overlay   (peer: core)
+packages/
+├── core/      → @kntnt/engagement-metrics            (no dependencies)
+├── matomo/    → @kntnt/engagement-metrics-matomo     (peer: core ^2)
+├── gtag/      → @kntnt/engagement-metrics-gtag       (peer: core ^2)
+└── overlay/   → @kntnt/engagement-metrics-overlay    (peer: core ^2)
 ```
+
+Each package builds three outputs:
+
+- an ESM entry with `.d.ts` declarations (`bun build` plus `tsc --emitDeclarationOnly`);
+- a minified IIFE file, `kntnt-engagement-metrics[-<name>].min.js`;
+- the same IIFE file attached to the GitHub release (ADR-0013).
+
+## Core modules
+
+This is a suggested split. What matters is that each module can be unit-tested without a DOM.
+
+```
+packages/core/src/
+├── index.ts          → public exports (createMeasurer, types)
+├── iife.ts           → reads data- attributes, creates and starts the measurer, sets up the branded namespace
+├── config.ts         → defaults, parsing data- attributes, validation          (pure)
+├── letters.ts        → whitespace normalisation and letter counting            (pure)
+├── text.ts           → finds the text root and the text, drops nested matches  (DOM)
+├── geometry.ts       → the batched cache of element positions and maxScroll    (DOM)
+├── zone.ts           → the zone and each element's zone and available intervals (pure)
+├── coverage.ts       → the covered-text check with elementFromPoint             (DOM)
+├── presence.ts       → visibility, focus and the activity listeners             (DOM)
+├── scroll.ts         → the averaged scroll speed, fastScrollUntil, end of scroll (pure core, DOM wrapper)
+├── clock.ts          → settle(): crediting letters top down; next-event time   (pure)
+├── reporting.ts      → threshold, milestones, summary accounting, emitting     (pure core, DOM wrapper)
+├── interval-set.ts   → disjoint [start, end] shares, from 1.x                   (pure)
+├── measurer.ts       → wires the modules together, owns the single timer and the AbortController
+└── types.ts          → public types
+```
+
+Data flow for each event:
+
+```
+browser event ─► measurer handler ─► clock.settle(now)
+                                        ├─ credits letters, adds reading time
+                                        ├─ updates scroll depth, zone, running state
+                                        ├─ reporting: threshold, milestones ─► receivers, then DOM events
+                                        └─ schedule(): sets the single timer to the next event
+```
+
+## Add-ons
+
+An add-on is a function from a report to zero or more analytics calls. Its entry points share that function:
+
+- **The ESM `register…(measurer)`** subscribes it with `measurer.subscribe()`.
+- **The IIFE** listens for the core's DOM events on `document`. Script order therefore does not matter, and the add-on needs nothing from the core's namespace. A symbol on `window` guards against loading it twice.
+
+The Matomo and GA4 add-ons find the analytics tool already on the page, wait for it where needed, and never touch consent (ADR-0011). Their event names follow ADR-0010. `docs/addon-development.md` covers how to write another add-on.
+
+## Overlay
+
+The overlay is a developer tool and never runs in production:
+
+- **Inspect mode** draws the zone, covered strips and credited text in its own layer, from `measurer.inspect()`, and shows a HUD with live values and sliders. It updates every 250 ms while open, and its cost is outside the core's budget.
+- **Check mode** shows only a start and stop button, for the rough check (ADR-0014).
+
+It renders in a closed Shadow DOM, without `innerHTML`.
 
 ## Tooling
 
 | Tool | Purpose |
-|------|---------|
-| Bun | Package manager, bundler, test runner, script runner |
-| TypeScript | Type safety, declaration generation |
-| Biome | Linting and formatting (replaces ESLint + Prettier) |
+|---|---|
+| Bun, pinned to one version | Package manager, bundler, test runner |
+| TypeScript, strict, ES2022 | Types and declarations |
+| Biome | Lint and format |
+| lefthook | Git hooks |
+| Playwright | End-to-end tests in Chromium with real layout, and the CPU budget over CDP |
+| GitHub Actions | CI, and publishing with npm trusted publishing and provenance (ADR-0013) |
 
-### Why Bun (not npm/pnpm + esbuild/rollup)
-
-Bun is a single binary that replaces Node.js + npm/pnpm + a separate bundler. This dramatically reduces tooling complexity — one of the project's explicit goals. `bun build` handles TypeScript transpilation and bundling natively. `bun test` provides a built-in test runner compatible with Jest's `expect` API.
-
-### Why Biome (not ESLint + Prettier)
-
-Biome is a single tool that replaces both ESLint and Prettier with near-instant performance. It reduces configuration surface and dependency count.
-
-## Core module architecture
-
-```
-packages/core/src/
-├── index.ts                → Public API (re-exports)
-├── iife.ts                 → IIFE entry point (auto-starts measurement)
-├── measurer.ts             → Orchestrator: observes elements, manages timers, emits metrics
-├── measurer.test.ts        → Component tests (jsdom + mock IntersectionObserver)
-├── content-scan.ts         → Tracks how much of the content has been inside the viewport (internal)
-├── coverage.ts             → Union of pixel ranges in document coordinates (internal)
-├── element.ts              → Tracks a single content element's visibility and reading state
-├── element.test.ts         → Unit tests
-├── interval-set.ts         → Mergeable interval set for tracking seen regions of an element
-├── interval-set.test.ts    → Unit tests
-├── timer.ts                → Countdown timer that advances proportionally to visibility
-├── timer.test.ts           → Unit tests
-└── types.ts                → Shared TypeScript interfaces and types
-```
-
-### Key classes
-
-- **`Measurer`** — the central orchestrator. Created with a configuration object. Discovers content elements in the DOM, creates `Element` instances, and runs a measurement tick loop (a `setTimeout` chain at `tickInterval`, paused while the page is hidden) that advances **only the topmost unfinished visible element** per tick (sequential, top-to-bottom reading model). Notifies registered listeners after each tick. Internally it stores tracked elements in a `Map<Element, TrackedElement>` for O(1) lookup when `IntersectionObserver` callbacks fire. Scanning is computed from element positions and a record of what has been inside the viewport, both kept up to date in the observer, scroll and load callbacks, so a tick never reads from the DOM. Listener notifications are error-isolated: each `listener.update()` call is wrapped in a try-catch so that a failing listener cannot break other listeners or the measurement loop.
-- **`Element`** — represents a single tracked DOM element (typically a `<p>` tag). Holds a `Timer` and an `IntervalSet`, and tracks the element's visibility ratio within the viewport.
-- **`ContentScan`** (internal) — owns the scanning metrics. It keeps each tracked element's position in document coordinates (measured at start and on `load`, updated from observer entries), the content's extent from the first element's top to the last one's bottom, and a `Coverage` of every viewport position recorded at start and on scroll. `scanningDepth` is the covered length within the extent.
-- **`Coverage`** (internal) — a union of pixel ranges in document coordinates. It is separate from `IntervalSet` because it works in pixels, while `IntervalSet` is public and clamps to 0–1.
-- **`IntervalSet`** — accumulates `[start, end]` intervals in the range 0–1, merging overlapping or adjacent ones. Used by `Element` to track which fraction of a content element has ever been visible in the viewport.
-- **`Timer`** — a countdown that represents estimated reading time for one element. Each tick, the measurer sets the timer's `targetRatio` to the element's current visibility ratio before calling `advance()`, which caps progress at that ratio. This models "read only up to the visible boundary" semantics: a partially visible element cannot be counted as fully read until it is fully visible.
-
-### Listener interface
-
-```typescript
-interface MetricsListener {
-  update(metrics: EngagementMetrics): void
-}
-```
-
-Add-ons implement `MetricsListener` and register via `measurer.addListener(listener)`. The measurer calls `update()` on every measurement tick with a fresh snapshot.
-
-## Add-on architecture
-
-Each add-on package follows the same pattern:
-
-1. Import `MetricsListener` type from core.
-2. Implement a listener class that translates metrics into analytics events.
-3. Export a `register(measurer, config)` function for easy setup.
-4. Provide an IIFE entry point that auto-registers with the global measurer.
-
-The **overlay** add-on is a special case: it uses `measurer.getElements()` to access per-element reading state, enabling real-time visualization of individual elements rather than only consuming aggregate metrics.
-
-## Distribution models
-
-### ESM (for bundler users)
-
-```js
-import { createMeasurer } from '@kntnt/engagement-metrics'
-import { registerMatomo } from '@kntnt/engagement-metrics-matomo'
-
-const measurer = createMeasurer({ /* config */ })
-registerMatomo(measurer, { /* matomo config */ })
-measurer.start()
-```
-
-### IIFE (for script-tag users)
-
-```html
-<script src="kntnt-engagement-metrics.min.js"></script>
-<script src="kntnt-engagement-metrics-matomo.min.js"></script>
-<script>
-  KntntEngagementMetrics.start({ /* config */ })
-</script>
-```
-
-The IIFE builds expose a `window.KntntEngagementMetrics` global namespace.
+`docs/ci-and-hooks.md` describes the workflows, and `docs/testing-strategy.md` the tests and budgets.

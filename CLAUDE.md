@@ -4,6 +4,10 @@
 
 @AGENTS.md
 
+## Glossary
+
+@GLOSSARY.md
+
 ## Detailed specifications
 
 IMPORTANT: Before implementing any feature, read the relevant specification:

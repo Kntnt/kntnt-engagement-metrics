@@ -1,273 +1,248 @@
 # Algorithm specification
 
-This document specifies the engagement measurement algorithm in full detail. An AI agent should be able to implement the entire core library from this specification alone.
+> **Status:** this document specifies 2.0.0. Until the 2.0.0 tickets land, the code on `main` is 1.x and does not match it. Terms are defined in `GLOSSARY.md`, and the decisions and their reasons are in `docs/adr/`. Public names and defaults are in `docs/api-contracts.md`.
+
+An agent should be able to implement the core from this document alone.
 
 ## Goal
 
-Estimate how much of a page's text content a visitor actually **reads** (as opposed to merely scrolls past), and how far they **scan** (scroll through). Produce a continuous stream of metrics that external systems can consume.
+Estimate how long a visitor spent reading the page's text, and how much of it, without ever counting more than the text the visitor could have read (ADR-0002). Report this as milestones and summaries (ADR-0009).
 
-## Definitions
+Three rules carry the model:
 
-| Term | Definition |
-|------|-----------|
-| **Content element** | A DOM element containing text to be measured (default: all `<p>` elements) |
-| **Reading** | The visitor is assumed to be reading an element when it is visible in the viewport and the page is not being scrolled |
-| **Scanning** | The visitor has scrolled an element into view at least once, regardless of whether they paused to read |
-| **Visibility ratio** | The fraction (0–1) of a content element's bounding box that overlaps with the viewport |
-| **Reading speed** | Configurable parameter: characters per minute the average reader consumes (default: 1380) |
-| **Estimated reading time** | `element.textContent.length / readingSpeed * 60` (in seconds) |
+1. Only text in the **reading zone** can earn reading time.
+2. Every **letter** is credited at most once, at the **reading speed**.
+3. The **clock** runs only while the visitor is **present**, is not making a **fast scroll**, and has uncredited text in the zone.
 
-## Configuration
+## Units and coordinates
 
-```typescript
-interface MeasurerConfig {
-  /** CSS selector for content elements. Default: 'p' */
-  selector: string
+- **Time:** milliseconds internally, from `performance.now()`. Reading time is reported in seconds.
+- **Document coordinates:** pixels from the top of the document. Element positions are cached in them.
+- **Window coordinates:** pixels from the top of the window. The zone and covered strips are kept in them.
+- **Conversion:** `documentY = windowY + scrollY`.
+- **Window height:** `window.innerHeight`, read again whenever the window changes size. On phones it changes when the address bar shows or hides.
+- **Horizontal scrolling:** ignored.
 
-  /** CSS selector for elements to exclude. Default: '' (no exclusions) */
-  exclude: string
+## Start
 
-  /** Average reading speed in characters per minute. Default: 1380 */
-  readingSpeed: number
+`start()` runs once the document has been parsed. Its steps:
 
-  /** Milliseconds between measurement ticks. Default: 200 */
-  tickInterval: number
+1. **Find the text root.** It is `config.root` if set. Otherwise it is the first `article`, else the first `main`, else `body`. A `root` selector that matches nothing falls back to `body` and logs a warning.
+2. **Find the text:** `root.querySelectorAll(config.text)`, then:
+   - drop elements that match `config.exclude` or lie inside an element that does (`el.closest(exclude)`);
+   - **drop nested matches:** keep only the outermost of elements that contain one another, so that no letter counts twice. A `<p>` inside a matched `<li>` is dropped, and the `<li>` counts its letters.
+   - keep elements whose height is 0, such as closed accordions. They simply never overlap the zone until they open, and the size observer (below) notices when they do.
 
-  /** IntersectionObserver threshold steps (array of ratios 0–1). Default: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0] */
-  observerThresholds: number[]
+   Every `querySelectorAll`, `closest` and `matches` call is wrapped in `try`/`catch`. An invalid selector logs one warning and leaves the list empty.
+3. **Count the letters** of each element once (see *Counting letters*). Elements with 0 letters are dropped.
+4. **If no text is left,** log one warning, set `stoppedBy` to `no-text`, register nothing, and report nothing.
+5. **Measure the geometry** (see *Geometry*).
+6. **Register listeners,** all through one `AbortController`, all `passive` where the option applies:
+   - on `window`: `scroll`, `scrollend` (where supported), `resize`, `focus`, `blur`, `pagehide`, `pageshow`, `load`;
+   - on `document`: `visibilitychange`, plus the activity events under *Presence*.
+7. **Observe sizes:** a `ResizeObserver` on `document.documentElement`, on the text root and on each text element. If `config.observe` is set, also a `MutationObserver` on the text root (see *Text added later*).
+8. **Set the state.** The page is visible if `document.visibilityState === 'visible'`. The window has focus if `document.hasFocus()`. A page opened in a background tab therefore starts hidden.
+9. **Check for covered text** (see *Covered text*), then **settle and schedule** (see *The clock*).
 
-  /** Minimum scroll speed (px/sec) to count as active scrolling. Default: 200 */
-  scrollSpeedThreshold: number
+`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. `reset()` is `stop()` followed by `start()` with all state cleared.
 
-  /** Milliseconds after last scroll event before reading resumes. Default: 50 */
-  scrollCooldown: number
-}
-```
+## Counting letters
 
-All fields are optional. Defaults are applied for missing values.
+- **Text:** the element's `textContent`, with each run of whitespace replaced by one space.
+- **Unit:** one letter per grapheme cluster that begins with a letter or a digit, from `Intl.Segmenter` with `granularity: 'grapheme'`, tested with `/^[\p{L}\p{N}]/u`. Spaces and punctuation are not counted (ADR-0004).
+- **Shortcut:** a cheaper count is allowed when it gives the same result. An example is counting `[\p{L}\p{N}]` code points when the text contains no combining marks and no characters outside the Basic Multilingual Plane. It must be tested against the exact count.
+- **Spread:** within an element, letters are assumed to be spread evenly over its height. A share *s* of the element's height therefore holds *s × letters* letters.
 
-## Lifecycle
+## Geometry
 
-### 1. Initialization
+For every text element the core caches, in one batch of `getBoundingClientRect()` reads:
 
-1. Query the DOM using `document.querySelectorAll(config.selector)`. Both `querySelectorAll()` and the `closest()` call in step 2 are wrapped in try-catch to handle invalid CSS selectors gracefully — an invalid selector logs a warning and results in an empty element list rather than throwing.
-2. If `config.exclude` is non-empty, filter out any element that matches `config.exclude` itself or has an ancestor matching `config.exclude` (i.e., `element.closest(config.exclude)` returns non-null).
-3. Filter out non-HTML elements and zero-height elements: any node where `'offsetHeight' in node` is false (i.e., not an `HTMLElement`) or where `(node as HTMLElement).offsetHeight === 0` is excluded. Also filter out elements with zero `textContent.length`.
-4. For each element, create an `Element` instance with:
-   - A reference to the DOM node.
-   - A `Timer` initialized with `estimatedReadingTime` = `textContent.length / readingSpeed * 60` seconds.
-   - `visibilityRatio` = 0.
-   - `hasBeenSeen` = false.
-   - `isFullyRead` = false.
-5. Set up an `IntersectionObserver` with the configured thresholds, observing all content elements.
-6. Register a scroll listener (passive) on the window.
-7. Register a `visibilitychange` listener on the document.
+- `top`: rect top + `scrollY`, in document coordinates;
+- `height`;
+- `centerX`: rect left + width / 2, in window coordinates.
 
-### 2. IntersectionObserver callback
+It also caches `maxScroll = document.documentElement.scrollHeight − innerHeight`, floored at 0.
 
-When an element's intersection changes:
+The batch runs:
 
-1. Look up the corresponding `Element` instance via a `Map<Element, TrackedElement>` for O(1) access (no linear search).
-2. Update `element.visibilityRatio` to `entry.intersectionRatio`.
-3. If `entry.isIntersecting` and `element.hasBeenSeen` is false, set `element.hasBeenSeen = true`.
-4. For **every** entry that has a root and an element with a height, record the element's position in document coordinates from the entry itself (`entry.boundingClientRect.top + window.scrollY`, plus its height) and recompute the content's extent (see *Scanning* below). The entry carries the position at no layout cost, and it keeps the extent right when images or fonts move the content after load. An entry without a height (a hidden element) leaves the last known position unchanged.
-5. Compute the visible interval from entry geometry and store it on the `TrackedElement` as `visibleStart`/`visibleEnd`. Snapshot the timer's current progress and compute `computedTargetRatio = min(1, progress + max(0, end - max(start, progress)))`. This value is frozen until the next IO callback — it does not slide as the timer advances between callbacks. Additionally, the interval is accumulated into the element's `seenIntervals` for diagnostic/overlay purposes.
+- at start;
+- when the `ResizeObserver` reports a change on the document, the root or any text element;
+- on the window's `resize`;
+- on `load`;
+- when `document.fonts.ready` resolves.
 
-This callback fires asynchronously and efficiently — no polling needed for visibility changes.
+These are the only layout reads outside the covered-text check. Nothing else reads layout: not the scroll handler, not the timer, and not `getMetrics()`.
 
-### 3. Scroll detection
+## The reading zone
 
-**Purpose:** Pause reading timers while the user is actively scrolling, because a scrolling user is scanning, not reading.
-
-1. On each `scroll` event, record `Date.now()` as `lastScrollTime`.
-2. Compute instantaneous scroll speed: `(|currentScrollY - previousScrollY| / timeDelta) * 1000` where `timeDelta` is in milliseconds, so the multiplication converts the result to pixels per second.
-3. If scroll speed exceeds `scrollSpeedThreshold`, set `isScrolling = true`.
-4. After `scrollCooldown` milliseconds with no scroll event, set `isScrolling = false`.
-
-Implementation note: use a single `setTimeout` that is reset on each scroll event, rather than a moving-average approach.
-
-### 4. Page visibility
-
-1. At `start()`, set `isPageVisible = document.visibilityState === 'visible'`. A page opened in a background tab starts hidden.
-2. Listen for the `visibilitychange` event on `document`.
-3. When `document.visibilityState !== 'visible'`, set `isPageVisible = false` and cancel the pending tick.
-4. When visible again, set `isPageVisible = true`, set `lastTickTime` to now, and schedule the next tick. The hidden time is never credited.
-5. While `isPageVisible` is false, no ticks are scheduled, so no timers advance and listeners are not notified.
-
-### 5. Measurement tick
-
-A `setTimeout` chain runs one tick every `tickInterval` milliseconds while the page is visible; `stop()` cancels it with `clearTimeout`. Timers drift and are throttled, so each tick credits the real time since the previous tick, capped at two tick intervals. The loop is **sequential**: only one element — the topmost unfinished visible element — advances per tick. This models a human reader who finishes one paragraph before moving to the next.
+In window coordinates, with window height `H` and zone share `z`:
 
 ```
-function tick():
-    if NOT isActive OR NOT isPageVisible: return
-
-    now = performance.now()
-    elapsed = min(now - lastTickTime, 2 * tickInterval) / 1000  // seconds
-    lastTickTime = now
-
-    // Find the topmost unfinished element that is visible (skipped while scrolling)
-    for each element in trackedElements (in DOM order) unless isScrolling:
-        if element.isFullyRead: continue
-        if element.visibilityRatio == 0: continue
-
-        // Cap reading at the seen boundary and advance at full speed
-        element.timer.targetRatio = element.computedTargetRatio
-        element.timer.advance(elapsed)
-        break  // only one element per tick
-
-    metrics = computeMetrics()
-    for each listener in listeners:
-        try: listener.update(metrics)
-        catch: continue
-
-    if metrics.readingRatio == 1.0 AND metrics.scanningRatio == 1.0:
-        stop()
-    else:
-        setTimeout(tick, tickInterval)
+zoneTop    = H × (1 − z) / 2
+zoneBottom = H × (1 + z) / 2
+if scrollY ≤ 0:             zoneTop    = 0    // cannot scroll further up
+if scrollY ≥ maxScroll − 1: zoneBottom = H    // cannot scroll further down
 ```
 
-### 6. Metrics computation
+A page that cannot scroll at all meets both conditions, so its zone is the whole window.
 
-After each tick, compute and emit:
+**The visible part of an element** is its span `[top − scrollY, top − scrollY + height]`, in window coordinates, cut to the zone and minus the covered strips. Converted to shares of the element's height, it is the element's *zone interval set*. Its *available* part is that set minus the element's *credited interval set*. Both sets are lists of disjoint `[start, end]` shares from 0 to 1. `IntervalSet` from 1.x can be reused.
 
-```typescript
-interface EngagementMetrics {
-  /** Estimated seconds of actual reading so far */
-  readingTime: number
+## Covered text
 
-  /** Total estimated reading time for all content */
-  contentTime: number
+ADR-0003. A check:
 
-  /** Estimated characters read so far */
-  readingLength: number
+1. For each text element that overlaps the zone, sample points at `x = centerX`, clamped into the window, and at `y` every 20 px of the element's span inside the zone, starting 10 px from the span's top.
+2. Ask `document.elementFromPoint(x, y)`. If the result is the element itself or something inside it, the point is visible. Otherwise the 20 px strip around `y` is covered.
+3. Merge adjacent covered strips and store them in window coordinates. They stay valid while the page scrolls, because whatever covers text is almost always fixed to the window.
 
-  /** Total characters across all content elements */
-  contentLength: number
+The check runs:
 
-  /** Pixels of the content's extent that have been inside the viewport */
-  scanningDepth: number
+- at start;
+- when a scroll ends;
+- after the window changes size;
+- every `config.coverageInterval` ms while the clock runs.
 
-  /** Height of the content's extent: top of the first tracked element to bottom of the last (pixels) */
-  contentDepth: number
+It never runs while the page is hidden. Any change in coverage settles the clock first, at the moment of the check.
 
-  /** readingLength / contentLength (0–1) */
-  readingRatio: number
+## Presence
 
-  /** scanningDepth / contentDepth (0–1); 1 when the content fits in the viewport */
-  scanningRatio: number
+The visitor is **present** while the page is visible and either the window has focus or the visitor has used the page since the window lost focus (ADR-0002). The second case exists because many people keep an article in a window beside their work, and on a Mac a window can be scrolled without getting focus.
 
-  /** True if measurement is still running */
-  isActive: boolean
-}
+- **`visibilitychange`:** hidden settles the clock, stops it and emits a summary if one is due. Visible restarts the clock's accounting at the current time, so the hidden time is never credited.
+- **`blur`:** the visitor is not present until they use the page or the window regains focus. **`focus`:** the visitor is present again.
+- **Activity:** `scroll`, `wheel`, `pointermove`, `pointerdown`, `keydown`, `touchstart` and `selectionchange`. While the visitor is present and the window has focus, activity changes nothing, so the activity listeners other than `scroll` are added only after a `blur` and removed again on the first activity or on `focus`.
+- **No idle timeout:** a visitor who sits still is not absent. The zone's cap is what stops the clock (ADR-0002).
+
+## Fast scrolling
+
+This follows the 2018 algorithm (`legacy/2018/src/js/modules/measuer.js`, `handleScroll`).
+
+On each `scroll` event:
+
+1. If no sample exists, store `(t, scrollY)` and stop.
+2. If less than `config.scrollAverage` ms has passed since the sample, stop. This averages the speed and keeps the handler cheap.
+3. Compute `speed = |scrollY − sampleY| / (now − sampleT) × 1000`, in px/s, then store the new sample.
+4. If `speed ≥ config.scrollSpeed`, settle the clock (it ran until now) and set `fastScrollUntil = now + config.scrollRelease`. The clock stays stopped until then, and every later fast sample extends it.
+
+Slow scrolling does not stop the clock, because many people read while they scroll slowly. The reading zone moves with it (see *The clock*).
+
+**The end of a scroll** is the `scrollend` event or, where it is not supported (Safari before 26.2), 150 ms without a `scroll` event. It triggers a covered-text check and a settle.
+
+## The clock
+
+The clock is **running** when all of these hold:
+
+- the page is visible;
+- the visitor is present;
+- `now ≥ fastScrollUntil`;
+- some element has available text in the zone.
+
+### Settling
+
+`settle(now)` brings the state up to `now`. Every event handler calls it first, so the state between events is exact without any loop.
+
+```
+function settle(now):
+    if clockWasRunning:
+        budget = (now − lastSettle) / 60000 × readingSpeed     // letters
+        credited = 0
+        for each element in document order:                     // top down
+            for each available interval of the element, top first:
+                take = min(budget − credited, letters in the interval)
+                credit the top `take` letters of the interval
+                credited += take
+                if credited == budget: break out of both loops
+        readingTime += credited / readingSpeed × 60             // seconds
+    lastSettle = now
+    update scrollDepth if scrollY or geometry changed
+    recompute zone intervals and the clock's running state
+    emit milestones that are now reached (see Reporting)
+    schedule()
 ```
 
-**Calculation details:**
+- **Real time:** `now − lastSettle` is the real time that has passed (ADR-0006). If the budget is larger than the available letters, because the timer fired late, only the available letters are credited, so the clock "ran" only as long as it had text.
+- **Credit within an element** goes from the top of each available interval downwards, so the uncredited remainder stays at the bottom. After a short scroll it is still in the zone.
+- **During a slow scroll** the zone moves on every frame. Settling uses the zone from the previous settle for the time that has passed, and the scroll handler settles at most once every `config.scrollAverage` ms, at the speed sample. The error is a fraction of a second of credit placed a few pixels off, which is accepted.
 
-- `readingTime` = sum of `(element.timer.initialDuration - element.timer.remaining)` for all elements, floored at 0.
-- `contentTime` = sum of `element.timer.initialDuration` for all elements.
-- `readingLength` = sum of `element.textContent.length * element.readingProgress` where `readingProgress = 1 - (remaining / initialDuration)`, capped at 1.
-- `contentLength` = sum of `element.textContent.length` for all elements.
-- `contentDepth` = the height of the content's **extent**: from the top of the first tracked element to the bottom of the last, in document coordinates.
-- `scanningDepth` = how many pixels of the extent have been inside the viewport at some point.
-- `readingRatio` = `readingLength / contentLength` (0 if contentLength is 0).
-- `scanningRatio` = `scanningDepth / contentDepth`, the share of the extent that has been inside the viewport. When all the content fits in the viewport, it is 1. (With no tracked elements it is 0.)
+### Scheduling
 
-**Scanning.** The measurer keeps two things up to date outside the tick:
+At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it to the earliest of:
 
-1. **Element positions.** At `start()` it measures every tracked element once with `getBoundingClientRect()` plus `window.scrollY`, and again when the page's `load` event fires (images and fonts move content). Observer entries update an element's position whenever they arrive (section 2). The extent is the smallest top and largest bottom of these positions.
-2. **Viewport coverage.** At `start()` and on every `scroll` event it records the range `[scrollY, scrollY + innerHeight]` in document coordinates. The ranges are merged into a short union.
+| Event | Time from now |
+|---|---|
+| The zone's available text runs out | available letters ÷ reading speed |
+| The next reading time milestone | milestone − reading time |
+| The next reading ratio milestone | letters still needed ÷ reading speed |
+| The next covered-text check | `coverageInterval` since the last check |
 
-`scanningDepth` is the length of that union within the extent. A visitor who jumps from the top straight to the end has not seen what lies between, so it does not count. The tick only combines these stored numbers: it reads nothing from the DOM.
+While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
-## Timer class
+`getMetrics()` and `inspect()` settle to `performance.now()` before answering, and do not reschedule unless the state changed.
 
-```typescript
-class Timer {
-    initialDuration: number  // seconds (mutable via recalibrate)
-    remaining: number        // seconds
-    targetRatio: number      // 0–1, default 1.0 — the progress cap for advance()
+## Metrics
 
-    constructor(durationSeconds: number)
-
-    /**
-     * Advance the timer by the given number of seconds.
-     * Remaining will not drop below `initialDuration * (1 - targetRatio)`,
-     * so reading cannot progress beyond the visible boundary.
-     */
-    advance(seconds: number): void {
-        const floor = this.initialDuration * (1 - this.targetRatio)
-        this.remaining = Math.max(floor, this.remaining - seconds)
-    }
-
-    /**
-     * Recalibrate the timer with a new duration, preserving current progress.
-     * If progress is 60% and new duration is 10s, remaining becomes 4s.
-     */
-    recalibrate(newDurationSeconds: number): void {
-        const currentProgress = this.progress
-        this.initialDuration = Math.max(0, newDurationSeconds)
-        this.remaining = this.initialDuration * (1 - currentProgress)
-    }
-
-    get isComplete(): boolean {
-        return this.remaining <= 0
-    }
-
-    get progress(): number {
-        if (this.initialDuration === 0) return 1
-        return 1 - this.remaining / this.initialDuration
-    }
-
-    /** True when progress has reached or exceeded the current targetRatio. */
-    get isAtTarget(): boolean {
-        if (this.initialDuration === 0) return true
-        return this.progress >= this.targetRatio
-    }
-}
+```
+readingTime  = seconds the clock has run (accumulated in settle)
+readingRatio = credited letters ÷ all letters            (0 when there are none)
+scrollDepth  = letters above the lowest point seen ÷ all letters
 ```
 
-## Sequential reading model
+**The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all letters of elements that lie entirely above it, plus the share of letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored.
 
-The algorithm models a human reader who reads one paragraph at a time, top to bottom:
+## Reporting
 
-1. **One element at a time**: on each tick, only the topmost unfinished element that is currently visible in the viewport advances its timer.
-2. **Target-ratio cap**: on each IO callback, the element snapshots its timer progress and computes `targetRatio = progress + max(0, visibleEnd - max(visibleStart, progress))`. This value is frozen until the next IO callback. Reading can only advance through content that was visible at the time of the last intersection change. The snapshot prevents a sliding-ceiling effect where per-tick recomputation would let progress bootstrap itself past the intended cap.
-3. **Skip ahead**: if the topmost unfinished element has `visibilityRatio === 0` (scrolled out of view), the algorithm skips to the next visible unfinished element. This models a reader who scrolls past content.
-4. **Scroll-back resumes**: if the user scrolls back up to a partially-read element, reading resumes from where it left off. Progress is never lost.
-5. **Full-speed advancement**: within the snapshot target cap, the timer advances at 1:1 real time (not scaled by visibility). The cap — not the speed — controls how far reading can progress.
+Reports are emitted to `subscribe()` receivers, each in its own `try`/`catch` that logs one `console.warn` per receiver, and then as DOM events (`docs/api-contracts.md`).
 
-## Runtime recalibration
+### The reporting threshold
 
-Three measurement parameters can be changed at runtime via setter methods on the measurer. All three validate their input and silently reject invalid values (with a `console.warn()`).
+Nothing is reported while `readingTime < config.reportingThreshold` (ADR-0008). When the threshold is reached, every milestone already reached is emitted at once: reading time first, then reading ratio, then scroll depth, each in ascending order.
 
-### Reading speed
+### Milestones
 
-`measurer.setReadingSpeed(charsPerMinute)` accepts any positive finite number. It recalibrates all element timers by computing a new `initialDuration` for each element (`charCount / newSpeed * 60`) and calling `timer.recalibrate()`, which preserves the current reading progress. Elements that have already been fully read remain complete. This enables real-time experimentation with different reading speeds using the overlay add-on.
+- **Once:** each configured milestone is emitted once per page view, at the first settle where its metric is at or above it. Ratio and depth milestones compare `metric × 100` with the percentage.
+- **Timing:** reading time and reading ratio milestones are reached while the clock runs, so they are scheduled. Scroll depth milestones are reached on scroll and on changes in size.
+- **Order:** milestones reached at the same settle are emitted in the order above.
 
-### Scroll cooldown
+### Summaries
 
-`measurer.setScrollCooldown(ms)` accepts any non-negative finite number (including zero). The value is written to the internal config and takes effect on the next scroll event. Setting the cooldown to zero disables the cooldown — reading resumes immediately after scrolling stops.
+A summary is due when the threshold has been reached and `floor(readingTime) − reportedSeconds ≥ 1`. Then `addedReadingTime = floor(readingTime) − reportedSeconds`, and `reportedSeconds` grows by the same amount. Whole seconds keep the add-ons' totals exact without fractions.
 
-### Scroll speed threshold
+A due summary is emitted:
 
-`measurer.setScrollSpeedThreshold(pxPerSec)` accepts any positive finite number. The value is written to the internal config and takes effect on the next scroll event.
+- on `visibilitychange` to hidden;
+- on `pagehide`, which covers a page closed without being hidden first;
+- on `stop()` and `reset()`.
+
+Because only unreported seconds are sent, several summaries in one page view never count the same time twice. After a `pageshow` from the back/forward cache the page view continues, and milestones already emitted are not emitted again.
+
+## Text added later
+
+- **`rescan()`:** runs steps 1–3 and 5 of *Start* again. Elements that are still on the page keep their credited set, and new elements start uncredited. Removed elements leave both the credited letters and all letters, so the reading ratio is recomputed. Reading time keeps the seconds already accumulated.
+- **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. It is off by default, because ads and other scripts change some pages constantly.
+- **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 
 ## Edge cases
 
-1. **Empty page** — if no content elements are found, emit metrics with all values at 0 and `isActive = false`. Do not start the measurement loop.
-2. **Single element** — works normally; the algorithm has no special-casing for element count.
-3. **Dynamically added content** — NOT supported in v0.1. A future version may add a `MutationObserver` to detect new elements.
-4. **Iframes** — the library measures only the document it is loaded in. Cross-frame measurement is out of scope.
-5. **Zero-height elements** — filtered out during initialization (elements with `offsetHeight === 0` are skipped).
-6. **Very long elements** — the IntersectionObserver thresholds handle partial visibility. A 2000px-tall paragraph at 25% visibility will have its timer capped at 25% progress until more of the element scrolls into view.
-7. **Rapid tab switching** — the page visibility handler pauses and resumes cleanly. No time "leaks" during hidden periods.
+| Case | Behaviour |
+|---|---|
+| No text | Nothing is reported, with one warning. `getMetrics()` returns zeros. |
+| Page hidden at load | The clock starts when the page becomes visible. |
+| Page that cannot scroll | The zone is the whole window, and scroll depth is 1 at once. |
+| Element taller than the window | Its credited interval set grows line by line, because geometry is cached and the zone is computed from `scrollY`, not from observer thresholds. |
+| Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. |
+| Visitor reads below the reading speed | Their reading time is capped at the text available. This under-counting is accepted (ADR-0002). |
+| Visitor reads above the reading speed | They scroll before the zone is credited. The rest stays available, so little is lost except at the very end. That is why the last reading ratio milestone is 90 % (ADR-0009). |
+| `scrollY` jumps, e.g. via an anchor | The text in between was never in the zone, so it earns nothing. Scroll depth counts what lies above the lowest point seen. |
+| Iframes | Only the document the core runs in is measured. |
+| Browser without the required APIs | The core does nothing and raises nothing (ADR-0005). The IIFE checks for `Intl.Segmenter` and `ResizeObserver` before it starts. |
 
-## Performance considerations
+## Performance rules
 
-- The `IntersectionObserver` callback is handled by the browser's compositor thread — it is much cheaper than polling `getBoundingClientRect()` on every tick.
-- The tick loop is a `setTimeout` chain at `tickInterval` (200 ms by default), so the main thread wakes five times a second instead of on every frame. No tick is scheduled while the tab is hidden.
-- The scroll listener is registered as `passive: true` to avoid blocking scroll performance.
-- The tick function does minimal work: a single loop over tracked elements with simple arithmetic. No DOM reads during the tick.
-- Element positions and viewport coverage are kept up to date in the observer, scroll and load callbacks, so metrics computation requires no DOM reads at all.
-- Element lookup in the `IntersectionObserver` callback uses a `Map<Element, TrackedElement>` for O(1) access, avoiding linear search over the tracked element list.
+These rules are budgeted in CI (ADR-0015):
+
+- No loop, no `requestAnimationFrame`, and at most one timer.
+- Every listener is `passive` where the option applies. The scroll handler does arithmetic only: it reads `scrollY` and `performance.now()`, and settles at most once per `scrollAverage`.
+- Layout is read only in the geometry batch and in the covered-text check.
+- The core reads no layout and does no work while the page is hidden.
+- `getMetrics()` does arithmetic on cached values only.

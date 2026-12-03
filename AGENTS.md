@@ -4,7 +4,9 @@ This file is the single source of truth for AI coding agents working on this pro
 
 ## Project summary
 
-Lightweight TypeScript library that measures how deeply users engage with text content on web pages — distinguishing *reading* (pausing on visible content) from *scanning* (scrolling through). A plugin architecture allows analytics add-ons to consume the metrics.
+A lightweight TypeScript library that estimates how long, and how much of a page's text, a visitor actually read. The core reports milestones and summaries, and add-ons pass them on to Matomo and GA4.
+
+**2.0.0 is a rewrite from scratch (ADR-0001).** `docs/` specifies 2.0.0. The code on `main` is 1.x until the 2.0.0 tickets land, so implement the specification, not the 1.x code. Use the terms in `GLOSSARY.md`. Before working in an area, read the ADRs in `docs/adr/` that touch it, and raise any conflict with an ADR instead of silently departing from it.
 
 ## Repository structure
 
@@ -63,17 +65,19 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 ## Critical constraints
 
 1. **Zero runtime dependencies** in the core package. No exceptions.
-2. **Browser-only APIs:** `IntersectionObserver`, `setTimeout`, `document.visibilityState`, `querySelectorAll`. No jQuery, no DOM abstraction libraries. The measurement tick loop is a `setTimeout` chain, not `requestAnimationFrame`, which would wake the main thread on every frame.
-3. **No polyfills.** Target ES2022-capable browsers.
+2. **Event-driven core (ADR-0006):** at most one timer, set for the next event. Credit real elapsed time. Plain browser APIs only.
+3. **No polyfills.** ES2022 syntax, and browsers from about the last two years (ADR-0005).
 4. **Named exports only.** No default exports anywhere.
 5. **Private fields:** use `#` syntax, not the `private` keyword.
 6. **Passive event listeners:** all scroll/touch listeners must use `{ passive: true }`.
-7. **Minimal DOM reads:** the measurement tick loop must not read from the DOM. Use `IntersectionObserver` callbacks to update visibility state asynchronously.
+7. **Layout reads** happen only in the batched geometry measurement and the covered-text check (`docs/algorithm.md`).
+8. **Budgets are alarms (ADR-0015):** when the size or CPU budget fails, stop and report the figures to the maintainer. Leave the code and the limit as they are.
 
 ## Gotchas
 
 - `bun build` does NOT generate `.d.ts` files. Use `tsc --emitDeclarationOnly` for type declarations if needed for npm publishing.
-- The IIFE global namespace is `window.KntntEngagementMetrics`. Add-ons attach to sub-properties (e.g., `.matomo`, `.gtag`).
+- The IIFE global namespace is `window.KntntEngagementMetrics`, recognised by its `Symbol.for('kntnt-engagement-metrics')` brand. Add-on IIFE files listen for the core's DOM events instead of using the namespace.
+- jsdom has no layout. Test anything that depends on positions in Playwright (`docs/testing-strategy.md`).
 
 ## Conventions
 
@@ -81,4 +85,4 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 - **Classes/interfaces/types:** `PascalCase`. **Functions/variables:** `camelCase`.
 - **Branches:** `feat/`, `fix/`, `docs/`, `refactor/` prefixes.
 - **Commits:** imperative mood, max 72 characters subject line.
-- **Testing:** `bun test` (Jest-compatible API). Mock the DOM with `jsdom` for component tests.
+- **Testing:** test-first with `bun test` (Jest-compatible API).
