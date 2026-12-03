@@ -1,6 +1,15 @@
 import { type Interval, subtract } from './interval-set.js'
 
 /**
+ * A strip of the window, `[top, bottom]` in px from the window's top (window
+ * coordinates): the reading zone, or a strip of covered text. It is not an
+ * `Interval`, which holds shares of one element's height from 0 to 1, and it
+ * never goes through the interval-set functions, which would clamp it to
+ * 0–1: `uncovered()` turns strips into an element's shares first.
+ */
+export type Strip = [top: number, bottom: number]
+
+/**
  * The reading zone (ADR-0002): the middle share of the window, in window
  * coordinates, as `[top, bottom]`.
  *
@@ -19,7 +28,7 @@ export function readingZone(
   share: number,
   scrollY: number,
   maxScroll: number,
-): Interval {
+): Strip {
   const margin = (windowHeight * (1 - share)) / 2
   return [
     scrollY <= 0 ? 0 : margin,
@@ -44,7 +53,7 @@ export function zoneIntervals(
   top: number,
   height: number,
   scrollY: number,
-  [zoneTop, zoneBottom]: Interval,
+  [zoneTop, zoneBottom]: Strip,
 ): Interval[] {
   const spanTop = top - scrollY
   const start = (Math.max(spanTop, zoneTop) - spanTop) / height
@@ -70,7 +79,7 @@ export function uncovered(
   top: number,
   height: number,
   scrollY: number,
-  covered: readonly Interval[],
+  covered: readonly Strip[],
 ): Interval[] {
   const spanTop = top - scrollY
   return subtract(

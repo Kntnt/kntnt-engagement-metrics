@@ -1,5 +1,5 @@
-import type { Interval } from './interval-set.js'
 import type { Text } from './text.js'
+import type { Strip } from './zone.js'
 
 /** The distance between the points sampled down an element, in px. */
 const step = 20
@@ -26,8 +26,8 @@ const step = 20
  *   top. They stay valid while the page scrolls, because whatever covers
  *   text is almost always fixed to the window.
  */
-export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Interval): Interval[] {
-  const strips: Interval[] = []
+export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Strip): Strip[] {
+  const strips: Strip[] = []
   // A point outside the window hits nothing, so the centre line is clamped
   // into it.
   const width = window.innerWidth - 1
@@ -48,8 +48,8 @@ export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Int
 }
 
 /** Sorts strips from the top and merges those that touch or overlap. */
-function merge(strips: Interval[]): Interval[] {
-  const merged: Interval[] = []
+function merge(strips: Strip[]): Strip[] {
+  const merged: Strip[] = []
   for (const [start, end] of strips.sort((a, b) => a[0] - b[0])) {
     const last = merged[merged.length - 1]
     if (last && start <= last[1]) last[1] = Math.max(last[1], end)

@@ -1,6 +1,6 @@
 import { add, type Interval, length, subtract } from './interval-set.js'
 import type { Metrics, StoppedBy } from './types.js'
-import { readingZone, uncovered, zoneIntervals } from './zone.js'
+import { readingZone, type Strip, uncovered, zoneIntervals } from './zone.js'
 
 /** What the clock needs to know about one text element. */
 export interface ClockText {
@@ -36,7 +36,7 @@ export interface Moment {
   readonly windowHeight: number
   readonly maxScroll: number
   /** Covered strips in window coordinates, from the latest covered-text check. */
-  readonly covered: readonly Interval[]
+  readonly covered: readonly Strip[]
 }
 
 /** The clock's state between events (ADR-0006). */
@@ -64,7 +64,7 @@ export interface Clock<T extends ClockText = ClockText> {
    */
   coveredOnly: boolean
   /** The zone in window coordinates, as of the latest settle. */
-  zone: Interval
+  zone: Strip
   /** The lowest point seen, `scrollY + innerHeight`, in document coordinates. */
   lowest: number
   scrollDepth: number

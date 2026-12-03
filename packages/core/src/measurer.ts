@@ -2,13 +2,13 @@ import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { coveredStrips } from './coverage.js'
 import { measure, type View } from './geometry.js'
-import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
+import type { Strip } from './zone.js'
 
 /**
  * Milliseconds after the last change inside the text root before
@@ -57,7 +57,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let due = Number.POSITIVE_INFINITY
   let view: View = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
   // Covered strips in window coordinates, and when they were last checked.
-  let covered: Interval[] = []
+  let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
   // With config.observe: what watches the text root for added text, and
   // when the text is to be found again.

@@ -2,6 +2,8 @@
  * Sets of disjoint `[start, end]` shares of an element's height, from 0 (top)
  * to 1 (bottom), sorted by start. They hold what part of an element is in the
  * reading zone, what part is credited, and what part is still available.
+ * Strips of the window in px, such as the zone itself, are `Strip`s
+ * (`zone.ts`), and never go through these functions: `add()` clamps to 0–1.
  *
  * The functions never change the sets they are given, so a set computed at
  * one settle can safely be kept until the next.
