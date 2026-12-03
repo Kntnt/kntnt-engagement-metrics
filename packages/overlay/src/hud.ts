@@ -1,8 +1,9 @@
 import type { Config, Inspection, Measurer, Report } from '@kntnt/engagement-metrics'
 import { element } from './dom.js'
+import { percent, rows, rowsStyle } from './rows.js'
 
 /** The HUD's styles. It sits in a corner, away from the middle of the window. */
-export const hudStyle = `
+export const hudStyle = `${rowsStyle}
 .hud {
   position: fixed;
   top: 12px;
@@ -17,17 +18,6 @@ export const hudStyle = `
   border-radius: 4px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   padding: 8px 10px;
-}
-dl {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 16px;
-  margin: 0 0 8px;
-}
-dd, output {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 label {
   display: grid;
@@ -90,9 +80,6 @@ const metricNames = {
   readingRatio: ['Reading ratio', '%'],
   scrollDepth: ['Scroll depth', '%'],
 } as const
-
-/** A share as a whole percentage. */
-const percent = (value: number) => `${Math.round(value * 100)} %`
 
 /** A setting that a slider changes. */
 interface Setting {
@@ -169,14 +156,11 @@ const heading = (text: string) => element('h2', {}, text)
 
 /** The HUD's rows: the metrics, and the clock with why it is stopped. */
 function describe({ metrics, clock, stoppedBy }: Inspection): HTMLElement[] {
-  return [
+  return rows([
     [metricNames.readingTime[0], `${metrics.readingTime.toFixed(1)} s`],
     [metricNames.readingRatio[0], percent(metrics.readingRatio)],
     [metricNames.scrollDepth[0], percent(metrics.scrollDepth)],
     ['Clock', stoppedBy ? `${clock} (${stoppedBy})` : clock],
-  ].flatMap(([term, value]) => [
-    element('dt', { textContent: term }),
-    element('dd', { textContent: value }),
   ])
 }
 

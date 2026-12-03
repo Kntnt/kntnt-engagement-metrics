@@ -1,5 +1,6 @@
 import type { Measurer, Metrics } from '@kntnt/engagement-metrics'
 import { element } from './dom.js'
+import { percent, rows, rowsStyle } from './rows.js'
 
 /** What a check records when it starts. */
 interface Start {
@@ -21,7 +22,7 @@ interface Result {
  * away from the middle of the window where the text is read and where the
  * core looks for covered text.
  */
-export const checkStyle = `
+export const checkStyle = `${rowsStyle}
 .check {
   position: fixed;
   right: 12px;
@@ -38,17 +39,6 @@ export const checkStyle = `
   border-radius: 4px;
   box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
   padding: 8px 10px;
-}
-dl {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 2px 16px;
-  margin: 0 0 8px;
-}
-dd {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 textarea {
   display: block;
@@ -130,14 +120,10 @@ function compare(start: Start, time: number, metrics: Metrics): Result {
 /** The result card's rows, rounded for reading at a glance. */
 function describe({ elapsed, added }: Result): HTMLElement[] {
   const seconds = (value: number) => `${Math.round(value)} s`
-  const percent = (value: number) => `${Math.round(value * 100)} %`
-  return [
+  return rows([
     ['Time passed', seconds(elapsed)],
     ['Reading time', seconds(added.readingTime)],
     ['Reading ratio', percent(added.readingRatio)],
     ['Scroll depth', percent(added.scrollDepth)],
-  ].flatMap(([term, value]) => [
-    element('dt', { textContent: term }),
-    element('dd', { textContent: value }),
   ])
 }
