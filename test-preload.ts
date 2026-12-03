@@ -27,6 +27,9 @@ const globalKeys = [
   'Text',
   'Comment',
   'navigator',
+  // jsdom's addEventListener accepts only its own AbortSignal as `signal`.
+  'AbortController',
+  'AbortSignal',
 ] as const
 
 for (const key of globalKeys) {

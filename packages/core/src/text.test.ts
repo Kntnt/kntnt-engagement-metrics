@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
+import { defaults } from './config.js'
+import { findText } from './text.js'
+
+let warn: ReturnType<typeof spyOn>
+
+beforeEach(() => {
+  warn = spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  warn.mockRestore()
+  document.body.textContent = ''
+})
+
+const page = (html: string) => {
+  document.body.innerHTML = html
+}
+
+const find = (config: Partial<typeof defaults> = {}) => findText({ ...defaults, ...config })
+
+/** The id of each text element found, with its letters. */
+const found = (config: Partial<typeof defaults> = {}) =>
+  find(config).texts.map((text) => [text.node.id, text.letters])
+
+describe('the text root', () => {
+  it('is the first article', () => {
+    page('<main><p id="m">Main</p><article id="a"><p>A</p></article><article></article></main>')
+    expect(find().root.id).toBe('a')
+  })
+
+  it('is the first main when there is no article', () => {
+    page('<div><p>Out</p></div><main id="m"><p>In</p></main><main></main>')
+    expect(find().root.id).toBe('m')
+  })
+
+  it('is the body when there is neither article nor main', () => {
+    page('<div><p>Text</p></div>')
+    expect(find().root).toBe(document.body)
+  })
+
+  it('is what config.root selects', () => {
+    page('<article><p>A</p></article><div id="story"><p>S</p></div>')
+    expect(find({ root: '#story' }).root.id).toBe('story')
+  })
+
+  it('falls back to the body, with a warning, when config.root matches nothing', () => {
+    page('<article><p>A</p></article>')
+    expect(find({ root: '#missing' }).root).toBe(document.body)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the text', () => {
+  it('is what config.text selects inside the root, with its letters', () => {
+    page(`
+      <header><h1 id="site">Site</h1></header>
+      <article>
+        <h1 id="title">A title</h1>
+        <p id="first">First paragraph.</p>
+        <ul><li id="item">An item</li></ul>
+        <blockquote id="quote">Quoted</blockquote>
+        <figure><figcaption id="caption">Caption</figcaption></figure>
+      </article>
+      <footer><p id="footer">Footer</p></footer>`)
+    expect(found()).toEqual([
+      ['title', 6],
+      ['first', 14],
+      ['item', 6],
+      ['quote', 6],
+      ['caption', 7],
+    ])
+  })
+
+  it('leaves out what matches config.exclude, and everything inside it', () => {
+    page(`
+      <article>
+        <p id="keep">Kept</p>
+        <p id="ad" class="ad">Advert</p>
+        <aside class="related"><p id="inside">Related</p></aside>
+      </article>`)
+    expect(found({ exclude: '.ad, .related' })).toEqual([['keep', 4]])
+  })
+
+  it('keeps only the outermost of elements that contain one another', () => {
+    page(`
+      <article>
+        <ul><li id="item"><p id="inner">Nested text</p> and more</li></ul>
+        <blockquote id="quote"><p>One</p><p>Two</p></blockquote>
+        <p id="after">After</p>
+      </article>`)
+    expect(found()).toEqual([
+      ['item', 17],
+      ['quote', 6],
+      ['after', 5],
+    ])
+  })
+
+  it('leaves out elements without letters', () => {
+    page('<article><p id="text">Text</p><p> </p><p>— … —</p><p></p></article>')
+    expect(found()).toEqual([['text', 4]])
+  })
+
+  it('is empty, with one warning, when there is none', () => {
+    page('<article><div>Not text</div></article>')
+    expect(found()).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('is empty, with one warning, when a selector is invalid', () => {
+    page('<article><p>Text</p></article>')
+    expect(found({ text: 'p >' })).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockClear()
+    expect(found({ exclude: '::nonsense' })).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+})
