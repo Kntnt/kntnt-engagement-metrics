@@ -19,6 +19,8 @@ const at = (seconds: number, moment: Partial<Moment> = {}): Moment => ({
   readingSpeed: speed,
   readingZone: 1,
   visible: true,
+  present: true,
+  fastScrollUntil: 0,
   scrollY: 0,
   windowHeight: 1000,
   maxScroll: 5000,
@@ -113,6 +115,42 @@ describe('settle', () => {
     expect(metrics(clock).readingTime).toBe(3)
   })
 
+  it('credits nothing while the visitor is absent, and nothing for that time', () => {
+    const clock = started([text(0, 100, 100)])
+    settle(clock, at(2, { present: false }))
+    settle(clock, at(40, { present: false }))
+    expect(clock.stoppedBy).toBe('absent')
+    settle(clock, at(40))
+    settle(clock, at(41))
+    expect(metrics(clock).readingTime).toBe(3)
+    expect(clock.stoppedBy).toBeNull()
+  })
+
+  it('credits nothing before fastScrollUntil, and runs again from then', () => {
+    const clock = started([text(0, 100, 100)])
+    // A fast scroll at 2 s: the clock ran until then.
+    settle(clock, at(2, { fastScrollUntil: 2500 }))
+    expect(clock.stoppedBy).toBe('fast-scroll')
+    settle(clock, at(2.4, { fastScrollUntil: 2500 }))
+    expect(metrics(clock).readingTime).toBe(2)
+    settle(clock, at(2.5, { fastScrollUntil: 2500 }))
+    expect(clock.stoppedBy).toBeNull()
+    settle(clock, at(4.5, { fastScrollUntil: 2500 }))
+    expect(metrics(clock).readingTime).toBe(4)
+  })
+
+  it('reports the first reason the clock is stopped', () => {
+    const stoppedBy = (moment: Partial<Moment>, texts = [text(0, 100, 100)]) =>
+      started(texts, { fastScrollUntil: 1000, present: false, visible: false, ...moment }).stoppedBy
+    expect(stoppedBy({}, [])).toBe('no-text')
+    expect(stoppedBy({})).toBe('hidden')
+    expect(stoppedBy({ visible: true })).toBe('absent')
+    expect(stoppedBy({ visible: true, present: true })).toBe('fast-scroll')
+    expect(
+      stoppedBy({ visible: true, present: true, fastScrollUntil: 0 }, [text(2000, 100, 100)]),
+    ).toBe('zone-empty')
+  })
+
   it('applies a change of reading speed from the settle that brings it', () => {
     const clock = started([text(0, 100, 1000)])
     settle(clock, at(10))
@@ -142,11 +180,20 @@ describe('nextEvent', () => {
     expect(round(nextEvent(clock, speed))).toBe(11_000)
   })
 
+  it('is the end of a fast scroll while one stops the clock', () => {
+    const clock = started([text(0, 100, 100)])
+    settle(clock, at(2, { fastScrollUntil: 2500 }))
+    expect(nextEvent(clock, speed)).toBe(500)
+  })
+
   it('never comes while the clock is stopped', () => {
     expect(nextEvent(started([text(0, 100, 100)], { visible: false }), speed)).toBe(
       Number.POSITIVE_INFINITY,
     )
     expect(nextEvent(started([text(2000, 100, 100)]), speed)).toBe(Number.POSITIVE_INFINITY)
+    expect(nextEvent(started([text(0, 100, 100)], { present: false }), speed)).toBe(
+      Number.POSITIVE_INFINITY,
+    )
   })
 })
 

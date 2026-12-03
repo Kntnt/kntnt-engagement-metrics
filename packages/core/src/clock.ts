@@ -25,6 +25,13 @@ export interface Moment {
   /** The zone's share of the window's height. */
   readonly readingZone: number
   readonly visible: boolean
+  /**
+   * The window has focus, or the visitor has used the page since it lost
+   * focus (ADR-0002). With `visible`, this makes the visitor present.
+   */
+  readonly present: boolean
+  /** Until when a fast scroll stops the clock, in ms. */
+  readonly fastScrollUntil: number
   readonly scrollY: number
   readonly windowHeight: number
   readonly maxScroll: number
@@ -44,6 +51,8 @@ export interface Clock<T extends ClockText = ClockText> {
   lastSettle: number
   /** Why the clock is stopped since the latest settle, or null while it runs. */
   stoppedBy: StoppedBy | null
+  /** Until when a fast scroll stops the clock, as of the latest settle. */
+  fastScrollUntil: number
   /** Letters available in the zone, as of the latest settle. */
   available: number
   /** The zone in window coordinates, as of the latest settle. */
@@ -67,6 +76,7 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
     readingTime: 0,
     lastSettle: now,
     stoppedBy: texts.length ? 'zone-empty' : 'no-text',
+    fastScrollUntil: 0,
     available: 0,
     zone: [0, 0],
     lowest: 0,
@@ -134,15 +144,22 @@ function refresh(clock: Clock, moment: Moment): void {
     )
     clock.available += length(text.available) * text.letters
   }
-  clock.stoppedBy = !clock.texts.length
-    ? 'no-text'
-    : !moment.visible
-      ? 'hidden'
-      : clock.available > 0
-        ? null
-        : 'zone-empty'
+  clock.fastScrollUntil = moment.fastScrollUntil
+  clock.stoppedBy = reason(clock, moment)
   clock.lowest = Math.max(clock.lowest, scrollY + windowHeight)
   clock.scrollDepth = depth(clock)
+}
+
+/**
+ * Why the clock is stopped at `moment`, or null if it runs. The first reason
+ * that holds is the one `inspect()` reports.
+ */
+function reason(clock: Clock, moment: Moment): StoppedBy | null {
+  if (!clock.texts.length) return 'no-text'
+  if (!moment.visible) return 'hidden'
+  if (!moment.present) return 'absent'
+  if (moment.now < moment.fastScrollUntil) return 'fast-scroll'
+  return clock.available > 0 ? null : 'zone-empty'
 }
 
 /**
@@ -161,12 +178,16 @@ function depth({ texts, letters, lowest }: Clock): number {
 
 /**
  * The time from the latest settle to the clock's next event: the moment the
- * zone's available text runs out.
+ * zone's available text runs out while the clock runs, or the end of the
+ * fast scroll that stops it.
  *
- * @returns Milliseconds, or Infinity while the clock is stopped.
+ * @returns Milliseconds, or Infinity while nothing but an event from the
+ * page can start the clock.
  */
 export function nextEvent(clock: Clock, readingSpeed: number): number {
-  return clock.stoppedBy ? Number.POSITIVE_INFINITY : (clock.available / readingSpeed) * 60_000
+  const { stoppedBy } = clock
+  if (stoppedBy === 'fast-scroll') return clock.fastScrollUntil - clock.lastSettle
+  return stoppedBy ? Number.POSITIVE_INFINITY : (clock.available / readingSpeed) * 60_000
 }
 
 /** The metrics as of the latest settle. */
