@@ -33,6 +33,13 @@ const style = `
 :host {
   /* Nothing the page sets on its body, such as fonts or colours, reaches in. */
   all: initial;
+  /*
+   * Out of the page's flow, so that the element takes no room, not even a
+   * gap in a flex or grid body. What it shows is placed on its own.
+   */
+  position: absolute;
+  top: 0;
+  left: 0;
   color: #1a1a1a;
   font: 13px/1.4 system-ui, sans-serif;
 }

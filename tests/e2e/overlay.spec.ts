@@ -150,6 +150,30 @@ test("the overlay's tag may come before the core's", async ({ page }) => {
   expect(await shown(page)).toEqual(['Start'])
 })
 
+for (const mode of ['check', 'inspect']) {
+  test(`in ${mode} mode the overlay takes no room in a flex or grid body with a gap`, async ({
+    page,
+  }) => {
+    await addScripts(page, [{ src: overlay.src, 'data-mode': mode }])
+    await open(page, 'article')
+    for (const layout of ['flex; flex-direction: column', 'grid']) {
+      await page.addStyleTag({ content: `body { display: ${layout}; gap: 40px }` })
+      // The body's height with the overlay's element in it, and without:
+      // hidden, it takes no part in the layout at all.
+      const heights = await page.evaluate(() => {
+        const host = document.querySelector('kntnt-engagement-metrics-overlay') as HTMLElement
+        const height = () => document.body.getBoundingClientRect().height
+        const shown = height()
+        host.hidden = true
+        const hidden = height()
+        host.hidden = false
+        return { shown, hidden }
+      })
+      expect(heights.shown, layout).toBe(heights.hidden)
+    }
+  })
+}
+
 // Inspect mode, the default (docs/api-contracts.md, *Overlay*).
 
 const inspector = { src: '/kntnt-engagement-metrics-overlay.min.js' }
