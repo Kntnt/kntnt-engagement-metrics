@@ -24,11 +24,11 @@ export interface Config {
   readonly coverageInterval: number
   /** Seconds of reading time before anything is reported (ADR-0008). */
   readonly reportingThreshold: number
-  /** Reading time milestones, in seconds. */
+  /** Reading time milestones, in whole seconds. */
   readonly readingTimeMilestones: readonly number[]
-  /** Reading ratio milestones, in percent. */
+  /** Reading ratio milestones, in whole percent. */
   readonly readingRatioMilestones: readonly number[]
-  /** Scroll depth milestones, in percent. */
+  /** Scroll depth milestones, in whole percent. */
   readonly scrollDepthMilestones: readonly number[]
   /** Rescan automatically when text is added inside the text root. */
   readonly observe: boolean
