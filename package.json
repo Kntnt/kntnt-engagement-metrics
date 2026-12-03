@@ -13,13 +13,9 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "bun run build:core && bun run --filter '@kntnt/engagement-metrics-*' build",
-    "build:core": "bun run --filter @kntnt/engagement-metrics build",
-    "build:matomo": "bun run --filter @kntnt/engagement-metrics-matomo build",
-    "build:gtag": "bun run --filter @kntnt/engagement-metrics-gtag build",
-    "build:overlay": "bun run --filter @kntnt/engagement-metrics-overlay build",
-    "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck && bun run --filter '@kntnt/engagement-metrics-*' typecheck",
-    "lint": "bun run --filter '*' lint",
+    "build": "bun run --filter @kntnt/engagement-metrics build",
+    "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck",
+    "lint": "bun run --filter @kntnt/engagement-metrics lint",
     "test": "bun test",
     "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts",
     "clean": "rm -rf packages/*/dist",
