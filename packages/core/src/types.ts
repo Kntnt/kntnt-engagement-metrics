@@ -44,6 +44,30 @@ export interface Metrics {
   readonly scrollDepth: number
 }
 
+/** What the core emits, to `subscribe()` receivers and then as a DOM event (ADR-0007). */
+export type Report = MilestoneReport | SummaryReport
+
+/** A milestone reached, emitted once per page view (ADR-0009). */
+export interface MilestoneReport {
+  readonly type: 'milestone'
+  readonly metric: 'readingTime' | 'readingRatio' | 'scrollDepth'
+  /** The milestone as configured: seconds for readingTime, percent otherwise. */
+  readonly value: number
+  readonly metrics: Metrics
+}
+
+/**
+ * The reading time not yet reported, emitted each time the page is hidden
+ * (ADR-0009). Summing the summaries of a page view gives its reading time in
+ * whole seconds.
+ */
+export interface SummaryReport {
+  readonly type: 'summary'
+  /** Whole seconds of reading time added since the previous summary, at least 1. */
+  readonly addedReadingTime: number
+  readonly metrics: Metrics
+}
+
 /** Why the clock is stopped, as `inspect()` reports it. */
 export type StoppedBy = 'hidden' | 'absent' | 'fast-scroll' | 'zone-empty' | 'no-text'
 
