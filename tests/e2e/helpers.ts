@@ -19,6 +19,8 @@ export interface OpenOptions {
   attributes?: Record<string, string>
   /** Fake the page's visibility from the start, so a test can change it. */
   visibility?: DocumentVisibilityState
+  /** Other query parameters, which the fixture reads itself, such as overlays.html's `open`. */
+  query?: Record<string, string>
 }
 
 /**
@@ -32,7 +34,11 @@ export interface OpenOptions {
 export async function open(page: Page, fixture: string, options: OpenOptions = {}): Promise<void> {
   await page.clock.install()
   if (options.visibility) await page.addInitScript(fakeVisibility, options.visibility)
-  const query = new URLSearchParams({ ...dataAttributes(options.config), ...options.attributes })
+  const query = new URLSearchParams({
+    ...dataAttributes(options.config),
+    ...options.attributes,
+    ...options.query,
+  })
   await page.goto(`/${fixture}.html${query.size ? `?${query}` : ''}`)
 }
 
@@ -203,6 +209,37 @@ export async function lettersIn(
     }
     return letters
   }, band)
+}
+
+/**
+ * Credited letters of the text inside the window band `[top, bottom]`: each
+ * credited share of an element is placed on the element's box in the page's
+ * own layout, and counts the letters of its part inside the band. The
+ * counterpart of lettersIn().
+ */
+export async function creditedIn(page: Page, band: [number, number]): Promise<number> {
+  return page.evaluate(([top, bottom]: [number, number]) => {
+    const { measurer } = (window as unknown as Global).KntntEngagementMetrics
+    let letters = 0
+    for (const { node, letters: count, credited } of measurer.inspect().text) {
+      const rect = node.getBoundingClientRect()
+      for (const [start, end] of credited) {
+        const inside =
+          Math.min(rect.top + end * rect.height, bottom) -
+          Math.max(rect.top + start * rect.height, top)
+        if (inside > 0) letters += (inside / rect.height) * count
+      }
+    }
+    return letters
+  }, band)
+}
+
+/** The box of the element that `selector` matches, as `[top, bottom]` in window coordinates. */
+export async function box(page: Page, selector: string): Promise<[number, number]> {
+  return page.$eval(selector, (node) => {
+    const rect = node.getBoundingClientRect()
+    return [rect.top, rect.bottom] as [number, number]
+  })
 }
 
 /** Seconds that reading `letters` takes at the default reading speed. */

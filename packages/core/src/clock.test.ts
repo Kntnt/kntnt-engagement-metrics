@@ -24,6 +24,7 @@ const at = (seconds: number, moment: Partial<Moment> = {}): Moment => ({
   scrollY: 0,
   windowHeight: 1000,
   maxScroll: 5000,
+  covered: [],
   ...moment,
 })
 
@@ -170,6 +171,23 @@ describe('settle', () => {
     const clock = started([text(0, 100, 100)], { readingZone: 0.5, scrollY: 500 })
     expect(clock.zone).toEqual([250, 750])
   })
+
+  it('credits nothing under a covered strip, and the text there once uncovered', () => {
+    // A header covers the top half of the element, 0–50 in the window.
+    const clock = started([text(0, 100, 100)], { covered: [[0, 50]] })
+    settle(clock, at(60, { covered: [[0, 50]] }))
+    expect(clock.texts[0]?.credited).toEqual([[0.5, 1]])
+    expect(metrics(clock).readingTime).toBe(5)
+    expect(clock.stoppedBy).toBe('zone-empty')
+    // The header is gone at 60 s.
+    settle(clock, at(60))
+    expect(clock.stoppedBy).toBeNull()
+    settle(clock, at(62))
+    expect(clock.texts[0]?.credited.map(([s, e]) => [s, round(e)])).toEqual([
+      [0, 0.2],
+      [0.5, 1],
+    ])
+  })
 })
 
 describe('nextEvent', () => {
@@ -186,8 +204,16 @@ describe('nextEvent', () => {
     expect(nextEvent(clock, speed)).toBe(500)
   })
 
+  it('is an event that comes only while the clock runs, such as a covered-text check, if earlier', () => {
+    const clock = started([text(0, 100, 100)])
+    expect(nextEvent(clock, speed, 3000)).toBe(3000)
+    expect(nextEvent(clock, speed, 20_000)).toBe(10_000)
+    const fast = started([text(0, 100, 100)], { fastScrollUntil: 500 })
+    expect(nextEvent(fast, speed, 300)).toBe(500)
+  })
+
   it('never comes while the clock is stopped', () => {
-    expect(nextEvent(started([text(0, 100, 100)], { visible: false }), speed)).toBe(
+    expect(nextEvent(started([text(0, 100, 100)], { visible: false }), speed, 3000)).toBe(
       Number.POSITIVE_INFINITY,
     )
     expect(nextEvent(started([text(2000, 100, 100)]), speed)).toBe(Number.POSITIVE_INFINITY)

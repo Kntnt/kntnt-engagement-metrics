@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, type Mock, spyOn } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test'
 import { createMeasurer } from './measurer.js'
 
 // jsdom has no layout, so these tests cover only the wiring. Everything that
@@ -232,6 +232,143 @@ describe('presence', () => {
     expect(measurer.inspect().stoppedBy).toBe('absent')
     document.dispatchEvent(new Event('pointermove'))
     expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    measurer.stop()
+  })
+})
+
+describe('covered text', () => {
+  // jsdom has neither layout nor hit testing. The title is put at 100–140 in
+  // the window and the body at 160–260, and elementFromPoint answers from
+  // those boxes and from a banner over 0–150 while it is shown. The page
+  // cannot scroll, so the zone is the whole window. At 60 letters per minute,
+  // a letter a second, the 8 letters of the body last 8 s.
+  const boxes: Record<string, [number, number]> = { title: [100, 140], body: [160, 260] }
+  let banner: boolean
+  let now: number
+  let visibility: DocumentVisibilityState
+  let timer: (() => void) | undefined
+  let delay: number | undefined
+  let stubs: { mockRestore(): void }[]
+  const hit = mock((_x: number, y: number): Element | null => {
+    if (banner && y < 150) return document.getElementById('banner')
+    for (const [id, [top, bottom]] of Object.entries(boxes)) {
+      if (y >= top && y < bottom) return document.getElementById(id)
+    }
+    return document.body
+  })
+
+  beforeEach(() => {
+    banner = true
+    now = 0
+    visibility = 'visible'
+    timer = undefined
+    delay = undefined
+    hit.mockClear()
+    document.body.appendChild(document.createElement('div')).id = 'banner'
+    document.elementFromPoint = hit
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+    stubs = [
+      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(performance, 'now').mockImplementation(() => now),
+      spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const [top, bottom] = boxes[this.id] ?? [0, 0]
+        return { top, height: bottom - top, left: 200, width: 600 } as DOMRect
+      }),
+      // The single timer is captured, so that a test fires it by hand.
+      spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
+        timer = callback
+        delay = ms
+        return 0
+      }) as unknown as typeof setTimeout),
+    ]
+  })
+
+  afterEach(() => {
+    for (const stub of stubs) stub.mockRestore()
+    delete (document as Partial<Document>).elementFromPoint
+    delete (document as { visibilityState?: unknown }).visibilityState
+  })
+
+  const measuring = () => {
+    const measurer = createMeasurer({ readingSpeed: 60 })
+    measurer.start()
+    return measurer
+  }
+
+  /** The credited shares of the title and the body, rounded. */
+  const credited = (measurer: ReturnType<typeof createMeasurer>) =>
+    measurer
+      .inspect()
+      .text.map((text) => text.credited.map((part) => part.map((n) => Math.round(n * 1e6) / 1e6)))
+
+  it('checks at start, and lists the covered strips in inspect(), frozen', () => {
+    const measurer = measuring()
+    const { covered } = measurer.inspect()
+    expect(covered).toEqual([[100, 140]])
+    expect(Object.isFrozen(covered)).toBe(true)
+    expect(Object.isFrozen(covered[0])).toBe(true)
+    measurer.stop()
+  })
+
+  it('checks again every coverageInterval while the clock runs, settling first', () => {
+    const measurer = measuring()
+    // The body lasts 8 s, so the timer is set for the check at 3 s.
+    expect(delay).toBe(3000)
+    banner = false
+    now = 2999
+    expect(measurer.inspect().covered).toEqual([[100, 140]])
+    now = 3000
+    timer?.()
+    expect(measurer.inspect().covered).toEqual([])
+    // The 3 s before the check went to the body, because the title was
+    // covered until then. The time after it goes to the title, which
+    // comes first.
+    now = 5000
+    expect(credited(measurer)).toEqual([[[0, 0.4]], [[0, 0.375]]])
+    measurer.stop()
+  })
+
+  it('does not check on its own while the clock is stopped', () => {
+    const measurer = measuring()
+    window.dispatchEvent(new Event('blur'))
+    expect(measurer.inspect().stoppedBy).toBe('absent')
+    hit.mockClear()
+    now = 60_000
+    measurer.getMetrics()
+    expect(hit).not.toHaveBeenCalled()
+    measurer.stop()
+  })
+
+  it('checks when a scroll ends and when the window changes size, also while stopped', () => {
+    const measurer = measuring()
+    window.dispatchEvent(new Event('blur'))
+    banner = false
+    window.dispatchEvent(new Event('scrollend'))
+    expect(measurer.inspect().covered).toEqual([])
+    banner = true
+    window.dispatchEvent(new Event('resize'))
+    expect(measurer.inspect().covered).toEqual([[100, 140]])
+    measurer.stop()
+  })
+
+  it('never checks while the page is hidden', () => {
+    visibility = 'hidden'
+    const measurer = measuring()
+    window.dispatchEvent(new Event('scrollend'))
+    window.dispatchEvent(new Event('resize'))
+    now = 60_000
+    measurer.getMetrics()
+    expect(hit).not.toHaveBeenCalled()
+    expect(measurer.inspect().covered).toEqual([])
+    // Shown again, the clock runs, and a check is long overdue.
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(measurer.inspect().covered).toEqual([[100, 140]])
     measurer.stop()
   })
 })
