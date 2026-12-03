@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { Config, Inspection, Metrics } from '../../packages/core/src/types.js'
+import type { Config, Inspection, Metrics, Report } from '../../packages/core/src/types.js'
 
 /** The defaults the scenarios rely on, from docs/api-contracts.md. */
 export const readingSpeed = 1100
@@ -7,9 +7,20 @@ export const readingZone = 0.667
 
 interface Global {
   KntntEngagementMetrics: {
-    measurer: { getMetrics(): Metrics; inspect(): Inspection }
+    measurer: {
+      getMetrics(): Metrics
+      inspect(): Inspection
+      subscribe(receiver: (report: Report) => void): () => void
+    }
   }
   setVisibility(state: DocumentVisibilityState): void
+  received: Received[]
+}
+
+/** A report as the page received it: by a `subscribe()` receiver, or as a DOM event. */
+export interface Received {
+  readonly via: 'receiver' | 'event'
+  readonly report: Report
 }
 
 export interface OpenOptions {
@@ -61,6 +72,49 @@ export async function metrics(page: Page): Promise<Metrics> {
     (window as unknown as Global).KntntEngagementMetrics.measurer.getMetrics(),
   )
 }
+
+/**
+ * Records every report from now on, both by a `subscribe()` receiver and as
+ * the DOM events on document, in the order they arrive. Reading the record
+ * with received() does not settle the measurer, so it shows exactly what the
+ * timer and the page's own events emitted.
+ */
+export async function record(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const global = window as unknown as Global
+    const log: Received[] = []
+    global.received = log
+    global.KntntEngagementMetrics.measurer.subscribe((report) =>
+      log.push({ via: 'receiver', report }),
+    )
+    for (const type of ['milestone', 'summary']) {
+      document.addEventListener(`kntnt-engagement-metrics:${type}`, (event) =>
+        log.push({ via: 'event', report: (event as CustomEvent<Report>).detail }),
+      )
+    }
+  })
+}
+
+/** What record() has recorded so far. */
+export async function received(page: Page): Promise<Received[]> {
+  return page.evaluate(() => (window as unknown as Global).received)
+}
+
+/**
+ * The reports that the receiver got, as `metric value` for milestones and
+ * `summary seconds` for summaries, which reads well in a failure.
+ */
+export async function reports(page: Page): Promise<string[]> {
+  return (await received(page))
+    .filter(({ via }) => via === 'receiver')
+    .map(({ report }) => name(report))
+}
+
+/** A report as `metric value` or `summary seconds`. */
+export const name = (report: Report): string =>
+  report.type === 'milestone'
+    ? `${report.metric} ${report.value}`
+    : `summary ${report.addedReadingTime}`
 
 /** An inspection, with each text element's node replaced by its id. */
 export type PageInspection = Omit<Inspection, 'text'> & {
