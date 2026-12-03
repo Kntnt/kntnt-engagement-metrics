@@ -247,6 +247,13 @@ const hud = (page: Page) =>
     ])
   }, shadowRoots)
 
+/** The reports the HUD lists. */
+const listed = (page: Page) =>
+  page.evaluate((key) => {
+    const root = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)]?.[0]
+    return [...(root?.querySelectorAll('li') ?? [])].map((item) => item.textContent)
+  }, shadowRoots)
+
 test('in inspect mode the layer and the HUD appear, drawn from inspect()', async ({ page }) => {
   await addScripts(page, [inspector])
   // The cookie banner covers the bottom of the zone.
@@ -291,5 +298,167 @@ test('in inspect mode the layer and the HUD appear, drawn from inspect()', async
     .reverse()
     .slice(0, 5)
   expect(latest.length).toBeGreaterThan(0)
-  expect(await shown(page)).toEqual(expect.arrayContaining(latest))
+  expect(await listed(page)).toEqual(latest)
+})
+
+/** Where the HUD's slider with this name is on the page: its middle. */
+async function slider(page: Page, name: string): Promise<{ x: number; y: number }> {
+  const middle = await page.evaluate(
+    ([key, name]) => {
+      const root = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)]?.[0]
+      const label = [...(root?.querySelectorAll('label') ?? [])].find(
+        (label) => label.firstChild?.textContent === name,
+      )
+      const rect = label?.querySelector('input')?.getBoundingClientRect()
+      return rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    },
+    [shadowRoots, name] as const,
+  )
+  if (!middle) throw new Error(`No slider "${name}"`)
+  return middle
+}
+
+/** Moves the slider with this name to its end, `End`, or its start, `Home`, with the keyboard. */
+async function slide(page: Page, name: string, to: 'End' | 'Home'): Promise<void> {
+  const { x, y } = await slider(page, name)
+  // A click moves the slider to where it lands, and focuses it.
+  await page.mouse.click(x, y)
+  await page.keyboard.press(to)
+}
+
+test("the page's own elements keep their attributes and inline styles", async ({ page }) => {
+  // Each element's attributes and inline style, read before the overlay
+  // attaches at DOMContentLoaded, and every change made to them later.
+  await page.addInitScript(() => {
+    const tag = 'kntnt-engagement-metrics-overlay'
+    const snapshot = () =>
+      [...document.querySelectorAll(`:not(${tag})`)].map((node) => [
+        node.localName,
+        ...[...node.attributes].map(({ name, value }) => `${name}=${value}`),
+        (node as HTMLElement).style?.cssText ?? '',
+      ])
+    const changes: string[] = []
+    const record = window as unknown as Record<string, unknown>
+    record.snapshot = snapshot
+    record.changes = changes
+    document.addEventListener('DOMContentLoaded', () => {
+      record.before = snapshot()
+      const ours = (node: Node) => node.nodeName.toLowerCase() === tag
+      new MutationObserver((mutations) => {
+        for (const { type, target, attributeName, addedNodes, removedNodes } of mutations) {
+          const nodes = [...addedNodes, ...removedNodes]
+          // The overlay adds its own element, and only that, and hides and
+          // shows it.
+          if (ours(target) || (nodes.length && nodes.every(ours))) continue
+          changes.push(`${type} ${target.nodeName} ${attributeName}`)
+        }
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      })
+    })
+  })
+  await addScripts(page, [inspector])
+  await open(page, 'article')
+
+  await page.clock.runFor(30_000)
+  await scrollTo(page, 900)
+  await page.clock.runFor(30_000)
+  await slide(page, 'Reading zone', 'End')
+  await page.keyboard.press('Control+Shift+KeyD')
+  await page.keyboard.press('Control+Shift+KeyD')
+  await page.clock.runFor(30_000)
+
+  const { before, after, changes } = await page.evaluate(() => {
+    const record = window as unknown as Record<string, () => unknown>
+    return { before: record.before, after: record.snapshot?.(), changes: record.changes }
+  })
+  expect((await inspect(page)).letters.credited).toBeGreaterThan(0)
+  expect(after).toEqual(before)
+  expect(changes).toEqual([])
+})
+
+test('the sliders change the configuration', async ({ page }) => {
+  await addScripts(page, [inspector])
+  await open(page, 'article')
+  const settings = async () => {
+    const { readingSpeed, readingZone, scrollSpeed } = (await inspect(page)).config
+    return { readingSpeed, readingZone, scrollSpeed }
+  }
+  expect(await settings()).toEqual({ readingSpeed: 1100, readingZone: 0.667, scrollSpeed: 50 })
+
+  await slide(page, 'Reading speed', 'End')
+  await slide(page, 'Reading zone', 'Home')
+  await slide(page, 'Scroll speed', 'End')
+  expect(await settings()).toEqual({ readingSpeed: 3000, readingZone: 0.1, scrollSpeed: 1000 })
+  expect(await shown(page)).toEqual(
+    expect.arrayContaining(['3000 letters/min', '10 %', '1000 px/s']),
+  )
+
+  // The layer shows the new zone at once: the whole window.
+  await slide(page, 'Reading zone', 'End')
+  expect((await inspect(page)).config.readingZone).toBe(1)
+  const { height } = page.viewportSize() ?? { height: 0 }
+  expectSame((await drawn(page)).zone, [0, height])
+})
+
+test('closing the overlay with the hotkey stops its updates', async ({ page }) => {
+  await addScripts(page, [inspector])
+  await open(page, 'article')
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+  // Counts the overlay's calls to inspect() and the changes in its shadow root.
+  await page.evaluate((key) => {
+    const record = window as unknown as Record<string, number> & {
+      KntntEngagementMetrics: { measurer: Measurer }
+    }
+    record.inspected = 0
+    record.changed = 0
+    const { measurer } = record.KntntEngagementMetrics
+    const inspect = measurer.inspect
+    measurer.inspect = () => {
+      record.inspected++
+      return inspect()
+    }
+    const root = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)]?.[0]
+    new MutationObserver((mutations) => {
+      record.changed += mutations.length
+    }).observe(root as Node, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+  }, shadowRoots)
+  /** The calls and changes since the last time this was asked. */
+  const updates = () =>
+    page.evaluate(() => {
+      const record = window as unknown as Record<string, number>
+      const counts = { inspected: record.inspected, changed: record.changed }
+      record.inspected = 0
+      record.changed = 0
+      return counts
+    })
+  const visible = () =>
+    page.evaluate(() =>
+      document.querySelector('kntnt-engagement-metrics-overlay')?.checkVisibility(),
+    )
+
+  await page.clock.runFor(1000)
+  const { inspected, changed } = await updates()
+  expect(inspected).toBe(4)
+  expect(changed).toBeGreaterThan(0)
+
+  await page.keyboard.press('Control+Shift+KeyD')
+  expect(await visible()).toBe(false)
+  await updates()
+  await page.clock.runFor(10_000)
+  expect(await updates()).toEqual({ inspected: 0, changed: 0 })
+
+  await page.keyboard.press('Control+Shift+KeyD')
+  expect(await visible()).toBe(true)
+  await page.clock.runFor(1000)
+  // Once at opening, then every 250 ms.
+  expect((await updates()).inspected).toBe(5)
 })
