@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>How Do You Know If Anyone Actually Reads What You Publish?</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Mona+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,500&display=swap" rel="stylesheet">
+  <!-- The core, with its defaults, and the overlay in inspect mode. Neither needs an inline script. -->
+  <script src="packages/core/dist/kntnt-engagement-metrics.min.js" defer></script>
+  <script src="packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js" defer></script>
   <style>
     *,
     *::before,
@@ -18,7 +18,6 @@
 
     :root {
       --color-bg: #faf8f4;
-      --color-bg-warm: #f5f1ea;
       --color-text: #2c2825;
       --color-text-secondary: #6b6259;
       --color-accent: #9e4a3c;
@@ -27,9 +26,10 @@
       --color-rule-light: #e8e3db;
       --color-code-bg: #eee9e2;
 
-      --font-display: 'Instrument Serif', 'Georgia', serif;
-      --font-sans: 'Mona Sans', 'Helvetica Neue', 'Arial', sans-serif;
-      --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+      /* The fonts already on the visitor's device: the demo loads nothing from other sites. */
+      --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+      --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
       --content-width: 680px;
       --wide-width: 780px;
@@ -37,7 +37,6 @@
 
     html {
       font-size: 18px;
-      scroll-behavior: smooth;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
     }
@@ -56,9 +55,8 @@
     body > header {
       max-width: var(--wide-width);
       margin: 0 auto;
-      padding: 1.5rem 1.5rem;
+      padding: 1.5rem;
       text-align: center;
-      font-family: var(--font-sans);
       font-size: 0.78rem;
       font-weight: 600;
       letter-spacing: 0.18em;
@@ -67,12 +65,16 @@
       border-bottom: 1px solid var(--color-rule-light);
     }
 
-    /* ── Article header ── */
+    /* ── Article ── */
+
+    article {
+      max-width: var(--content-width);
+      margin: 0 auto;
+      padding: 0 1.5rem 6rem;
+    }
 
     article > header {
-      max-width: var(--wide-width);
-      margin: 0 auto;
-      padding: 4rem 1.5rem 3rem;
+      padding: 4rem 0 3rem;
       text-align: center;
     }
 
@@ -87,30 +89,23 @@
 
     article > header h1 {
       font-family: var(--font-display);
-      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      font-size: clamp(2.2rem, 5vw, 3.2rem);
       font-weight: 400;
       line-height: 1.18;
-      letter-spacing: -0.01em;
-      color: var(--color-text);
-      margin-bottom: 2rem;
+      margin: 0 auto 2rem;
       max-width: 16em;
-      margin-left: auto;
-      margin-right: auto;
     }
 
     .standfirst {
       font-family: var(--font-display);
       font-size: clamp(1.1rem, 2.5vw, 1.3rem);
-      font-weight: 400;
       font-style: italic;
       line-height: 1.7;
       color: var(--color-text-secondary);
-      max-width: 38em;
       margin: 0 auto 2.5rem;
     }
 
     .byline {
-      font-family: var(--font-sans);
       font-size: 0.78rem;
       font-weight: 500;
       font-style: normal;
@@ -124,67 +119,49 @@
       text-decoration: none;
     }
 
-    .byline a:hover {
-      border-bottom: 1px solid var(--color-accent);
-    }
-
     article > header hr {
-      display: block;
-      width: 100%;
-      max-width: var(--content-width);
       height: 1px;
       background: var(--color-rule);
-      margin: 3rem auto 0;
+      margin-top: 3rem;
       border: none;
     }
 
-    /* ── Article body ── */
-
-    article {
-      max-width: var(--content-width);
-      margin: 0 auto;
-      padding: 0 1.5rem 6rem;
-    }
-
-    article > header {
-      max-width: none;
-      padding-left: 0;
-      padding-right: 0;
-    }
-
-    article p {
+    article p,
+    article li {
       font-size: 1.05rem;
       line-height: 1.82;
-      margin-bottom: 1.5rem;
-      font-feature-settings: 'kern' 1, 'liga' 1;
     }
 
-    /* Drop cap on first body paragraph */
-    article section:first-of-type p:first-of-type::first-letter {
-      font-family: var(--font-display);
-      font-weight: 400;
-      font-size: 3.8em;
-      float: left;
-      line-height: 0.78;
-      padding-right: 0.08em;
-      margin-top: 0.08em;
-      color: var(--color-accent);
+    article p,
+    article ul {
+      margin-bottom: 1.5rem;
+    }
+
+    article ul {
+      padding-left: 1.4rem;
+    }
+
+    article li + li {
+      margin-top: 0.5rem;
     }
 
     article h2 {
-      font-family: var(--font-sans);
-      font-size: clamp(1.5rem, 3.5vw, 2rem);
+      font-size: clamp(1.4rem, 3.5vw, 1.85rem);
       font-weight: 600;
       line-height: 1.3;
-      color: var(--color-text);
       margin-top: 3.5rem;
       margin-bottom: 1.5rem;
-      position: relative;
     }
 
-    /* Subtle ornamental separator before each section */
-    article section + section {
-      padding-top: 2rem;
+    article blockquote {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      font-style: italic;
+      line-height: 1.6;
+      color: var(--color-accent);
+      border-left: 3px solid var(--color-accent-muted);
+      padding-left: 1.25rem;
+      margin: 2rem 0;
     }
 
     article section + section::before {
@@ -193,31 +170,23 @@
       width: 40px;
       height: 1px;
       background: var(--color-rule);
-      margin: 0 auto 2rem;
+      margin: 2rem auto 0;
     }
 
-    /* Last paragraph in the article — a closing flourish */
-    article section:last-of-type p:last-of-type {
-      font-style: italic;
-      color: var(--color-text-secondary);
-    }
-
-    /* ── Links ── */
-
-    article a {
+    article a,
+    body > footer a {
       color: var(--color-accent);
       text-decoration: none;
       border-bottom: 1px solid var(--color-accent-muted);
-      transition: border-color 0.2s;
     }
 
-    article a:hover {
+    article a:hover,
+    body > footer a:hover {
       border-color: var(--color-accent);
     }
 
-    /* ── Inline code ── */
-
-    code {
+    code,
+    kbd {
       font-family: var(--font-mono);
       font-size: 0.85em;
       background: var(--color-code-bg);
@@ -232,6 +201,9 @@
       margin: 0 auto;
       padding: 2rem 1.5rem 4rem;
       text-align: center;
+      font-size: 0.8rem;
+      color: var(--color-text-secondary);
+      line-height: 1.6;
     }
 
     body > footer::before {
@@ -243,26 +215,6 @@
       margin: 0 auto 2rem;
     }
 
-    body > footer p {
-      font-family: var(--font-sans);
-      font-size: 0.8rem;
-      color: var(--color-text-secondary);
-      line-height: 1.6;
-    }
-
-    body > footer a {
-      color: var(--color-accent);
-      text-decoration: none;
-      border-bottom: 1px solid var(--color-accent-muted);
-      transition: border-color 0.2s;
-    }
-
-    body > footer a:hover {
-      border-color: var(--color-accent);
-    }
-
-    /* ── Responsive ── */
-
     @media (max-width: 640px) {
       html {
         font-size: 16px;
@@ -272,24 +224,10 @@
         padding: 3rem 0 2rem;
       }
 
-      article > header::before {
-        margin-bottom: 2rem;
-      }
-
       article {
         padding: 0 1.25rem 4rem;
       }
-
-      article h2 {
-        margin-top: 2.5rem;
-      }
-
-      article section:first-of-type p:first-of-type::first-letter {
-        font-size: 3.2em;
-      }
     }
-
-    /* ── Selection ── */
 
     ::selection {
       background: var(--color-accent-muted);
@@ -308,7 +246,7 @@
 
       <header>
         <h1>How Do You Know If Anyone Actually Reads What You Publish?</h1>
-        <p class="standfirst">Every analytics platform tells you how many people visited a page. None of them tells you how many people read it. The difference matters more than most publishers realise &ndash; and a small open-source library called Kntnt Engagement Metrics sets out to close that gap. Here is how it works, and why it is running on this very page.</p>
+        <p class="standfirst">Every analytics tool tells you how many people opened a page. None of them tells you how many people read it. Kntnt Engagement Metrics, a small open-source library, estimates how long a visitor read and how much of the text, and it is measuring you on this page right now.</p>
         <address class="byline">
           <a rel="author" href="https://www.kntnt.se/">Thomas Barregren</a>
         </address>
@@ -316,185 +254,128 @@
       </header>
 
       <section>
-        <h2>What page views actually measure</h2>
+        <h2>What you see on this page</h2>
 
-        <p>Web analytics tools &ndash; Google Analytics, Matomo, Adobe Analytics and their many competitors &ndash; are built around a simple event: a page was loaded. From that event they derive page views, unique visitors, sessions, bounce rates and time on page. These numbers are useful for understanding traffic patterns, but they say nothing about what happened after the page appeared on screen.</p>
+        <p>This page runs the library with its default settings, together with its overlay, a tool for developers that shows the measurement as it happens. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> to hide or show it.</p>
 
-        <p>Time on page, which might seem like a proxy for reading, is particularly misleading. Most analytics platforms calculate it as the difference between the timestamp of one page view and the next. If a visitor reads an article for eight minutes and then closes the browser, the time on page is recorded as zero &ndash; because there was no subsequent page view to compare against. The metric systematically undercounts engaged readers and overcounts casual visitors who click through to another page quickly.</p>
+        <ul>
+          <li>The blue band across the middle of the window is the reading zone. Only text inside it can earn reading time.</li>
+          <li>Each piece of text has an orange outline. The parts of it that turn green have been credited: they have earned their reading time.</li>
+          <li>Red hatching marks covered text, which the page shows under something else, such as a banner. This page has none, so you will not see it here.</li>
+          <li>The panel in the corner shows the three numbers the library measures, whether the clock is running and why it is stopped, and the latest reports. Its sliders change the reading speed, the size of the reading zone and the speed at which scrolling counts as fast.</li>
+        </ul>
 
-        <p>Bounce rate has a similar problem. A visitor who arrives, reads the entire article carefully, finds exactly what they were looking for and leaves is recorded as a bounce &ndash; indistinguishable from someone who landed on the wrong page and left immediately.</p>
-
-        <p>The result is a measurement system that conflates attention with presence. Being on a page is not the same as reading it.</p>
+        <p>Read on at your usual pace and watch the text turn green. Then try scrolling fast, or switch to another tab and come back, and watch the clock stop.</p>
       </section>
 
       <section>
-        <h2>Scroll depth: a step in the right direction</h2>
+        <h2>What page views measure</h2>
 
-        <p>The industry&rsquo;s most common attempt to get closer to actual engagement is scroll depth tracking. The idea is straightforward: if a visitor scrolls to the bottom of the page, they probably read it. Many analytics setups fire events at 25&nbsp;%, 50&nbsp;%, 75&nbsp;% and 100&nbsp;% scroll depth.</p>
+        <p>Web analytics tools are built around one event: a page was loaded. From it they derive page views, visitors, sessions, bounce rates and time on page. These numbers describe traffic well, but they say nothing about what happened after the page appeared on the screen.</p>
 
-        <p>This is better than page views alone, but it has an obvious limitation. Scrolling and reading are different activities. A visitor can flick to the bottom of a 3,000-word article in two seconds without reading a single paragraph. Conversely, someone reading a short article that fits entirely above the fold never scrolls at all &ndash; yet they may read every word.</p>
+        <p>Time on page is a poor stand-in for reading. A visitor who reads for eight minutes and then closes the tab may be recorded with no time at all, and a visitor who opens a page and walks away may be recorded with half an hour. Being on a page is not the same as reading it.</p>
 
-        <p>Scroll depth measures movement through a page. It does not measure attention to the content on that page. The two happen to correlate in some cases, but the correlation is weak enough to be unreliable for editorial decisions.</p>
-
-        <p>What would be needed is a way to observe which parts of the page the visitor actually pauses on &ndash; and for how long.</p>
+        <p>Scroll depth gets a little closer. But a visitor can flick to the bottom of a long article in two seconds without reading a word, and a reader of a short page may read every word without scrolling at all.</p>
       </section>
 
       <section>
-        <h2>A different approach: timing what is visible</h2>
+        <h2>Measuring the text, not the page</h2>
 
-        <p>Kntnt Engagement Metrics takes a different path. Rather than measuring where the visitor scrolls or how long they stay, it measures how long each piece of content remains visible in the browser viewport &ndash; and whether the visitor is actually pausing to look at it.</p>
+        <p>The library asks a different question: how much of the text could the visitor have read, given what was on the screen and for how long? It cannot see where anyone is looking, so it never tries to say which paragraphs were read. Instead it gives an estimate with a ceiling: it never counts more than the text the visitor could have read.</p>
 
-        <p>The core idea rests on a reasonable assumption: if a paragraph is fully visible on screen and the visitor is not scrolling, there is a good chance they are reading it. The longer the paragraph remains visible and stationary, the higher the probability. This is not a certainty &ndash; someone might stare out of the window while a paragraph sits on screen &ndash; but it is the closest approximation available without eye-tracking hardware.</p>
+        <blockquote>Text can only be read while it is on the screen, and a person can only read so fast.</blockquote>
 
-        <p>The library distinguishes between two behaviours. Reading means the visitor pauses on content long enough to plausibly consume it. Scanning means the visitor scrolls content into view but moves on without pausing. From these two behaviours it derives two continuous metrics, each on a scale from 0 to 1: a reading ratio and a scanning ratio. Together, they paint a far more detailed picture than page views, bounce rate or scroll depth alone.</p>
-
-        <p>The following sections explain how each part of this process works &ndash; enough to understand the library without reading the source code.</p>
+        <p>Three rules carry the model. Only text in the reading zone can earn reading time. Every letter earns it at most once, at the reading speed. And the clock runs only while the visitor is present, is not scrolling fast, and has text in the zone that has not yet earned its time.</p>
       </section>
 
       <section>
-        <h2>Finding text to measure</h2>
+        <h2>The reading zone</h2>
 
-        <p>When the library starts, it searches the page for all HTML elements that match a CSS selector. The default is <code>p</code>, which targets every paragraph element, but the selector is configurable. A publisher measuring an article page might use <code>article :is(h1, h2, h3, p, ul, ol)</code> to include headings and lists within the article element.</p>
+        <p>The reading zone is the middle two thirds of the window. At the top of the page the zone reaches the top edge of the window, and at the bottom of the page it reaches the bottom edge, because otherwise a title at the very top or the last lines at the very bottom could never be read.</p>
 
-        <p>If an exclusion selector has been configured, any element inside an excluded area &ndash; a sidebar, a footer, a table of contents &ndash; is filtered out. Elements that are hidden (zero height) or contain no text are also discarded. The remaining elements form the content that will be measured, in the order they appear on the page.</p>
+        <p>Within the zone, reading time goes to the text that has not yet earned it, from the top down. When all the text in the zone has been credited, the clock stops, and it starts again when new text enters the zone. A visitor who opens an article and walks away is therefore credited with at most one zone of text, about 20 to 50 seconds depending on the screen, not with the whole article.</p>
+
+        <p>The cap is deliberately cautious. A reader who is slower than the reading speed is under-counted. An inflated number would be worse than a cautious one.</p>
       </section>
 
       <section>
-        <h2>A countdown timer for each element</h2>
+        <h2>Letters and the reading speed</h2>
 
-        <p>Each element gets its own countdown timer. The timer&rsquo;s duration is calculated from the element&rsquo;s character count and a configurable reading speed, expressed in characters per minute. Research shows that readers of text written with the Latin alphabet typically spend between 42 and 45&nbsp;milliseconds per character, regardless of language and text difficulty. That translates to roughly 1&nbsp;330&ndash;1&nbsp;430 characters per minute. The default of 1&nbsp;380 characters per minute is the midpoint of that range. A paragraph with 690 characters, for example, gets a 30-second timer. This represents the library&rsquo;s estimate of how long an average reader needs to read that particular element.</p>
+        <p>Text is measured in letters: letters and digits, but not spaces or punctuation. A letter with an accent counts as one, and so does a Korean syllable block. Each letter earns its reading time once, at the reading speed.</p>
 
-        <p>The reading speed can be changed at runtime. When it is, the library recalibrates every timer while preserving its current progress &ndash; there is no reset, no lost state. An element that was 60&nbsp;% read remains 60&nbsp;% read, but the remaining time adjusts to reflect the new speed.</p>
+        <p>The default reading speed is 1100 letters per minute. It comes from Brysbaert&rsquo;s review of 190 studies, which found that adults read English non-fiction silently at about 238 words per minute, with 4.6 letters per word. The same value fits other languages in Latin, Cyrillic and Greek script within about 20&nbsp;%, which is no more than the difference between readers.</p>
+
+        <p>Other scripts are read at other rates per letter. A site in Chinese, Japanese, Korean, Arabic or Hebrew sets its own reading speed with one attribute on the script tag. The project&rsquo;s README has a table of typical rates per script, with sources.</p>
       </section>
 
       <section>
-        <h2>Watching what is on screen</h2>
+        <h2>When the clock stops</h2>
 
-        <p>The library uses the browser&rsquo;s built-in <code>IntersectionObserver</code> API to monitor which elements are visible in the viewport and how much of each element is showing. The observer reports changes at five thresholds &ndash; 0&nbsp;%, 25&nbsp;%, 50&nbsp;%, 75&nbsp;% and 100&nbsp;% visibility &ndash; so the library always has a reasonably precise picture of how much of an element the visitor can see.</p>
+        <p>The clock runs only while the visitor is present. That means the page is visible, and the window either has focus or has been used since it lost focus. Many people keep an article in a window beside their work, and scroll it without clicking it first, so using the page counts as being there.</p>
 
-        <p>This approach is efficient. The browser itself handles the geometry calculations on its compositor thread, rather than the library polling element positions on every frame. The library simply receives a callback when a visibility boundary is crossed.</p>
+        <p>The clock also stops while the visitor scrolls fast: at 50 pixels per second or more, averaged over at least 200 milliseconds. It starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly.</p>
 
-        <p>The library also records which parts of the content have been inside the viewport, whether or not the visitor stopped to read them. This is the scanning depth: how many pixels of the content, from the top of the first paragraph to the bottom of the last, have been in view. Scanning depth only increases &ndash; scrolling back up does not reduce it.</p>
+        <p>There is no idle timeout. A visitor who sits still is not assumed to be gone; the reading zone is what stops the clock once its text has been read.</p>
       </section>
 
       <section>
-        <h2>The reading model</h2>
+        <h2>Covered text</h2>
 
-        <p>Five times per second, the library runs a measurement tick. Each tick looks for the topmost element that is visible and has not yet been fully read, and advances that element&rsquo;s countdown timer. Only one element advances per tick. This models a human reader who finishes one paragraph before moving to the next.</p>
+        <p>Text under something else on the page cannot be read. Typical examples are a fixed header that the text slides under, a banner at the bottom of the window, a cookie notice or a pop-up. The library asks the browser what is on top at points every 20 pixels down the middle of each piece of text in the zone. Where the answer is not the text itself, that strip counts as covered and earns nothing.</p>
 
-        <p>There is one important constraint: reading progress cannot exceed the element&rsquo;s visible boundary. If only half of a paragraph is on screen, the timer advances until 50&nbsp;% of the estimated reading time has elapsed, then waits. Once the visitor scrolls to reveal more of the element, the timer continues. This prevents counting text as read when it is not yet visible.</p>
-
-        <p>If the visitor scrolls past a paragraph without pausing, the timer for that element never advances &ndash; or advances only partially. The library moves on to the next visible element. If the visitor later scrolls back up, reading resumes from where it left off. Progress is never lost.</p>
+        <p>The check runs when a scroll ends, when the window changes size, and every three seconds while the clock runs or while covered text is all that stops it. So text under a closed pop-up starts to earn reading time a moment after the pop-up is gone.</p>
       </section>
 
       <section>
-        <h2>Pausing during scrolling and tab switches</h2>
+        <h2>Three numbers</h2>
 
-        <p>While the visitor is actively scrolling, reading timers do not advance. The library detects scrolling by measuring scroll speed; once the speed drops below a threshold and remains low for 50 milliseconds, reading resumes. This is the mechanism that distinguishes scanning from reading: a visitor who scrolls steadily through the page produces a high scanning ratio but a low reading ratio, while a visitor who pauses on each paragraph produces high values for both.</p>
+        <p>From all this the library keeps three numbers for each page view:</p>
 
-        <p>Timers also pause whenever the browser tab is hidden. If a visitor switches to another tab for five minutes, those five minutes are not counted as reading time. The Page Visibility API provides this signal, and the library&rsquo;s tick loop is automatically suspended by the browser when the tab is not visible.</p>
+        <ul>
+          <li><strong>Reading time:</strong> the seconds the clock has run, that is the time the visitor is estimated to have spent reading the text.</li>
+          <li><strong>Reading ratio:</strong> the share of the text&rsquo;s letters that have been credited.</li>
+          <li><strong>Scroll depth:</strong> how far down the text the visitor has seen, as the share of the text&rsquo;s letters above the lowest point that has been inside the window.</li>
+        </ul>
+
+        <p>All three are measured on the text alone. A long header, a comment section or a large footer changes none of them. A visitor with a scroll depth of 95&nbsp;% and a reading ratio of 3&nbsp;% scrolled through the article without reading it. One with 50&nbsp;% and 45&nbsp;% read the first half carefully and left.</p>
       </section>
 
       <section>
-        <h2>Computing the metrics</h2>
+        <h2>From numbers to reports</h2>
 
-        <p>After each tick, the library computes a snapshot of aggregate metrics from all tracked elements. Two of these metrics are the most immediately useful. The reading ratio is the fraction of the page&rsquo;s text content estimated to have been read &ndash; each element contributes its character count multiplied by its timer&rsquo;s progress, and the sum is divided by the total character count across all elements. The scanning ratio is the share of the content that has been in view. A page whose content fits on the screen has a scanning ratio of 1 from the start.</p>
+        <p>Nothing is reported until the visitor has read for 10 seconds. In Matomo every event counts as an interaction, so without this rule hardly any visit would be a bounce. With it, a bounce still means that the visitor did not read.</p>
 
-        <p>A reading ratio of 0.02 and a scanning ratio of 0.95 means the visitor scrolled through nearly the entire page without pausing. A reading ratio of 0.85 and a scanning ratio of 0.90 means they read most of the content carefully. A reading ratio of 0.45 and a scanning ratio of 0.50 means they read the first half and left. Each of these patterns is invisible to traditional analytics but clearly distinguishable with engagement metrics.</p>
+        <p>After that the library reports milestones, each once per page view: 10, 30, 60, 120 and 300 seconds of reading time; 25, 50, 75 and 90&nbsp;% reading ratio; and 25, 50, 75 and 100&nbsp;% scroll depth. Each time the page is hidden, for example when the visitor switches tabs or leaves, it also reports a summary: the whole seconds of reading time added since the previous summary. Summed, the summaries give the page view&rsquo;s exact reading time, even when the visitor leaves and comes back.</p>
 
-        <p>The snapshot also includes the raw values behind those ratios: reading time (estimated seconds of actual reading so far), content time (the total time it would take to read everything), reading length and content length (characters read versus total characters) and scanning depth and content depth (pixels of content that have been in view versus the content&rsquo;s total height). These are available to any code that registers as a listener.</p>
+        <p>The library itself sends nothing anywhere. It hands its reports to add-ons and dispatches them as events on the page. The add-ons for Matomo and Google Analytics&nbsp;4 pass them on to the analytics tool already on the page, with names such as <code>read 30s</code> and <code>scroll 75%</code> in Matomo and <code>read_30s</code> and <code>scroll_75pct</code> in GA4. A few lines of script are enough to send them to any other tool.</p>
       </section>
 
       <section>
-        <h2>Connecting to analytics platforms</h2>
+        <h2>Installed with a script tag</h2>
 
-        <p>Measuring engagement in the browser is only half the problem. The data also needs to reach whatever analytics system the publisher uses, so it can be analysed alongside traffic data, conversion events and other metrics.</p>
+        <p>A site installs the library with script tags and nothing else. Settings, such as the reading speed, are attributes on the tag, so a site with a strict Content Security Policy needs no inline script. Sites that use a bundler can import the packages from npm instead.</p>
 
-        <p>Kntnt Engagement Metrics handles this through a listener interface. The core library emits a metrics snapshot on every measurement tick &ndash; roughly five times per second. Any piece of code that implements a simple <code>update</code> method can subscribe to these snapshots and do whatever it wants with the data.</p>
-
-        <p>The project ships with two ready-made listeners as separate packages: one for Matomo and one for Google Analytics 4. Both follow the same pattern. They define a set of configurable thresholds and fire an analytics event the first time each threshold is crossed. Each threshold fires exactly once per page visit, so a fully engaged reader generates a handful of events rather than a continuous stream.</p>
-
-        <p>The two add-ons ship with different default thresholds. The Matomo add-on fires reading events at every ten percentage points (10&nbsp;%, 20&nbsp;%, 30&nbsp;% and so on up to 100&nbsp;%), while the GA4 add-on uses a sparser set (10&nbsp;%, 25&nbsp;%, 50&nbsp;%, 75&nbsp;%, 90&nbsp;% and 100&nbsp;%). Both use the same scanning thresholds: 25&nbsp;%, 50&nbsp;%, 75&nbsp;% and 100&nbsp;%. The difference reflects the platforms&rsquo; different constraints. A self-hosted Matomo instance has no event quotas and no sampling &ndash; more granular data is simply better. GA4&rsquo;s free tier, by contrast, applies sampling at high event volumes, enforces daily event quotas and limits the number of custom dimensions per property. Fewer thresholds reduce the risk of hitting those limits. Both sets of thresholds are configurable &ndash; these are defaults for sites that do not specify their own.</p>
-
-        <p>The Matomo add-on pushes events via Matomo&rsquo;s <code>_paq</code> array and can optionally set custom dimension values for reading ratio, scanning ratio and reading time. The GA4 add-on calls <code>gtag()</code> with custom event names. Both auto-detect whether their respective analytics tracker is present on the page and log a warning to the browser console if it is not &ndash; without throwing errors or breaking anything.</p>
-
-        <p>Because the listener interface is open, building an integration for a different analytics platform is a matter of writing a small class that receives metrics snapshots and translates them into the appropriate API calls. The core library does not need to know or care which analytics system is on the other end.</p>
+        <p>This page has exactly two tags: one for the library and one for the overlay. The overlay is a developer tool. It belongs on a page like this one, or on a staging site, and never in production.</p>
       </section>
 
       <section>
-        <h2>When the measuring stops</h2>
+        <h2>Small, cheap and harmless</h2>
 
-        <p>Once every element has been fully read and all the content has been in view, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page. There is nothing left to measure.</p>
-      </section>
+        <p>The library is under 5&nbsp;KB compressed and has no dependencies. It runs no loop. Between events, reading time simply grows, so the library works out when the next thing will happen, such as the text in the zone running out or a milestone being reached, and sets a single timer for it. On a long article where nobody does anything, it may use at most 10 milliseconds of processor time in the first half minute, and every change to the code is checked against that limit. While the page is hidden it does nothing at all.</p>
 
-      <section>
-        <h2>The overlay: seeing engagement in real time</h2>
+        <p>It reads the positions of the text in one batch, when sizes change, and asks what covers the text only in its covered-text check. Its scroll listener only does arithmetic, and every listener is passive, so it cannot make scrolling stutter.</p>
 
-        <p>The page you are reading right now does not use Matomo or Google Analytics. Instead, it uses a third add-on called the overlay, which visualises the measurement process directly in the browser.</p>
+        <p>It defines one global name, never throws an error into the page, writes no styles, makes no network requests and stores nothing: no cookies and no local storage. The add-ons never load an analytics tool and never touch consent; that is left to the analytics tool. What reaches the tool is a handful of numbers per page view, and in Matomo the page&rsquo;s title as the event name.</p>
 
-        <p>The overlay serves two purposes. It is a demonstration tool &ndash; a way to see the library in action and verify that its assumptions about reading behaviour are reasonable. And it is a diagnostic tool &ndash; useful during development for calibrating the reading speed parameter and checking that the measurement algorithm behaves as expected on different page layouts.</p>
-
-        <p>When the overlay is active, each tracked paragraph on the page gets a coloured outline. Blue means the element has not yet been scrolled into view. Gold, with a gradient showing progress, means the element is currently visible and its reading timer is advancing. Red means the element was previously visible but has scrolled out of view before being fully read. Green means the timer has completed &ndash; the element has been visible and stationary for long enough to count as read.</p>
-
-        <p>In one corner of the screen, a small panel displays live metrics: reading percentage, scanning percentage, the number of elements in each state and an interactive reading speed control. The speed control is a slider (100&ndash;3,000 characters per minute) and numeric input that adjusts the assumed reading speed in real time. Move it up, and the timers require less time per element; move it down, and they require more. Because the timers preserve their current progress when recalibrated, the effect is immediate and smooth.</p>
-
-        <p>The overlay panel uses Shadow DOM, which means its styles are completely isolated from the rest of the page. It cannot be affected by the page&rsquo;s CSS, and it cannot affect the page&rsquo;s layout. Pressing <code>Ctrl+Shift+D</code> (configurable) toggles the overlay on and off.</p>
-
-        <p>Try scrolling this page at different speeds and watch the colours change. Pause on a paragraph and observe the gold gradient creeping forward. Switch to another tab and come back &ndash; the timers will have paused while you were away. This is the measurement algorithm made visible.</p>
-      </section>
-
-      <section>
-        <h2>Why the library loads fast</h2>
-
-        <p>Web performance is a constant concern for publishers. Every additional script competes for bandwidth and processing time, and visitors on slow connections or older devices feel the impact most.</p>
-
-        <p>The core library is 5.0 KB minified &ndash; small enough to load in a single TCP round trip on most connections. The overlay add-on, which includes all its CSS and HTML generation code, adds 6.9 KB. The Matomo and GA4 add-ons are 1.2 KB and 1.4 KB respectively. A typical production deployment &ndash; the core plus one analytics add-on &ndash; weighs under 6.5 KB. For comparison, a single medium-resolution JPEG image on most web pages is ten to fifty times that size.</p>
-
-        <p>This small footprint is a direct consequence of a strict design rule: the core library has zero runtime dependencies. No utility libraries, no framework code, no polyfills. Every byte in the bundle is code that the library itself needs.</p>
-      </section>
-
-      <section>
-        <h2>Why it will not slow down the page</h2>
-
-        <p>Size is only one dimension of performance. A small script that monopolises the browser&rsquo;s main thread can still degrade the user experience. Kntnt Engagement Metrics is designed to avoid this.</p>
-
-        <p>The measurement loop runs on a plain timer, one tick every 200 milliseconds, so the browser&rsquo;s main thread wakes five times a second rather than on every screen refresh. Each tick does the minimum possible work: it finds the one element that needs advancing, and updates a single timer with basic arithmetic. No DOM reads happen during the tick. The browser&rsquo;s own compositor thread handles visibility detection through the <code>IntersectionObserver</code> API, which is vastly more efficient than polling element positions with <code>getBoundingClientRect()</code> on every frame.</p>
-
-        <p>All scroll and touch event listeners are registered with the <code>{ passive: true }</code> flag. This tells the browser that the listener will not call <code>preventDefault()</code>, allowing the browser to handle scrolling on a separate thread without waiting for JavaScript to respond. The practical effect is that the library cannot introduce scroll jank &ndash; the stuttering, laggy scrolling that some poorly written tracking scripts cause.</p>
-
-        <p>When the browser tab is hidden, the library&rsquo;s visibility handler stops the loop, and it starts again when the visitor returns. A page opened in a background tab does not start measuring until it is first shown. No CPU cycles are spent on a tab the visitor is not looking at.</p>
-      </section>
-
-      <section>
-        <h2>Why it will not break anything</h2>
-
-        <p>A tracking library that crashes the page or interferes with other scripts is worse than no tracking at all. Kntnt Engagement Metrics takes several precautions to ensure it stays contained.</p>
-
-        <p>Every call to a registered listener is wrapped in a <code>try/catch</code> block. If an analytics add-on throws an error &ndash; perhaps because the analytics platform&rsquo;s script failed to load &ndash; the error is caught, logged to the console as a warning, and the remaining listeners continue to receive updates. A broken add-on cannot take down the core measurement loop, and a broken measurement loop cannot take down the page.</p>
-
-        <p>Invalid CSS selectors passed to the configuration are caught and handled with a warning rather than an exception. Missing analytics trackers (a page where Matomo or <code>gtag.js</code> is not loaded) produce a console warning, not a crash. The library treats every external dependency &ndash; the DOM, the analytics platform, the add-ons &ndash; as potentially unreliable and handles failures gracefully.</p>
-
-        <p>The overlay&rsquo;s user interface is rendered inside a Shadow DOM boundary, which provides complete style isolation in both directions. The page&rsquo;s CSS cannot leak into the overlay, and the overlay&rsquo;s CSS cannot affect the page. This eliminates an entire category of visual bugs that can occur when injecting UI elements into arbitrary web pages.</p>
-
-        <p>Private class fields (using JavaScript&rsquo;s native <code>#</code> syntax rather than TypeScript&rsquo;s <code>private</code> keyword) ensure that the library&rsquo;s internal state cannot be accidentally modified by other scripts on the page. The public API surface is deliberately small: a handful of methods on the measurer object, and that is all.</p>
-      </section>
-
-      <section>
-        <h2>Why it is not a security risk</h2>
-
-        <p>The library runs entirely in the visitor&rsquo;s browser. It does not send data to any server on its own &ndash; that is the job of whichever analytics add-on is configured, using the analytics platform&rsquo;s own established channels. The core library makes no network requests of any kind.</p>
-
-        <p>It does not read cookies, access <code>localStorage</code>, collect personal information or fingerprint the browser. It observes two things: which content elements are visible in the viewport, and whether the page is being scrolled. These are the same observations that any <code>IntersectionObserver</code>-based lazy-loading image script makes.</p>
-
-        <p>The source code is published under the MIT licence by Kntnt Sweden AB. MIT is one of the most permissive open-source licences: anyone can use, modify and redistribute the code, including in commercial products, with no obligation beyond preserving the copyright notice. The full source &ndash; TypeScript, tests, build configuration, documentation &ndash; is available for inspection on GitHub.</p>
+        <p>In browsers older than about two years it measures nothing and raises no error. The analytics tool still counts the visit; only the reading data is missing.</p>
       </section>
 
       <section>
         <h2>Where to find it</h2>
 
-        <p>The source code, documentation and issue tracker are at <a href="https://github.com/Kntnt/kntnt-engagement-metrics">github.com/Kntnt/kntnt-engagement-metrics</a>. The repository includes detailed technical specifications covering the measurement algorithm, the public API, coding conventions, the add-on development guide and the testing strategy. The packages are published on npm under the <code>@kntnt</code> scope.</p>
+        <p>The source, the documentation and the specification are at <a href="https://github.com/Kntnt/kntnt-engagement-metrics">github.com/Kntnt/kntnt-engagement-metrics</a>, and the packages are on npm under the <code>@kntnt</code> scope. The library is open source under the MIT licence and used at your own risk.</p>
 
-        <p>Anyone who publishes content on the web and wants to understand whether that content is being read &ndash; not just visited &ndash; now has a tool that attempts to answer that question as honestly as the constraints of a web browser allow. It is small, it is fast, it is cautious, and it shows its working. The overlay on this page is the proof.</p>
+        <p>If you have read this far at your usual pace, the panel in the corner should show a reading ratio near 100&nbsp;%. If it is much lower, you read faster than 1100 letters a minute, or you skimmed. Telling those apart from careful reading is what the library is for.</p>
       </section>
 
     </article>
@@ -503,14 +384,6 @@
   <footer>
     <p>Built with <a href="https://github.com/Kntnt/kntnt-engagement-metrics">Kntnt Engagement Metrics</a> &middot; MIT Licence &middot; Kntnt Sweden AB</p>
   </footer>
-
-  <script src="packages/core/dist/kntnt-engagement-metrics.min.js"></script>
-  <script src="packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js"></script>
-  <script>
-    const measurer = KntntEngagementMetrics.start({ selector: 'article p' })
-    KntntEngagementMetrics.measurer = measurer
-    KntntEngagementMetrics.overlay.register()
-  </script>
 
 </body>
 </html>
