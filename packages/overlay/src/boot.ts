@@ -34,6 +34,8 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   const controller = new AbortController()
   let overlay: Overlay | undefined
   const attach = () => {
+    // Whichever event comes first attaches, once.
+    controller.abort()
     const namespace = page.KntntEngagementMetrics
     // The brand, not mere truthiness, tells the core's namespace from an
     // element with id="KntntEngagementMetrics" (DOM clobbering).
@@ -43,15 +45,16 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
     }
     overlay = registerOverlay(namespace.measurer, { mode: mode as OverlayOptions['mode'], hotkey })
   }
-  // Waiting until the document has been parsed lets the core's tag come
-  // after this one: deferred scripts have all run by then.
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attach, {
-      once: true,
-      signal: controller.signal,
-    })
-  } else {
+  // The core's tag may come after this one. Every tag without async has run
+  // by DOMContentLoaded, including deferred ones, which run after parsing
+  // while the document is still "interactive". An async tag may run after
+  // DOMContentLoaded, in that same state; only load is left to wait for.
+  if (document.readyState === 'complete') {
     attach()
+  } else {
+    const { signal } = controller
+    document.addEventListener('DOMContentLoaded', attach, { signal })
+    window.addEventListener('load', attach, { signal })
   }
   return () => {
     controller.abort()

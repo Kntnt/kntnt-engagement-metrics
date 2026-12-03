@@ -80,14 +80,37 @@ describe('boot', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('waits until the document has been parsed, so the core may load later', () => {
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'loading' })
+  /** Pretends the document is in this ready state. */
+  const readyState = (state: DocumentReadyState) =>
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => state })
+
+  // A tag in the head runs while the document loads, and a deferred tag
+  // runs after it has been parsed, but both before DOMContentLoaded, so
+  // the core's tag may come after either.
+  for (const state of ['loading', 'interactive'] as const) {
+    it(`run while the document is ${state}, waits for DOMContentLoaded and the core`, () => {
+      readyState(state)
+      run(script({ 'data-mode': 'check' }))
+      expect(hosts()).toHaveLength(0)
+      loadCore()
+      document.dispatchEvent(new window.Event('DOMContentLoaded'))
+      expect(hosts()).toHaveLength(1)
+      expect(buttons()).toEqual(['Start'])
+      // The load event that follows adds nothing.
+      window.dispatchEvent(new window.Event('load'))
+      expect(hosts()).toHaveLength(1)
+      expect(warn).not.toHaveBeenCalled()
+    })
+  }
+
+  // An async tag may run after DOMContentLoaded, when only load is left.
+  it('run after DOMContentLoaded, shows the overlay at load', () => {
+    readyState('interactive')
+    loadCore()
     run(script({ 'data-mode': 'check' }))
     expect(hosts()).toHaveLength(0)
-    loadCore()
-    document.dispatchEvent(new window.Event('DOMContentLoaded'))
+    window.dispatchEvent(new window.Event('load'))
     expect(hosts()).toHaveLength(1)
-    expect(buttons()).toEqual(['Start'])
   })
 
   it('without the core, warns once and shows nothing', () => {
