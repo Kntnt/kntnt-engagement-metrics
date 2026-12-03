@@ -1,5 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import type { Config, Measurer, Metrics } from '@kntnt/engagement-metrics'
+import { afterEach, beforeEach, describe, expect, it, jest, spyOn } from 'bun:test'
+import type {
+  Config,
+  Inspection,
+  Measurer,
+  Metrics,
+  MilestoneReport,
+  Report,
+} from '@kntnt/engagement-metrics'
 import { registerOverlay } from './overlay.js'
 
 // The overlay renders in a closed shadow root, which the page cannot reach.
@@ -37,6 +44,14 @@ const result = () =>
     .filter(shown)
     .map((term) => [term.textContent, term.nextElementSibling?.textContent])
 
+/** Presses `code` with Ctrl+Shift, or with the modifiers given; returns whether it was cancelled. */
+const key = (code: string, modifiers = { ctrlKey: true, shiftKey: true }) => {
+  const init = { code, bubbles: true, cancelable: true, ...modifiers }
+  const event = new window.KeyboardEvent('keydown', init)
+  document.body.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 /** Settings as a measurer reports them in inspect(). */
 const config: Config = {
   root: null,
@@ -55,14 +70,46 @@ const config: Config = {
   observe: false,
 }
 
-/** A measurer whose metrics the test sets. Check mode reads only these and the settings. */
+/**
+ * A measurer whose metrics and clock the test sets. It records what the
+ * overlay asks of it: inspections, settings and receivers. Its inspection
+ * has no text and no zone, because jsdom has no layout to draw them on.
+ */
 function fakeMeasurer() {
-  const state = { metrics: { readingTime: 0, readingRatio: 0, scrollDepth: 0 } as Metrics }
+  const state = {
+    metrics: { readingTime: 0, readingRatio: 0, scrollDepth: 0 } as Metrics,
+    clock: 'running' as Inspection['clock'],
+    stoppedBy: null as Inspection['stoppedBy'],
+    config,
+    /** How many times inspect() has been called. */
+    inspected: 0,
+    /** Every configure() call. */
+    configured: [] as Partial<Config>[],
+    receivers: new Set<(report: Report) => void>(),
+  }
   const measurer = {
     getMetrics: () => state.metrics,
-    inspect: () => ({ metrics: state.metrics, config }),
+    inspect: (): Inspection => {
+      state.inspected++
+      const { metrics, clock, stoppedBy, config } = state
+      const zone = { top: 0, bottom: 0 }
+      const letters = { total: 0, credited: 0 }
+      return { metrics, clock, stoppedBy, zone, covered: [], text: [], letters, config }
+    },
+    configure: (input: Partial<Config>) => {
+      state.configured.push(input)
+      state.config = { ...state.config, ...input }
+    },
+    subscribe: (receiver: (report: Report) => void) => {
+      state.receivers.add(receiver)
+      return () => state.receivers.delete(receiver)
+    },
   } as unknown as Measurer
-  return { measurer, state }
+  /** Emits a report to the receivers, as the core does. */
+  const emit = (report: Report) => {
+    for (const receiver of state.receivers) receiver(report)
+  }
+  return { measurer, state, emit }
 }
 
 /** Gives the page a clipboard, or takes it away with `undefined`. */
@@ -182,6 +229,169 @@ describe('check mode', () => {
   }
 })
 
+describe('inspect mode', () => {
+  // The overlay updates on a timer of its own.
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  /** The reports the HUD lists. */
+  const listed = () => [...shadow().querySelectorAll('li')].map((item) => item.textContent)
+
+  const zero: Metrics = { readingTime: 0, readingRatio: 0, scrollDepth: 0 }
+
+  /** A milestone report, as the core emits it. */
+  const milestone = (metric: MilestoneReport['metric'], value: number): Report => ({
+    type: 'milestone',
+    metric,
+    value,
+    metrics: zero,
+  })
+
+  it('is the default, and shows the metrics and the clock in a HUD', () => {
+    const { measurer, state } = fakeMeasurer()
+    state.metrics = { readingTime: 12.34, readingRatio: 0.456, scrollDepth: 0.625 }
+    destroy = registerOverlay(measurer).destroy
+    expect(result()).toEqual([
+      ['Reading time', '12.3 s'],
+      ['Reading ratio', '46 %'],
+      ['Scroll depth', '63 %'],
+      ['Clock', 'running'],
+    ])
+  })
+
+  it('says why the clock is stopped', () => {
+    const { measurer, state } = fakeMeasurer()
+    state.clock = 'stopped'
+    state.stoppedBy = 'fast-scroll'
+    destroy = registerOverlay(measurer, { mode: 'inspect' }).destroy
+    expect(result().at(-1)).toEqual(['Clock', 'stopped (fast-scroll)'])
+  })
+
+  it('lists the latest reports, newest first', () => {
+    const { measurer, emit } = fakeMeasurer()
+    destroy = registerOverlay(measurer).destroy
+    expect(listed()).toEqual([])
+    emit(milestone('readingTime', 10))
+    emit(milestone('scrollDepth', 25))
+    emit(milestone('readingRatio', 50))
+    emit({ type: 'summary', addedReadingTime: 12, metrics: zero })
+    emit(milestone('readingTime', 30))
+    emit(milestone('scrollDepth', 50))
+    jest.advanceTimersByTime(250)
+    expect(listed()).toEqual([
+      'Scroll depth 50 %',
+      'Reading time 30 s',
+      'Summary +12 s',
+      'Reading ratio 50 %',
+      'Scroll depth 25 %',
+    ])
+  })
+
+  /** Each slider as [name, the value shown, the slider's value]. */
+  const sliders = () =>
+    [...shadow().querySelectorAll('label')].map((label) => [
+      label.firstChild?.textContent,
+      label.querySelector('output')?.textContent,
+      label.querySelector('input')?.value,
+    ])
+
+  /** Moves the slider with this name to `value`, as a visitor drags it. */
+  const move = (name: string, value: number) => {
+    const label = [...shadow().querySelectorAll('label')].find(
+      (label) => label.firstChild?.textContent === name,
+    )
+    const input = label?.querySelector('input')
+    if (!input) throw new Error(`No slider "${name}"`)
+    input.value = String(value)
+    input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  }
+
+  it('has sliders for reading speed, zone size and scroll speed, set from the settings', () => {
+    destroy = registerOverlay(fakeMeasurer().measurer).destroy
+    expect(sliders()).toEqual([
+      ['Reading speed', '900 letters/min', '900'],
+      ['Reading zone', '50 %', '0.5'],
+      ['Scroll speed', '50 px/s', '50'],
+    ])
+    for (const input of shadow().querySelectorAll('input')) expect(input.type).toBe('range')
+  })
+
+  it('a slider calls configure() with its value, and shows the new setting', () => {
+    const { measurer, state } = fakeMeasurer()
+    destroy = registerOverlay(measurer).destroy
+    move('Reading speed', 1500)
+    move('Reading zone', 0.8)
+    move('Scroll speed', 200)
+    expect(state.configured).toEqual([
+      { readingSpeed: 1500 },
+      { readingZone: 0.8 },
+      { scrollSpeed: 200 },
+    ])
+    expect(sliders().map(([, shown]) => shown)).toEqual(['1500 letters/min', '80 %', '200 px/s'])
+  })
+
+  it('the sliders follow settings changed elsewhere', () => {
+    const { measurer } = fakeMeasurer()
+    destroy = registerOverlay(measurer).destroy
+    measurer.configure({ readingSpeed: 600, readingZone: 1 })
+    jest.advanceTimersByTime(250)
+    expect(sliders().slice(0, 2)).toEqual([
+      ['Reading speed', '600 letters/min', '600'],
+      ['Reading zone', '100 %', '1'],
+    ])
+  })
+
+  it('stops receiving reports when destroyed', () => {
+    const { measurer, state } = fakeMeasurer()
+    const overlay = registerOverlay(measurer)
+    expect(state.receivers.size).toBe(1)
+    overlay.destroy()
+    expect(state.receivers.size).toBe(0)
+  })
+
+  describe('updates', () => {
+    /** The reading time in the HUD, also while the overlay is hidden. */
+    const shownTime = () => shadow().querySelector('dd')?.textContent
+
+    it('every 250 ms while open', () => {
+      const { measurer, state } = fakeMeasurer()
+      destroy = registerOverlay(measurer).destroy
+      state.metrics = { readingTime: 4, readingRatio: 0, scrollDepth: 0 }
+      jest.advanceTimersByTime(249)
+      expect(shownTime()).toBe('0.0 s')
+      jest.advanceTimersByTime(1)
+      expect(shownTime()).toBe('4.0 s')
+      const inspected = state.inspected
+      jest.advanceTimersByTime(1000)
+      expect(state.inspected - inspected).toBe(4)
+    })
+
+    it('not while closed with the hotkey, and at once when opened again', () => {
+      const { measurer, state } = fakeMeasurer()
+      destroy = registerOverlay(measurer).destroy
+      key('KeyD')
+      const inspected = state.inspected
+      state.metrics = { readingTime: 4, readingRatio: 0, scrollDepth: 0 }
+      jest.advanceTimersByTime(5000)
+      expect(state.inspected).toBe(inspected)
+      expect(shownTime()).toBe('0.0 s')
+
+      key('KeyD')
+      expect(shownTime()).toBe('4.0 s')
+      jest.advanceTimersByTime(250)
+      expect(state.inspected).toBe(inspected + 2)
+    })
+
+    it('not after the overlay is destroyed', () => {
+      const { measurer, state } = fakeMeasurer()
+      registerOverlay(measurer).destroy()
+      const inspected = state.inspected
+      jest.advanceTimersByTime(5000)
+      expect(state.inspected).toBe(inspected)
+    })
+  })
+})
+
 describe('options', () => {
   it('an unknown mode warns once and gets the default, inspect mode', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
@@ -206,13 +416,6 @@ describe('rendering', () => {
 })
 
 describe('the hotkey', () => {
-  /** Presses `code` with Ctrl+Shift, or with the modifiers given; returns whether it was cancelled. */
-  const key = (code: string, modifiers = { ctrlKey: true, shiftKey: true }) => {
-    const init = { code, bubbles: true, cancelable: true, ...modifiers }
-    const event = new window.KeyboardEvent('keydown', init)
-    document.body.dispatchEvent(event)
-    return event.defaultPrevented
-  }
   const host = () => document.querySelector<HTMLElement>(tag)
 
   it('Ctrl+Shift+D hides and shows the overlay, and a running check goes on', () => {

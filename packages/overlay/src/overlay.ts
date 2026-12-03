@@ -1,6 +1,7 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
 import { check, checkStyle } from './check.js'
 import { adopt } from './dom.js'
+import { inspector, inspectStyle, type Live } from './inspect.js'
 import { warn } from './warn.js'
 
 /** How the overlay is shown. */
@@ -70,9 +71,14 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
   // Closed, so that the page's scripts cannot reach into the overlay, and
   // the page's styles cannot change it.
   const root = host.attachShadow({ mode: 'closed' })
+  let live: Live | undefined
   if (mode === 'check') {
     adopt(root, style + checkStyle)
     root.append(check(measurer))
+  } else {
+    live = inspector(measurer)
+    adopt(root, style + inspectStyle)
+    root.append(...live.nodes)
   }
   // Hiding keeps the overlay's state, so a running check goes on.
   document.addEventListener(
@@ -82,13 +88,18 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
       // The browser may have its own use for the combination.
       event.preventDefault()
       host.hidden = !host.hidden
+      if (host.hidden) live?.close()
+      else live?.open()
     },
     { signal: controller.signal },
   )
   ;(document.body ?? document.documentElement).append(host)
+  // Opened once in the page, where the layer can find its place.
+  live?.open()
   return {
     destroy() {
       controller.abort()
+      live?.destroy()
       host.remove()
     },
   }
