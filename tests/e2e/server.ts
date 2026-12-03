@@ -18,8 +18,9 @@ const DIST_DIRS = [
   'packages/overlay/dist',
 ]
 
+// The port comes from playwright.config.ts, which gives each checkout its own.
 Bun.serve({
-  port: 3000,
+  port: Number(process.env.E2E_PORT) || 3000,
   async fetch(req) {
     const pathname = new URL(req.url).pathname
 
