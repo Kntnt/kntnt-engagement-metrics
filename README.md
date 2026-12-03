@@ -1,412 +1,359 @@
 # Kntnt Engagement Metrics
 
-A lightweight JavaScript library that measures how deeply users read your content, not just page views. It tracks reading time, scroll depth, and content engagement. There are also add-ons for Google Analytics, Matomo, and visualization.
+A small browser library that estimates how long a visitor actually read a page's text, and how much of it. It reports what it finds to Matomo, to Google Analytics 4, or to any tool you connect with a few lines of script.
 
-## Description
-
-You spend hours crafting content. Your analytics say 5,000 people visited the page. But how many of them actually *read* what you wrote? Your analytics tool can't tell you. It counts pageviews and time on page — but a visitor who scrolls to the bottom in 3 seconds looks the same as one who reads every word for 5 minutes.
-
-Kntnt Engagement Metrics answers the question your analytics can't: **how much of your content did people actually engage with?**
-
-It's a tiny JavaScript library that runs silently on your pages. It watches what visitors do — which paragraphs are visible, how long they linger, how fast they scroll — and from that, it estimates how much they actually read versus how much they merely scrolled past. The results are sent to your analytics platform (Matomo, Google Analytics, or others) so you can see exactly which content truly engages your audience.
-
-The library is open source, lightweight (< 4 KB), has zero dependencies, and is designed to impose near-zero performance overhead on your visitors.
+Your analytics tool counts page views and time on page. A visitor who flicks to the bottom of an article in three seconds and one who reads every word for five minutes look much the same there. This library tells them apart. It runs in the visitor's browser, is under 5 KB compressed, has no dependencies, and sends nothing anywhere by itself.
 
 ## Live demo
 
-**[Try the live demo](https://kntnt.github.io/kntnt-engagement-metrics/)** — a long-read article with the core library and overlay add-on running on it. Scroll and read the article. The overlay colour-codes each paragraph by reading state and shows live metrics in a panel at the bottom-right corner. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> to toggle the overlay on and off.
+**[Try the live demo](https://kntnt.github.io/kntnt-engagement-metrics/).** It is a long article with the library and its overlay running on it. The overlay shows the reading zone as a blue band, colours the text green as it is credited, and shows the metrics and the latest reports in a panel. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> to hide or show it.
 
-You can also run the demo locally by cloning the repository, building the project, and opening `demo.html` in your browser:
+To run the demo locally, build the project and open `demo.html` in your browser:
 
 ```bash
 git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
 cd kntnt-engagement-metrics
 bun install && bun run build
-open demo.html  # or just double-click the file
+open demo.html  # or double-click the file
 ```
 
-## How it works
+## What it measures
 
-The library distinguishes between two behaviours: **reading** (the visitor pauses on content long enough to consume it) and **scanning** (the visitor scrolls content into view but moves on). Here is the process in brief:
+The library measures three things for each page view:
 
-1. The library finds all content elements matching a CSS selector (default: `<p>` tags).
-2. An `IntersectionObserver` tracks which elements are visible in the viewport.
-3. A lightweight tick loop advances reading for one element at a time — the topmost unfinished visible paragraph — modelling a human reader who reads top to bottom. Reading progress within each element is capped at its visible boundary.
-4. Reading timers pause during active scrolling and when the browser tab is hidden.
-5. Metrics are emitted on each tick to registered listeners (analytics add-ons).
+- **Reading time:** the time the visitor is estimated to have spent reading the text, in seconds.
+- **Reading ratio:** the share of the text's letters that have earned their reading time.
+- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window.
 
-The following sections explain each step in detail — enough to understand how the library works without reading the source code.
+All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them.
 
-### Finding text to measure
+### The reading zone
 
-When the library starts, it searches the page for all HTML elements that match a CSS selector — by default all `<p>` tags, but you can configure any selector (for instance `article :is(h1, h2, h3, p, ul, ol)` to include headings and lists). If you have set an `exclude` selector, any element inside an excluded area (a sidebar, a footer, a table of contents) is filtered out. Elements that are hidden or contain no text are also discarded.
+Nobody knows where on the screen a visitor is looking. So the library does not try to say which paragraphs were read. It estimates how much reading time the visitor could have spent, and never counts more than that.
 
-The remaining elements form the content that will be measured, in the order they appear on the page.
+Only text in the **reading zone** can earn reading time. The zone is the middle two thirds of the window. At the top of the page it reaches the top of the window, and at the bottom of the page it reaches the bottom, so that a title at the very top and the last lines at the very bottom can be read too.
 
-### A countdown timer for each element
+Text is measured in **letters**: letters and digits, but not spaces or punctuation. Each letter earns its reading time once, at the **reading speed**, which is 1100 letters per minute by default. Within the zone, the time goes to the text that has not yet earned it, from the top down. Text that has earned its time is **credited**.
 
-Each element gets its own countdown timer. The timer's duration is calculated from the element's character count and the configured reading speed (default: 1 380 characters per minute). A paragraph with 690 characters, for example, gets a 30-second timer. This represents the library's estimate of how long an average reader needs to read that particular element.
+### When the clock runs
 
-### Watching what is on screen
+Reading time is the time a **clock** has run. The clock runs only while all of these hold:
 
-The library uses the browser's built-in `IntersectionObserver` API to monitor which elements are currently visible in the viewport and how much of each element is showing. This is efficient — the browser itself reports visibility changes rather than the library having to check repeatedly.
+- the page is visible;
+- the visitor is present: the window has focus, or the visitor has used the page since it lost focus;
+- the visitor is not scrolling fast, that is at 50 pixels per second or more. The clock starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly;
+- the zone holds text that has not yet been credited.
 
-The library also records which parts of the content have been inside the viewport, whether or not the visitor stopped to read them. This is the scanning depth.
+The last rule is the cap. When all the text in the zone has been credited, the clock stops until new text enters the zone. A visitor who opens an article and walks away is credited with at most one zone of text, about 20 to 50 seconds depending on the screen, not with the whole article. There is no idle timeout: a visitor who sits still is not assumed to be gone.
 
-### The reading model
+The cap is cautious on purpose. A reader who is slower than the reading speed is under-counted, which is better than an inflated number.
 
-Five times per second (every 200 ms), the library runs a measurement tick. Each tick looks for the topmost element that is visible and has not yet been fully read, and advances that element's countdown timer by 0.2 seconds. Only one element advances per tick — this models a human reader who finishes one paragraph before moving to the next.
+### Covered text
 
-There is one important constraint: reading progress cannot exceed the element's visible boundary. If only half of a paragraph is on screen, the timer advances until 50% of the estimated reading time has elapsed, then waits. Once the visitor scrolls to reveal more of the element, the timer continues. This prevents counting text as read when it is not yet visible.
-
-If the visitor scrolls past a paragraph without pausing, the timer for that element never advances (or advances only partially). The library moves on to the next visible element. If the visitor later scrolls back up, reading resumes from where it left off — progress is never lost.
-
-### Pausing during scrolling and tab switches
-
-While the visitor is actively scrolling, reading timers do not advance. The library detects scrolling by measuring scroll speed; once the speed drops below a threshold and remains low for 50 ms, reading resumes. This distinguishes scanning (scrolling through content) from reading (pausing on content).
-
-Timers also pause whenever the browser tab is hidden — if a visitor switches to another tab for five minutes, those five minutes are not counted as reading time.
-
-### Computing the metrics
-
-After each tick, the library computes a snapshot of aggregate metrics from all tracked elements:
-
-- **Reading ratio** — the fraction of all content characters estimated to have been read. Each element contributes its character count multiplied by its timer's progress (0 to 1). Sum those up, divide by the total character count across all elements, and you get a number between 0 and 1. A reading ratio of 0.75 means roughly 75% of the text has been read.
-- **Scanning ratio** — the share of the content that has been inside the viewport at some point. The content runs from the top of the first measured element to the bottom of the last. A visitor who scrolls through all of it reaches a scanning ratio of 1, and so does every visitor to a page whose content fits on the screen.
-- **Reading time** — the total estimated seconds of actual reading so far (the sum of elapsed timer time across all elements).
-- **Content time** — the total estimated time it would take to read everything.
-- **Reading length** and **content length** — characters read and total characters.
-- **Scanning depth** and **content depth** — pixels of the content that have been in view, and the content's total height in pixels.
-
-### When events reach your analytics
-
-The metrics snapshot is passed to all registered add-ons on every tick. The analytics add-ons (Matomo, Google Analytics) do not send an event on every tick — that would flood your analytics platform. Instead, they use configurable thresholds. By default, the Matomo add-on fires reading events at every ten percentage points (10%, 20%, 30%, … 100%), while the GA4 add-on uses a sparser set (10%, 25%, 50%, 75%, 90%, and 100%). Both use the same default scanning thresholds: 25%, 50%, 75%, and 100%.
-
-The defaults differ because the platforms have different constraints. A self-hosted Matomo instance has no event quotas and no sampling, so more granular reporting is simply better. GA4's free tier applies sampling at high event volumes, enforces daily event quotas, and limits the number of custom dimensions per property — fewer thresholds reduce the risk of hitting those limits. Both sets of thresholds are configurable; these are defaults for sites that do not specify their own.
-
-When the reading ratio first crosses a threshold, the add-on fires a single event to your analytics platform — for example, "this visitor has read 25% of the content". Each threshold fires exactly once; subsequent ticks that remain above it do not trigger another event. A fully engaged reader generates a handful of reading events and a few scanning events for the entire page visit.
-
-This incremental reporting also serves as a safeguard against data loss. Browser `unload` and `beforeunload` events are unreliable — especially on mobile, where the browser may close a tab without firing them. Because thresholds are reported as they are crossed during the visit, the analytics platform always has data from the last threshold reached, even if the final update never arrives. A visitor who read 73% of the content and then left has already generated an event at 70%.
-
-### Auto-stop
-
-Once every element has been fully read and all the content has been in view, both the reading ratio and scanning ratio reach 1. The library then stops its measurement loop and releases its observers and event listeners, leaving zero overhead on the page.
-
-For the full algorithm specification, see [`docs/algorithm.md`](docs/algorithm.md). For architecture and design principles, see [`docs/architecture.md`](docs/architecture.md).
-
-## Packages
-
-The library consists of four packages. You need the core package plus at least one add-on to do something useful with the measurements.
-
-| Package | npm | Description |
-|---------|-----|-------------|
-| [`@kntnt/engagement-metrics`](packages/core) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics)](https://www.npmjs.com/package/@kntnt/engagement-metrics) | Core measurement library (zero dependencies) |
-| [`@kntnt/engagement-metrics-matomo`](packages/matomo) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-matomo)](https://www.npmjs.com/package/@kntnt/engagement-metrics-matomo) | Matomo Analytics add-on |
-| [`@kntnt/engagement-metrics-gtag`](packages/gtag) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-gtag)](https://www.npmjs.com/package/@kntnt/engagement-metrics-gtag) | Google Analytics 4 (gtag.js) add-on |
-| [`@kntnt/engagement-metrics-overlay`](packages/overlay) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-overlay)](https://www.npmjs.com/package/@kntnt/engagement-metrics-overlay) | Real-time visual overlay showing measurement in action |
-
-### Core package
-
-The core package is the measurement engine. It discovers content elements on the page, tracks their visibility, runs the reading model described above, and computes engagement metrics after each tick. It has zero runtime dependencies — no frameworks, no libraries, just browser APIs.
-
-The core also provides the API that add-on packages build on. Add-ons implement a `MetricsListener` interface with a single `update(metrics)` method and register themselves with the measurer via `addListener()`. The measurer then calls every registered listener on each tick with a fresh metrics snapshot. Add-ons that need per-element data (like the overlay) can also call `getElements()` to access individual element states.
-
-### Matomo package
-
-The Matomo add-on translates engagement metrics into Matomo tracking events. It registers as a listener on the core measurer and, on each tick, checks whether any reporting threshold has been crossed. When a threshold is reached, it sends a single event via Matomo's standard `_paq.push()` API.
-
-By default, reading events fire at 10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, and 100%. Scanning events fire at 25%, 50%, 75%, and 100%. These thresholds are configurable — the defaults are intentionally granular because a self-hosted Matomo instance has no event quotas or sampling limits. Each threshold fires exactly once per page visit. Scanning events wait for the visitor's first scroll, because Matomo counts every event as an interaction: a scanning event sent at load would mean the visit could never count as a bounce. The add-on also supports Matomo custom dimensions for reading ratio, scanning ratio, and reading time.
-
-### Google Analytics 4 package
-
-The GA4 add-on works the same way as the Matomo add-on, but sends events via the `gtag()` function that Google Analytics 4 uses. Reading events are sent as `engagement_reading` and scanning events as `engagement_scanning` (both names are configurable).
-
-By default, reading events fire at 10%, 25%, 50%, 75%, 90%, and 100%. Scanning events fire at 25%, 50%, 75%, and 100%. These thresholds are configurable — the defaults are sparser than Matomo's because GA4's free tier applies sampling at high event volumes, enforces daily event quotas, and limits the number of custom dimensions per property. Each event includes the threshold percentage, elapsed reading time, and current ratio as event parameters.
-
-### Overlay package
-
-The overlay add-on shows measurement happening in real time, directly on the page. It colour-codes each tracked element by reading state and displays a live metrics panel — useful for understanding what the library measures and for experimenting with different reading speed settings.
-
-**What you see:**
-- **Blue** outline — element not yet scrolled into view
-- **Gold** outline with yellow gradient — element currently being read (gradient shows progress)
-- **Green** outline and background — element fully read
-- **Red** outline — element previously seen but no longer visible (paused)
-
-The HUD panel includes controls for tuning measurement parameters in real time: reading speed (50–5,000 characters per minute), scroll cooldown (0–2,000 ms), and scroll speed threshold (10–500 px/s). Sliders step in fixed increments; numeric inputs accept any value within the range. Toggle the overlay with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>.
-
-## Configuration
-
-All options are optional. The defaults work well for most sites.
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `selector` | `'p'` | CSS selector for content elements |
-| `exclude` | `''` | CSS selector for elements to exclude |
-| `readingSpeed` | `1380` | Average reading speed in characters per minute |
-| `tickInterval` | `200` | Milliseconds between measurement ticks |
-| `observerThresholds` | `[0, 0.1, 0.2, …, 0.9, 1.0]` | Visibility ratios that trigger observer callbacks |
-| `scrollSpeedThreshold` | `200` | Minimum scroll speed (px/sec) to count as scrolling |
-| `scrollCooldown` | `50` | Milliseconds after last scroll before reading resumes |
-
-### Selector
-
-Determines which elements the library measures. The default `'p'` targets all paragraph elements on the page. You can use any valid CSS selector — for instance, `'article :is(h1, h2, h3, p, ul, ol)'` measures headings, paragraphs, and lists inside an `<article>` element.
-
-### Exclude
-
-Filters out elements you do not want measured. An element is excluded if it matches this selector itself or has an ancestor that matches it. For example, `'.sidebar, .footer, .table-of-contents'` excludes any content inside those areas, even if it would otherwise match the `selector`.
-
-When left empty (the default), no elements are excluded.
-
-### Reading speed
-
-The average reading speed in characters per minute. The library uses this to calculate how long a reader needs for each element: an element with 1 380 characters gets a 60-second timer at the default speed.
-
-Research shows that readers of text written with the Latin alphabet typically spend between 42 and 45 milliseconds per character, regardless of language and text difficulty. That translates to roughly 1 330–1 430 characters per minute. The default of 1 380 characters per minute is the midpoint of that range.
-
-You can change the reading speed at runtime via `measurer.setReadingSpeed()`, which recalibrates all timers while preserving current progress. The scroll speed threshold and scroll cooldown are also adjustable at runtime via `measurer.setScrollSpeedThreshold()` and `measurer.setScrollCooldown()`.
-
-### Tick interval
-
-How often (in milliseconds) the library runs its measurement loop. The default of 200 ms means five ticks per second. A lower value makes measurements more responsive but uses slightly more CPU. In practice, 200 ms is fine for virtually all use cases.
-
-### Observer thresholds
-
-The visibility ratios at which the browser's `IntersectionObserver` reports changes. The default `[0, 0.1, 0.2, …, 0.9, 1.0]` means the library is notified at every 10% visibility step. More thresholds give finer-grained tracking but generate slightly more callbacks. This setting rarely needs changing.
-
-### Scroll speed threshold
-
-The minimum scroll speed (in pixels per second) for the library to consider the visitor actively scrolling. While the scroll speed exceeds this threshold, reading timers are paused — the visitor is scanning, not reading. The default of 200 px/sec is a good balance for most content.
-
-### Scroll cooldown
-
-How long (in milliseconds) the library waits after the last scroll event before resuming reading timers. The default of 50 ms means the visitor must stop scrolling for 50 milliseconds before reading is counted again. This prevents brief pauses during a fast scroll from being mistaken for reading.
-
-## Metrics
-
-The library computes these metrics after each measurement tick. They are passed to all registered add-ons and are also available on demand via `measurer.getMetrics()`.
-
-| Metric | Type | Description |
-|--------|------|-------------|
-| `readingTime` | seconds | Estimated time spent reading so far |
-| `contentTime` | seconds | Total estimated reading time for all content |
-| `readingLength` | characters | Estimated number of characters read |
-| `contentLength` | characters | Total characters across all content elements |
-| `scanningDepth` | pixels | Pixels of the content that have been in view |
-| `contentDepth` | pixels | Height of the content, first element to last |
-| `readingRatio` | 0–1 | Fraction of content actually read |
-| `scanningRatio` | 0–1 | Share of the content that has been in view |
-
-### Reading time
-
-The estimated number of seconds the visitor has spent actually reading. This is the sum of elapsed timer time across all tracked elements. A visitor who has read three paragraphs with timers of 20, 15, and 10 seconds has a reading time of 45 seconds.
-
-Note that this is an *estimate* based on character count and configured reading speed — it reflects how long reading the consumed content *should* take, not a direct measurement of time spent on the page.
-
-### Content time
-
-The total estimated time (in seconds) it would take to read all measured content from start to finish. This is the sum of all element timer durations. It serves as the upper bound for reading time.
-
-### Reading length
-
-The estimated number of characters the visitor has read. Each element contributes its character count multiplied by its reading progress (0 to 1). An element with 500 characters at 60% progress contributes 300 characters.
-
-### Content length
-
-The total number of characters across all measured elements. This is a fixed value determined at initialisation. Together with reading length, it gives you the raw numbers behind the reading ratio.
-
-### Scanning depth
-
-How many pixels of the content have been inside the viewport at some point. The content runs from the top of the first measured element to the bottom of the last. This value only increases — scrolling back up does not reduce it. It represents how much of the content the visitor has had in view, regardless of whether they read it.
-
-### Content depth
-
-The height of the content in pixels, from the top of the first measured element to the bottom of the last. Together with scanning depth, it gives you the raw numbers behind the scanning ratio.
-
-### Reading ratio
-
-The fraction of content estimated to have been read, expressed as a number between 0 and 1. It equals `readingLength / contentLength`. A reading ratio of 0.75 means roughly 75% of the text has been read.
-
-This is typically the most useful metric for evaluating content engagement. A high reading ratio means the visitor consumed most of the content; a low ratio suggests they left early or skimmed.
-
-### Scanning ratio
-
-The share of the content that has been inside the viewport at some point, as a number between 0 and 1. It equals `scanningDepth / contentDepth`. A scanning ratio of 1 means all the content has been in view; a page whose content fits on the screen has a scanning ratio of 1 from the start.
-
-Comparing scanning ratio with reading ratio reveals visitor behaviour: a high scanning ratio with a low reading ratio indicates fast scrolling without reading; similar values for both suggest steady, engaged reading.
-
-## Viewing engagement data in your analytics platform
-
-The add-ons send events automatically once installed. This section explains what arrives in your analytics platform and where to find it.
-
-### Matomo
-
-No configuration is needed. Events appear in your Matomo dashboard as soon as visitors start triggering thresholds.
-
-The add-on sends standard Matomo tracking events with this structure:
-
-| Field | Reading events | Scanning events |
-|-------|---------------|-----------------|
-| Category | `Engagement` | `Engagement` |
-| Action | `Reading` | `Scanning` |
-| Name | Threshold reached, e.g. `50%` | Threshold reached, e.g. `75%` |
-| Value | Elapsed reading time (seconds) | Scanning depth (pixels) |
-
-To find the data, go to **Behaviour > Events** in the Matomo dashboard and filter by the category `Engagement`. The Action column separates reading events from scanning events, and the Name column shows which threshold was crossed.
-
-From there you can build segments (for example, visitors whose reading ratio reached at least 50%) or create custom reports that combine engagement data with other dimensions such as traffic source or landing page.
-
-#### Adjusting thresholds
-
-The default thresholds — every ten percentage points for reading and every 25 for scanning — are intentionally granular. If you want even finer steps (for example every five percentage points), you can configure them freely. Matomo has no event quotas or sampling limits, so denser thresholds have no technical cost beyond a marginally larger database.
-
-#### Custom dimensions (optional)
-
-The threshold events tell you that a visitor reached "at least 40%" but not whether the actual value was 41% or 49%. For most distribution analyses this is sufficient. If you need exact values — for example to compute average reading ratio per page or to segment visitors by precise engagement level — you can set up Matomo custom dimensions.
-
-The add-on can send three custom dimension values: reading ratio, scanning ratio, and reading time. Each is updated whenever a threshold event fires, so the final value stored in Matomo reflects the visitor's engagement at the last threshold they crossed.
-
-To set this up:
-
-1. Go to **Administration > Custom Dimensions** in Matomo (if you do not see this menu item, activate the "Custom Dimensions" plugin under Administration > Plugins).
-2. Create three dimensions of type **Action scope** — for example "Reading ratio", "Scanning ratio", and "Reading time".
-3. Note the numeric ID that Matomo assigns to each dimension.
-4. Pass the IDs in the add-on configuration:
-
-```javascript
-registerMatomo(measurer, {
-  readingRatioDimension: 1,   // replace with your actual ID
-  scanningRatioDimension: 2,
-  readingTimeDimension: 3,
-})
-```
-
-Once configured, the exact values appear alongside other dimensions in Matomo's reporting and segmentation tools.
-
-### Google Analytics 4
-
-Events arrive in GA4 immediately, but you need one extra step to make the event parameters available in reports.
-
-The add-on sends two custom event types:
-
-| Event name | Parameters |
-|------------|------------|
-| `engagement_reading` | `percentage`, `reading_time`, `reading_ratio` |
-| `engagement_scanning` | `percentage`, `scanning_depth`, `scanning_ratio` |
-
-GA4 collects the events automatically, but by default it does not include custom parameters in standard reports. To unlock them, register each parameter as a custom dimension:
-
-1. In your GA4 property, go to **Admin > Custom definitions > Custom dimensions**.
-2. Click **Create custom dimension**.
-3. Set the scope to **Event** and enter the parameter name exactly as shown above (e.g. `percentage`, `reading_time`).
-4. Repeat for each parameter you want to use in reports.
-
-Once the dimensions are registered, you can find the data under **Reports > Engagement > Events**, filtered by event name. For more flexible analysis, use **Explore** to build free-form reports that combine engagement parameters with other dimensions such as page path, source/medium, or device category.
-
-#### Adjusting thresholds
-
-The default reading thresholds for GA4 (10%, 25%, 50%, 75%, 90%, 100%) are sparser than the Matomo defaults because GA4's free tier applies sampling at high event volumes, enforces daily event quotas, and limits the number of custom dimensions per property. If your site has moderate traffic (under 25 million events per month), you can safely add denser thresholds — for example the same ten-percentage-point steps that the Matomo add-on uses. If you start seeing "(other)" in your reports, you have hit a cardinality limit and should reduce the number of unique values.
-
-#### Key events, audiences, and BigQuery (optional)
-
-Three GA4 features can add value beyond basic event reporting:
-
-**Key events.** Mark one of the engagement events as a key event (formerly called a "conversion"). For example, mark `engagement_reading` with the condition that `percentage` is 50 or higher. Every visitor who reads at least half the content then counts as a conversion, letting you see which traffic sources and campaigns drive engaged readers — not just clicks.
-
-**Audiences.** Under Admin > Audiences, create an audience such as "visitors who triggered engagement_reading with percentage ≥ 75". This gives you a segment of deep readers that you can use for remarketing or comparative analysis.
-
-**BigQuery export.** If your GA4 property is linked to BigQuery, all event parameters land in the raw data automatically, free from the reporting interface's cardinality and sampling limits. You can run SQL queries against exact values, compute averages, and build custom visualisations without any additional configuration in the add-on.
+Text under something else on the page cannot be read, so it earns nothing. Examples are a fixed header the text slides under, a banner at the bottom of the window, a cookie notice and a pop-up. The library asks the browser what is on top at points down the middle of the text in the zone. It checks when a scroll ends, when the window changes size, and every three seconds while the clock runs or while covered text is all that stops it.
 
 ## Installation
 
-All packages are published on [npm](https://www.npmjs.com/) under the `@kntnt` scope. You need the core package plus at least one add-on.
+### Script tags
 
-### Using a bundler (ESM)
+Put the files on your own server and load them with script tags. Load the core and the add-on for each analytics tool on the page. The order does not matter, and no inline script is needed.
 
-If your project uses a bundler (Vite, webpack, Parcel, or similar), install the packages as dependencies:
-
-```bash
-npm install @kntnt/engagement-metrics
-npm install @kntnt/engagement-metrics-gtag    # for Google Analytics 4
-npm install @kntnt/engagement-metrics-matomo   # for Matomo
-npm install @kntnt/engagement-metrics-overlay  # for the visual overlay
+```html
+<script src="/js/kntnt-engagement-metrics.min.js" defer></script>
+<!-- For Matomo: -->
+<script src="/js/kntnt-engagement-metrics-matomo.min.js" defer></script>
+<!-- For Google Analytics 4: -->
+<script src="/js/kntnt-engagement-metrics-gtag.min.js" defer></script>
 ```
 
-Then import and use them in your code:
+The core starts by itself once the page has been parsed. The add-ons use the analytics tool already on the page: they never load it and never touch consent. How each add-on sends its events, and how to read them in the tool, is in its own README:
 
-```js
-import { createMeasurer } from '@kntnt/engagement-metrics'
-import { registerGtag } from '@kntnt/engagement-metrics-gtag'
+- [Matomo add-on](packages/matomo/README.md)
+- [Google Analytics 4 add-on](packages/gtag/README.md)
 
-const measurer = createMeasurer({
-  selector: 'p',     // measure all <p> elements
-  readingSpeed: 1380, // characters per minute
-})
+Settings are `data-` attributes on the core's script tag. All are optional, and they are listed under [Settings](#settings):
 
-registerGtag(measurer, {
-  readingThresholds: [10, 25, 50, 75, 100],
-})
-
-measurer.start()
+```html
+<script src="/js/kntnt-engagement-metrics.min.js"
+        data-reading-speed="1000"
+        data-exclude=".related, .comments"
+        data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"
+        defer></script>
 ```
 
-### Using script tags (IIFE)
+Load the files as classic scripts, with or without `defer` or `async`, not with `type="module"`: each file reads its settings from its own script tag while it runs.
 
-Each package also ships a pre-built minified IIFE file for direct `<script>` tag inclusion. You can use [unpkg](https://unpkg.com/) or [jsDelivr](https://www.jsdelivr.com/) to load them from a CDN, or download and self-host.
+### Where to get the files
 
-**We recommend self-hosting the files.** A script loaded from a CDN runs with full access to your pages, so you are trusting both the CDN and every future publish of the package. If you load from a CDN, always pin an exact version, as below, so that a new release cannot change what runs on your site without you choosing it:
+**We recommend self-hosting the files.** A script loaded from a CDN runs with full access to your pages, so you would trust both the CDN and every future release of the package. You can get the files in three ways:
+
+- from the release on [GitHub](https://github.com/Kntnt/kntnt-engagement-metrics/releases), where each release has the four files and `SRI.txt` with their hashes;
+- from each npm package's `dist/` directory;
+- by building them yourself, as under [Development](#development).
+
+If you load the files from unpkg or jsDelivr instead, pin an exact version, so that a new release cannot change what runs on your site without your choosing it, and give the hash from the release's `SRI.txt` in `integrity`:
 
 ```html
 <!-- From unpkg -->
-<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" integrity="sha384-R8QivJN4UIb6dgqLx+qOCQYekkPEzypqVLUjFT5HzCLffE3E1BW8rv0bzQyp4l//" crossorigin="anonymous"></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-HOS4U3Nnnn4STO4gB8qFEpRR86dAxDO/bIbCR3zwJkitoXuMT40qzp1Tij4BDfvU" crossorigin="anonymous"></script>
-
-<!-- Or from jsDelivr -->
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" integrity="sha384-R8QivJN4UIb6dgqLx+qOCQYekkPEzypqVLUjFT5HzCLffE3E1BW8rv0bzQyp4l//" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-HOS4U3Nnnn4STO4gB8qFEpRR86dAxDO/bIbCR3zwJkitoXuMT40qzp1Tij4BDfvU" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@2.0.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-matomo@2.0.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@2.0.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
 ```
 
-Then start measurement:
+```html
+<!-- From jsDelivr -->
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@2.0.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-matomo@2.0.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@2.0.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-…" crossorigin="anonymous" defer></script>
+```
+
+### With a bundler
+
+Install the core and the add-ons you need from npm:
+
+```bash
+npm install @kntnt/engagement-metrics @kntnt/engagement-metrics-matomo
+```
+
+Then create a measurer, register the add-ons and start it. The settings have the names in the first column under [Settings](#settings).
+
+```js
+import { createMeasurer } from '@kntnt/engagement-metrics'
+import { registerMatomo } from '@kntnt/engagement-metrics-matomo'
+
+const measurer = createMeasurer({ readingSpeed: 1000 })
+registerMatomo(measurer)
+measurer.start()
+```
+
+### Browsers
+
+The library supports browsers released in about the last two years. In an older browser it measures nothing and raises no error. The analytics tool still counts the visit; only the reading data is missing.
+
+## Settings
+
+| Setting | Data attribute | Default | Meaning |
+|---|---|---|---|
+| `root` | `data-root` | `null` | CSS selector for the text root, the part of the page that holds the text. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
+| `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
+| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
+| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
+| `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred. From 0.1 to 1. |
+| `scrollSpeed` | `data-scroll-speed` | `50` | Pixels per second at or above which scrolling is fast and stops the clock. |
+| `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
+| `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
+| `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported. |
+| `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
+| `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |
+| `scrollDepthMilestones` | `data-scroll-depth-milestones` | `[25, 50, 75, 100]` | Percent. |
+| `observe` | `data-observe` | `false` | Find the text again by itself when text is added inside the text root. Off by default, because ads and other scripts change some pages all the time. |
+
+How to write the attributes:
+
+- **Numbers** are decimal numbers, such as `1000` or `0.5`.
+- **Milestones** are whole numbers separated by spaces, such as `data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"`. Percentages are at most 100.
+- **A boolean** is true when the attribute is present with no value or the value `true`.
+- **`data-start="manual"`** creates the measurer without starting it, so that a script of your own can start it with `KntntEngagementMetrics.measurer.start()`.
+
+An invalid value logs one warning in the console and keeps the default. Nothing throws, because values often come from CMS settings.
+
+## Reading speed per script
+
+The default, 1100 letters per minute, is the rate for English: Brysbaert (2019) found that adults read English non-fiction silently at 238 words per minute, with 4.6 letters per word. It also fits other languages in Latin, Cyrillic and Greek script within about 20 %, which is no more than the difference between readers.
+
+Other scripts are read at other rates per letter. The reading speed is one number per page, so a site in another script sets it with `data-reading-speed`. These are typical rates, in letters per minute as the library counts them, without spaces and punctuation:
+
+| Script or language | Letters per minute, approx. | Basis |
+|---|---|---|
+| English (the default) | 1100 | [Brysbaert 2019](https://doi.org/10.1016/j.jml.2019.104047): 238 words per minute × 4.6 letters |
+| Other languages in Latin, Cyrillic or Greek script | 1000–1300, within ±20 % of English | MECO ([2022](https://doi.org/10.3758/s13428-021-01772-6), [2025](https://doi.org/10.1038/s41597-025-05453-3)): Russian 1.16 and Greek 0.93 × English |
+| Swedish | 1000 | Brysbaert's data: 218 words per minute × 4.61 letters |
+| Hebrew | 850–1050 | MECO: 0.77 × English; Brysbaert: 224 words per minute |
+| Arabic | 850 | Brysbaert: 181 words per minute × 4.7 letters |
+| Korean | 650 syllable blocks | MECO: 0.61 × English |
+| Japanese | 650 characters | [Kobayashi & Kawashima 2018](https://doi.org/10.3169/itej.72.J154) |
+| Chinese | 400–480 characters | MECO: simplified 0.44 and traditional 0.35 × English; Brysbaert: about 390 |
+| Hindi (Devanagari) | 220–300 | MECO: 0.20–0.28 × English. Browsers with Unicode data older than 15.1 count Devanagari letters differently |
+| Thai | no reliable figure | — |
+
+Reading on a screen and on paper do not differ enough to matter here ([Clinton 2019](https://doi.org/10.1111/1467-9817.12269)).
+
+A page that mixes scripts gets one rate: choose the one for most of its text.
+
+## Reports
+
+The library reports what it measures as **reports**, of two kinds: milestones and summaries.
+
+**Nothing is reported before the reporting threshold,** 10 seconds of reading time by default. In Matomo every event counts as an interaction, so without the threshold hardly any visit would be a bounce. With it, a bounce still means that the visitor did not read. When the threshold is reached, every milestone already reached is reported at once.
+
+**A milestone** is reported once per page view, when a metric first reaches it. The defaults are:
+
+- reading time: 10, 30, 60, 120 and 300 seconds;
+- reading ratio: 25, 50, 75 and 90 %;
+- scroll depth: 25, 50, 75 and 100 %.
+
+Reading ratio stops at 90 %, because a reader who is faster than the reading speed rarely gives the last lines their full time. Scroll depth is measured exactly and can reach 100 %.
+
+**A summary** is reported each time the page is hidden, for example when the visitor switches tabs or leaves, if at least one whole second of reading time has been added since the previous summary. It carries those whole seconds. Summed, the summaries of a page view give its reading time, even when the visitor leaves and comes back.
+
+### Names in Matomo and GA4
+
+The add-ons send each report as one event, named after one pattern: a word for the metric, then the value, then the unit. The default milestones give these names:
+
+| Report | Matomo action, in the category `Reading` | GA4 event name |
+|---|---|---|
+| Reading time milestone | `read 10s`, `read 30s`, `read 60s`, `read 120s`, `read 300s` | `read_10s`, `read_30s`, `read_60s`, `read_120s`, `read_300s` |
+| Reading ratio milestone | `read 25%`, `read 50%`, `read 75%`, `read 90%` | `read_25pct`, `read_50pct`, `read_75pct`, `read_90pct` |
+| Scroll depth milestone | `scroll 25%`, `scroll 50%`, `scroll 75%`, `scroll 100%` | `scroll_25pct`, `scroll_50pct`, `scroll_75pct`, `scroll_100pct` |
+| Summary | `read time`, with the added seconds as the event value | `read_time`, with the added seconds in the parameter `read_seconds` |
+
+In Matomo the event name is the page's title, so the events can be broken down by article. In GA4 every event also carries `reading_time` in seconds, and `reading_ratio` and `scroll_depth` in percent, as whole numbers rounded down. One regular expression parses every milestone: `^(read|scroll) (\d+)(s|%)$` in Matomo and `^(read|scroll)_(\d+)(s|pct)$` in GA4.
+
+### Listening for the reports yourself
+
+Every report is also dispatched on `document` as a DOM event, after the receivers registered with `subscribe()` have had it:
+
+| DOM event | `detail` |
+|---|---|
+| `kntnt-engagement-metrics:milestone` | `{ type: 'milestone', metric, value, metrics }` |
+| `kntnt-engagement-metrics:summary` | `{ type: 'summary', addedReadingTime, metrics }` |
+
+- `type` is `milestone` or `summary`.
+- `metric` is `readingTime`, `readingRatio` or `scrollDepth`.
+- `value` is the milestone as configured: seconds for reading time, percent otherwise.
+- `addedReadingTime` is the whole seconds added since the previous summary, at least 1.
+- `metrics` holds the metrics at that moment: `readingTime` in seconds, and `readingRatio` and `scrollDepth` from 0 to 1.
+
+With the DOM events, a few lines send the reports to any tool. This example sends them to Plausible, with the same names as in Matomo:
 
 ```html
 <script>
-  const measurer = KntntEngagementMetrics.start({
-    selector: 'article p',
-    readingSpeed: 1380,
+  document.addEventListener('kntnt-engagement-metrics:milestone', (e) => {
+    const r = e.detail
+    const unit = r.metric === 'readingTime' ? 's' : '%'
+    const word = r.metric === 'scrollDepth' ? 'scroll' : 'read'
+    window.plausible?.(`${word} ${r.value}${unit}`)
   })
-  KntntEngagementMetrics.measurer = measurer
-  KntntEngagementMetrics.gtag.register()
+  document.addEventListener('kntnt-engagement-metrics:summary', (e) => {
+    window.plausible?.('read time', { props: { seconds: e.detail.addedReadingTime } })
+  })
 </script>
 ```
 
-To self-host instead, build the project and copy the files from each package's `dist/` directory:
+On a site with a strict Content Security Policy, put the same code in a file of its own. [The add-on development guide](docs/addon-development.md) covers the rules every add-on follows.
 
-```bash
-git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
-cd kntnt-engagement-metrics
-bun install && bun run build
+## The measurer
+
+The script tag puts one global on the page, `window.KntntEngagementMetrics`. It holds `version`, `createMeasurer` and the `measurer` the script tag created. With a bundler, `createMeasurer()` returns a measurer that you start yourself.
+
+```js
+const { measurer } = window.KntntEngagementMetrics
+
+// The metrics as they are now.
+console.log(measurer.getMetrics())
+
+// Every report from now on, as it is emitted.
+measurer.subscribe((report) => console.log(report))
 ```
 
-The built IIFE files are:
-- `packages/core/dist/kntnt-engagement-metrics.min.js`
-- `packages/matomo/dist/kntnt-engagement-metrics-matomo.min.js`
-- `packages/gtag/dist/kntnt-engagement-metrics-gtag.min.js`
-- `packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js`
+| Member | What it does |
+|---|---|
+| `start()` | Starts a page view. Does nothing if one is already running. |
+| `stop()` | Ends the page view: reports a summary of any unreported reading time, then removes every listener, observer and timer. |
+| `reset()` | Ends the page view and starts a new one, which finds the text again and reports every milestone anew. Call it when a single-page app shows a new view. |
+| `rescan()` | Finds the text again within the same page view. Text that is still on the page keeps its credit. Call it after adding text, or set `observe`. |
+| `configure(settings)` | Changes settings while the measurer runs. They are checked as at creation. |
+| `subscribe(receiver)` | Calls `receiver` with every report. Returns a function that stops it. A receiver that throws affects neither the others nor the measurement. |
+| `getMetrics()` | Returns `{ readingTime, readingRatio, scrollDepth }` as they are now. |
+| `inspect()` | Returns a detailed snapshot for the overlay. Its shape may change in any release. |
+| `isRunning` | True while a page view is running. |
+
+## Privacy
+
+- **The core sends nothing.** It makes no network requests, sets no cookies and stores nothing in the browser. What it observes, the page's visibility, focus and scrolling, stays in the page as a handful of numbers. It counts the letters of the text, and no text leaves the page.
+- **Only numbers and the page title reach the analytics tool.** The add-ons send the names and numbers above, and Matomo gets the page title as the event name. The analytics tool adds what it adds to any event, such as the page's address, under its own settings.
+- **Consent is left to the analytics tool.** The add-ons never load the tool and never call a consent function. The Matomo add-on waits until Matomo has applied its settings, consent among them. The GA4 add-on sends only to measurement IDs that are already on the page, so it never makes Google load GA for a visitor who has not consented, unless you give it an ID that the page does not load, which its README warns against.
+
+## The overlay
+
+The overlay is a developer tool that shows the measurement on the page. Never load it in production. It has two modes:
+
+- **Inspect mode** draws the reading zone, covered text and credited text over the page, and shows the metrics, the clock and the latest reports in a panel, with sliders for the reading speed, the zone and the scroll speed. The [demo](#live-demo) uses it.
+- **Check mode** shows only a start and stop button, for timing your own reading against the measurement.
+
+How to load it and choose the mode is in [its README](packages/overlay/README.md).
+
+## The rough check
+
+The reading speed, the size of the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 is released they get a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). Its method and its results will be described here.
+
+<!-- #31 fills in this section with the method and the results. -->
+
+## Migrating from 1.x
+
+2.0.0 is a rewrite, and 1.x is not maintained once 2.0.0 is released. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
+
+### The script tags start by themselves
+
+1.x needed an inline script that called `KntntEngagementMetrics.start()` and each add-on's `register()`. In 2.0.0 the script tags do everything: remove the inline script, and move its settings to `data-` attributes on the core's tag, as under [Script tags](#script-tags). The add-ons take no settings of their own, except the GA4 add-on's `data-measurement-id`.
+
+### Settings
+
+| 1.x | 2.0.0 |
+|---|---|
+| `selector`, default `'p'` | `text`, matched inside the text root, `root` |
+| `exclude` | `exclude`, unchanged |
+| `readingSpeed`, 1380 characters per minute, spaces included | `readingSpeed`, 1100 letters per minute, which is the same pace |
+| `tickInterval` | Gone: the library runs no loop. |
+| `observerThresholds` | Gone: positions are measured directly. |
+| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 50 px/s, averaged over `scrollAverage` |
+| `scrollCooldown`, 50 ms | `scrollRelease`, 500 ms |
+| The add-ons' `readingThresholds` and `scanningThresholds` | The core's `readingRatioMilestones` and `scrollDepthMilestones`, joined by `readingTimeMilestones` |
+| The Matomo add-on's custom dimensions, `bounceThreshold` and `trackerMode` | Gone. The milestones and summaries carry every value. |
+| The GA4 add-on's `readingEventName`, `scanningEventName` and `trackerMode` | Gone. The names are fixed. |
+
+### Metrics
+
+| 1.x | 2.0.0 |
+|---|---|
+| `readingTime` | `readingTime`: the time the clock has run |
+| `readingRatio` | `readingRatio`: the share of the letters that have been credited |
+| `scanningRatio` | `scrollDepth`: the share of the letters above the lowest point seen |
+| `contentTime`, `readingLength`, `contentLength`, `scanningDepth`, `contentDepth` | Gone |
+| `isActive` | The measurer's `isRunning` |
+
+### API
+
+| 1.x | 2.0.0 |
+|---|---|
+| `KntntEngagementMetrics.start(config)` | The script tag with `data-` attributes, or `createMeasurer(config).start()` |
+| `addListener({ update(metrics) })`, called on every tick, and `removeListener()` | `subscribe(receiver)`, called with each report, which returns a function that stops it; or the DOM events |
+| `getElements()` | `inspect()`, for the overlay only |
+| `setReadingSpeed()`, `setScrollCooldown()`, `setScrollSpeedThreshold()` | `configure(settings)` |
+
+### Events
+
+- **Matomo:** 1.x sent the category `Engagement`, the action `Reading` or `Scanning`, the percentage as the name, and the reading time or the scanned pixels as the value. 2.0.0 sends the category `Reading`, an action such as `read 50%`, `scroll 75%`, `read 30s` or `read time`, and the page title as the name.
+- **GA4:** 1.x sent `engagement_reading` and `engagement_scanning`, with the parameters `percentage`, `reading_time`, `reading_ratio`, `scanning_depth` and `scanning_ratio`. 2.0.0 sends one event name per milestone, such as `read_50pct`, `scroll_75pct` and `read_30s`, plus `read_time`. Custom definitions for the 1.x parameters stop filling.
+- **Both:** 2.0.0 reports nothing before 10 seconds of reading time, and adds reading time milestones and summaries.
+
+## Packages
+
+| Package | npm | What it is |
+|---|---|---|
+| [`@kntnt/engagement-metrics`](packages/core) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics)](https://www.npmjs.com/package/@kntnt/engagement-metrics) | The core: measures and emits reports. No dependencies. |
+| [`@kntnt/engagement-metrics-matomo`](packages/matomo) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-matomo)](https://www.npmjs.com/package/@kntnt/engagement-metrics-matomo) | The add-on for Matomo. |
+| [`@kntnt/engagement-metrics-gtag`](packages/gtag) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-gtag)](https://www.npmjs.com/package/@kntnt/engagement-metrics-gtag) | The add-on for Google Analytics 4. |
+| [`@kntnt/engagement-metrics-overlay`](packages/overlay) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-overlay)](https://www.npmjs.com/package/@kntnt/engagement-metrics-overlay) | The overlay, a developer tool. |
+
+Each package also ships its script-tag file, `kntnt-engagement-metrics[-<name>].min.js`, in its `dist/` directory.
+
+The library is open source under the MIT licence and is used at your own risk, with no promise of support. The packages are published only from GitHub Actions, with npm provenance, so that each can be traced to its source.
 
 ## Development
 
-The project uses [Bun](https://bun.sh/) for package management, building, testing, and script running.
-
-### Prerequisites
-
-You need Bun installed on your machine:
-
-- [Bun](https://bun.sh/), the version in `.bun-version`
-
-### Setup
-
-Clone the repository and install dependencies:
+The project uses [Bun](https://bun.sh/), in the version in `.bun-version`, for packages, building, tests and scripts.
 
 ```bash
 git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
@@ -414,21 +361,29 @@ cd kntnt-engagement-metrics
 bun install
 ```
 
-### Commands
-
-The most common commands during development:
+The commands you need most:
 
 ```bash
 bun run build        # Build all packages
-bun test             # Run tests
-bun run test:e2e     # Run end-to-end tests (Playwright)
+bun test             # Unit and component tests
+bun run test:e2e     # End-to-end tests in Chromium (Playwright)
 bun run lint         # Lint with Biome
 bun run typecheck    # Type-check with TypeScript
+bun run budget       # The size and CPU budgets
 ```
+
+The built script-tag files are:
+
+- `packages/core/dist/kntnt-engagement-metrics.min.js`
+- `packages/matomo/dist/kntnt-engagement-metrics-matomo.min.js`
+- `packages/gtag/dist/kntnt-engagement-metrics-gtag.min.js`
+- `packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js`
+
+The specification is in [`docs/`](docs): the [architecture](docs/architecture.md), the [algorithm](docs/algorithm.md) and the [API contracts](docs/api-contracts.md), with the decisions behind them in [`docs/adr/`](docs/adr) and the terms in [`GLOSSARY.md`](GLOSSARY.md).
 
 ## Contributing
 
-Contributions are welcome. Before submitting a pull request, please read the [coding conventions](docs/coding-conventions.md), [testing strategy](docs/testing-strategy.md), and [CI and hooks setup](docs/ci-and-hooks.md).
+Contributions are welcome. Before you open a pull request, read the [coding conventions](docs/coding-conventions.md), the [testing strategy](docs/testing-strategy.md) and the [CI and hooks setup](docs/ci-and-hooks.md).
 
 ## License
 
