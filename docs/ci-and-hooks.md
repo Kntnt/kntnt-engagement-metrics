@@ -35,7 +35,7 @@ Use sparingly — CI will still catch problems.
 
 ## GitHub Actions CI
 
-> **Status:** this section specifies the target for 2.0.0. Everything except the `budget` job is in place; the job arrives with #21.
+> **Status:** this section specifies the target for 2.0.0. All three jobs are in place. Until #25 provides the core's IIFE file, the size check measures the minified ESM bundle. Locally, `bun run budget` runs both budgets.
 
 The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`.
 

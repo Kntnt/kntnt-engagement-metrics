@@ -72,3 +72,34 @@ jobs:
 
       - name: Run E2E tests
         run: bun run test:e2e
+
+  # The size and CPU budgets are alarms (ADR-0015). When one fails, stop and
+  # report the figures to the maintainer instead of optimising or raising it.
+  budget:
+    name: Size and CPU budgets
+    # Pinned for the same reason as e2e.
+    runs-on: ubuntu-24.04
+    needs: check
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Size budget
+        run: bun run budget:size
+
+      - name: Install Playwright (Chromium only)
+        run: bunx playwright install chromium --with-deps
+
+      - name: CPU budget
+        run: bun run budget:cpu
