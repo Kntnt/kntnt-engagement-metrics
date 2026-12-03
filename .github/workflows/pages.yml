@@ -1,8 +1,8 @@
 name: Deploy demo to GitHub Pages
 
-# Manual only while 2.0.0 is being built: main no longer holds the 1.x code the
-# demo needs, so the deployed 1.0.1 demo stays live until #32 replaces it.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -36,6 +36,8 @@ jobs:
       - name: Build
         run: bun run build
 
+      # The script-tag files at the relative paths demo.html loads them
+      # from, as in the repository, where tests/e2e/demo.spec.ts opens it.
       - name: Assemble Pages artifact
         run: |
           mkdir _site
