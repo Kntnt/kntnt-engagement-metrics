@@ -572,7 +572,29 @@ describe('covered text', () => {
     measurer.stop()
   })
 
-  it('does not check on its own while the clock is stopped', () => {
+  it('checks every coverageInterval while covered text is all that stops the clock', () => {
+    const measurer = measuring()
+    // The timer fires when due, as in a browser. The checks at 3 and 6 s
+    // find the banner still open, and the body runs out at 8 s. The title is
+    // all the zone has left, and it is covered.
+    while (now < 8000) {
+      now += delay ?? 1
+      timer?.()
+    }
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    // So the timer is set for the next check, at 9 s.
+    expect(delay).toBe(1000)
+    // The banner closes without a scroll, and the check finds the title.
+    banner = false
+    now = 9000
+    timer?.()
+    expect(measurer.inspect().covered).toEqual([])
+    now = 11_000
+    expect(credited(measurer)).toEqual([[[0, 0.4]], [[0, 1]]])
+    measurer.stop()
+  })
+
+  it('does not check on its own while the clock is stopped for any other reason', () => {
     const measurer = measuring()
     window.dispatchEvent(new Event('blur'))
     expect(measurer.inspect().stoppedBy).toBe('absent')

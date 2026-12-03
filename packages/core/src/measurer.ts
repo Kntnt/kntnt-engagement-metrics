@@ -72,27 +72,33 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // The covered-text check (ADR-0003) runs when asked: at start, when a
     // scroll ends and when the window changes size. It also runs every
     // coverageInterval while the clock runs, to catch a banner or a pop-up
-    // that opens or closes while the visitor reads. It comes after the
-    // settle, so the time until now is credited with the strips as they
+    // that opens or closes while the visitor reads, and while covered text
+    // is all that stops the clock, to catch one closing over the text left
+    // in the zone, which nothing else on the page announces. It comes after
+    // the settle, so the time until now is credited with the strips as they
     // were. The second settle credits nothing more, and applies the new
     // strips from now on.
-    if (visible && (check || (!clock.stoppedBy && now >= checked + coverageInterval))) {
+    const periodic = !clock.stoppedBy || clock.coveredOnly
+    if (visible && (check || (periodic && now >= checked + coverageInterval))) {
       checked = now
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
       settle(clock, { ...moment, covered })
     }
     const current = Object.freeze(metrics(clock))
     const reached = milestones(reporting, current, settings)
-    // The next milestone and the next check both come after some time of
-    // running clock. Where the browser lacks scrollend, the timer also ends
-    // a scroll. It finds text added to the page, but not while the page is
-    // hidden, where the core does no work: showing the page sets it again.
-    const running = Math.min(
+    // The next milestone comes after some time of running clock, and the
+    // next check after coverageInterval. Where the browser lacks scrollend,
+    // the timer also ends a scroll. It finds text added to the page, but not
+    // while the page is hidden, where the core does no work: showing the
+    // page sets it again.
+    const next = nextEvent(
+      clock,
+      readingSpeed,
       nextMilestone(current, clock.letters, settings),
       checked + coverageInterval - now,
     )
     const added = visible ? rescanAt : Number.POSITIVE_INFINITY
-    schedule(now, Math.min(now + nextEvent(clock, readingSpeed, running), scroll.ends, added))
+    schedule(now, Math.min(now + next, scroll.ends, added))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)

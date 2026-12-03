@@ -57,6 +57,12 @@ export interface Clock<T extends ClockText = ClockText> {
   fastScrollUntil: number
   /** Letters available in the zone, as of the latest settle. */
   available: number
+  /**
+   * Covered text is all that stops the clock, as of the latest settle: the
+   * page is visible, the visitor is present, no fast scroll is under way,
+   * and the zone holds uncredited text, all of it covered (ADR-0003).
+   */
+  coveredOnly: boolean
   /** The zone in window coordinates, as of the latest settle. */
   zone: Interval
   /** The lowest point seen, `scrollY + innerHeight`, in document coordinates. */
@@ -81,6 +87,7 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
     stoppedBy: texts.length ? 'zone-empty' : 'no-text',
     fastScrollUntil: 0,
     available: 0,
+    coveredOnly: false,
     zone: [0, 0],
     lowest: 0,
     scrollDepth: 0,
@@ -149,6 +156,14 @@ function refresh(clock: Clock, moment: Moment): void {
   }
   clock.fastScrollUntil = moment.fastScrollUntil
   clock.stoppedBy = reason(clock, moment)
+  // The zone would hold uncredited text but for the covered strips. Only
+  // then can an overlay that closes start the clock again.
+  clock.coveredOnly =
+    clock.stoppedBy === 'zone-empty' &&
+    clock.texts.some(
+      ({ top, height, credited }) =>
+        length(subtract(zoneIntervals(top, height, scrollY, clock.zone), credited)) > 0,
+    )
   clock.lowest = Math.max(clock.lowest, scrollY + windowHeight)
   clock.scrollDepth = depth(clock)
 }
@@ -180,21 +195,31 @@ function depth({ texts, letters, lowest }: Clock): number {
 }
 
 /**
- * The time from the latest settle to the clock's next event: the moment the
- * zone's available text runs out, or an event that comes after `running` ms
- * of running clock, such as a milestone or the next covered-text check, if
- * that is earlier, or the end of the fast scroll that stops the clock.
+ * The time from the latest settle to the clock's next event. While the clock
+ * runs, that is the earliest of the moment the zone's available text runs
+ * out, an event that comes after `running` ms of running clock, such as a
+ * milestone, and the next covered-text check. While a fast scroll stops the
+ * clock, it is the end of the fast scroll. While covered text is all that
+ * stops it, it is the next covered-text check, which is what notices a
+ * pop-up or a consent dialog closing without a scroll.
  *
  * @param running - Milliseconds of running clock until another event.
+ * @param check - Milliseconds until the next covered-text check is due.
  * @returns Milliseconds, or Infinity while nothing but an event from the
  * page can start the clock.
  */
-export function nextEvent(clock: Clock, readingSpeed: number, running = Infinity): number {
+export function nextEvent(
+  clock: Clock,
+  readingSpeed: number,
+  running = Infinity,
+  check = Infinity,
+): number {
   const { stoppedBy } = clock
   if (stoppedBy === 'fast-scroll') return clock.fastScrollUntil - clock.lastSettle
+  if (clock.coveredOnly) return check
   return stoppedBy
     ? Number.POSITIVE_INFINITY
-    : Math.min((clock.available / readingSpeed) * 60_000, running)
+    : Math.min((clock.available / readingSpeed) * 60_000, running, check)
 }
 
 /** The metrics as of the latest settle. */
