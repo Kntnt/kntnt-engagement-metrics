@@ -22,7 +22,7 @@
       "name": "@kntnt/engagement-metrics-gtag",
       "version": "1.0.1",
       "peerDependencies": {
-        "@kntnt/engagement-metrics": "^1.0.0",
+        "@kntnt/engagement-metrics": "^2.0.0",
       },
     },
     "packages/matomo": {
