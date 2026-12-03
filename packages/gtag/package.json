@@ -6,7 +6,7 @@
   "author": "Thomas Barregren",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kntnt/kntnt-engagement-metrics.git",
+    "url": "git+https://github.com/Kntnt/kntnt-engagement-metrics.git",
     "directory": "packages/gtag"
   },
   "type": "module",
