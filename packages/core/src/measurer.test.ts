@@ -750,6 +750,71 @@ describe('text added later', () => {
     })
   })
 
+  /** Lets a MutationObserver deliver its records, which come in a microtask. */
+  const mutations = () => Promise.resolve()
+  const ids = (measurer: Measurer) => measurer.inspect().text.map((text) => text.node.id)
+
+  describe('observe', () => {
+    it('finds text added inside the text root 500 ms after the last change', async () => {
+      const measurer = measuring({ observe: true })
+      append('more', 'More words.')
+      await mutations()
+      // The single timer waits for the page to stop changing.
+      expect(timers.at(-1)?.delay).toBe(500)
+      at(0.3)
+      append('last', 'Last.')
+      await mutations()
+      expect(timers.at(-1)?.delay).toBe(500)
+      expect(ids(measurer)).toEqual(['title', 'body'])
+      at(0.8)
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body', 'more', 'last'])
+      measurer.stop()
+    })
+
+    it('is off by default, and text added is not found', async () => {
+      const measurer = measuring()
+      append('more', 'More words.')
+      await mutations()
+      at(60)
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body'])
+      measurer.stop()
+    })
+
+    it('stops with the page view', () => {
+      const measurer = measuring({ observe: true })
+      const disconnect = spyOn(MutationObserver.prototype, 'disconnect')
+      measurer.stop()
+      expect(disconnect).toHaveBeenCalled()
+      disconnect.mockRestore()
+    })
+  })
+
+  describe('configure', () => {
+    it('finds the text again when a selector changes, and the text keeps its credit', () => {
+      const measurer = measuring()
+      at(7.5)
+      measurer.configure({ exclude: '#title' })
+      expect(credit(measurer)).toEqual([['body', [[0, 0.3125]]]])
+      // The title is no longer text, so it comes back as new text.
+      measurer.configure({ text: 'h1', exclude: '' })
+      expect(credit(measurer)).toEqual([['title', []]])
+      measurer.stop()
+    })
+
+    it('starts watching for added text when observe is turned on', async () => {
+      const measurer = measuring()
+      measurer.configure({ observe: true })
+      append('more', 'More words.')
+      await mutations()
+      at(0.5)
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body', 'more'])
+      measurer.stop()
+    })
+  })
+
   describe('reset', () => {
     it('ends the page view with its summary, and starts a new one with every milestone re-armed', () => {
       const measurer = measuring()
