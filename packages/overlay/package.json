@@ -34,7 +34,7 @@
     "test": "bun test"
   },
   "peerDependencies": {
-    "@kntnt/engagement-metrics": "^1.0.0"
+    "@kntnt/engagement-metrics": "^2.0.0"
   },
   "keywords": [
     "engagement",
