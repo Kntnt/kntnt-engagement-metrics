@@ -111,7 +111,7 @@ interface Measurer {
 **Validation.** Every field is checked when given, whether at creation or in `configure()`:
 
 - Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0, and `readingZone` must be from 0.1 to 1.
-- Milestones must be positive and finite, and shares must be at most 100. A list is sorted and de-duplicated.
+- Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
 - Selectors must parse.
 
 An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Nothing throws, because values often come from CMS settings.
