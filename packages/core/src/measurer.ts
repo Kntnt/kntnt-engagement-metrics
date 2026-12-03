@@ -20,6 +20,16 @@ const rescanDelay = 500
 /** The settings that `start()` and `rescan()` find the text with. */
 const finding = ['root', 'text', 'exclude', 'observe'] as const
 
+// What update() does besides settling, setting the timer and emitting the
+// milestones reached: flags, combined with |, so that each call names what
+// it asks for.
+/** Measure the geometry first, unless the page is hidden. */
+const remeasure = 1
+/** Check for covered text, unless the page is hidden. */
+const recheck = 2
+/** Called by the timer, which runs the periodic covered-text check when it is due. */
+const timed = 4
+
 /**
  * Creates a measurer with `config` merged over the defaults. It does not
  * start measuring until `start()` is called.
@@ -58,35 +68,24 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * Settles the clock to now, sets the timer for its next event and emits the
    * milestones now reached. Every event handler calls it, so there is no loop.
    *
-   * @param remeasure - Measure the geometry first, unless the page is hidden.
-   * @param check - Check for covered text, unless the page is hidden.
-   * @param timed - Called by the timer, which runs the periodic check when due.
+   * @param flags - `remeasure`, `recheck` or `timed`, combined with `|`.
    */
-  const update = (remeasure?: boolean, check?: boolean, timed?: boolean) => {
+  const update = (flags = 0) => {
     if (!controller) return
     const visible = document.visibilityState === 'visible'
     // No layout is read while the page is hidden. Showing it again calls
     // this with remeasure, which catches up on any change in between.
-    if (remeasure && visible) view = measure(clock.texts)
+    if (visible && flags & remeasure) view = measure(clock.texts)
     const now = performance.now()
     const { readingSpeed, readingZone, coverageInterval } = settings
     const present = presence?.present ?? true
     const { fastScrollUntil } = scroll
     const moment = { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone }
     settle(clock, { ...moment, covered })
-    // The covered-text check (ADR-0003) runs when asked: at start, when a
-    // scroll ends and when the window changes size. The timer also runs it
-    // every coverageInterval while the clock runs, to catch a banner or a
-    // pop-up that opens or closes while the visitor reads, and while covered
-    // text is all that stops the clock, to catch one closing over the text
-    // left in the zone, which nothing else on the page announces. Only the
-    // timer runs it when due: the scroll handler, getMetrics() and the other
-    // handlers do arithmetic only, and leave it to the timer, which is set
-    // for it. It comes after the settle, so the time until now is credited
+    // The check comes after the settle, so the time until now is credited
     // with the strips as they were. The second settle credits nothing more,
     // and applies the new strips from now on.
-    const periodic = timed && (!clock.stoppedBy || clock.coveredOnly)
-    if (visible && (check || (periodic && now >= checked + coverageInterval))) {
+    if (visible && checkNow(flags, now)) {
       checked = now
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
       settle(clock, { ...moment, covered })
@@ -112,6 +111,23 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
+   * Whether update() checks for covered text (ADR-0003). It does when asked:
+   * at start, when a scroll ends and when the window changes size. The timer
+   * also checks every coverageInterval while the clock runs, to catch a
+   * banner or a pop-up that opens or closes while the visitor reads, and
+   * while covered text is all that stops the clock, to catch one closing
+   * over the text left in the zone, which nothing else on the page
+   * announces. Only the timer checks when one is due: the scroll handler,
+   * getMetrics() and the other handlers do arithmetic only, and leave it to
+   * the timer, which is set for it.
+   */
+  const checkNow = (flags: number, now: number): boolean =>
+    !!(flags & recheck) ||
+    (!!(flags & timed) &&
+      (!clock.stoppedBy || clock.coveredOnly) &&
+      now >= checked + settings.coverageInterval)
+
+  /**
    * Settles and emits a summary of the reading time not yet reported, if a
    * whole second is due. Runs whenever the visitor may not come back: the
    * page is hidden or left, or the page view ends (ADR-0009).
@@ -127,7 +143,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * The end of a scroll settles the clock and checks for covered text, now
    * that the page has stopped moving under whatever covers it.
    */
-  const scrollEnd = () => update(false, true)
+  const scrollEnd = () => update(recheck)
 
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
@@ -149,7 +165,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const now = performance.now()
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
-    else update(false, false, true)
+    else update(timed)
   }
 
   /**
@@ -212,25 +228,25 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     listen(window, ['scrollend'], scrollEnd)
     // Anything that can move the text re-measures it. A new window size can
     // also move or resize whatever covers the text.
-    listen(window, ['resize'], () => update(true, true))
+    listen(window, ['resize'], () => update(remeasure | recheck))
     // A page restored from the back/forward cache continues its page view,
     // with the milestones already emitted kept, and the hidden time is never
     // credited.
-    listen(window, ['load', 'pageshow'], () => update(true))
+    listen(window, ['load', 'pageshow'], () => update(remeasure))
     listen(document, ['visibilitychange'], () =>
-      document.visibilityState === 'hidden' ? summarise() : update(true),
+      document.visibilityState === 'hidden' ? summarise() : update(remeasure),
     )
     // Covers a page that is closed without being hidden first. One that is
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
-    observer = new ResizeObserver(() => update(true))
+    observer = new ResizeObserver(() => update(remeasure))
     watch(root)
-    document.fonts?.ready.then(() => update(true))
+    document.fonts?.ready.then(() => update(remeasure))
     view = measure(texts)
     covered = []
     checked = Number.NEGATIVE_INFINITY
     rescanAt = Number.POSITIVE_INFINITY
-    update(false, true)
+    update(recheck)
   }
 
   const stop = () => {

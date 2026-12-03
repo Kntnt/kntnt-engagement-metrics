@@ -210,7 +210,7 @@ function depth({ texts, lowest }: Clock): number {
  * pop-up or a consent dialog closing without a scroll.
  *
  * @param running - Milliseconds of running clock until another event.
- * @param check - Milliseconds until the next covered-text check is due.
+ * @param untilCheck - Milliseconds until the next covered-text check is due.
  * @returns Milliseconds, or Infinity while nothing but an event from the
  * page can start the clock.
  */
@@ -218,14 +218,14 @@ export function nextEvent(
   clock: Clock,
   readingSpeed: number,
   running = Infinity,
-  check = Infinity,
+  untilCheck = Infinity,
 ): number {
   const { stoppedBy } = clock
   if (stoppedBy === 'fast-scroll') return clock.fastScrollUntil - clock.lastSettle
-  if (clock.coveredOnly) return check
+  if (clock.coveredOnly) return untilCheck
   return stoppedBy
     ? Number.POSITIVE_INFINITY
-    : Math.min((clock.available / readingSpeed) * 60_000, running, check)
+    : Math.min((clock.available / readingSpeed) * 60_000, running, untilCheck)
 }
 
 /** The metrics as of the latest settle. */
