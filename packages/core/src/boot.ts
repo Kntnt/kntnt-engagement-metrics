@@ -1,6 +1,7 @@
 import { version } from '../package.json'
 import { parseDataset } from './config.js'
 import { createMeasurer } from './measurer.js'
+import { supported } from './support.js'
 import type { Measurer } from './types.js'
 import { warn } from './warn.js'
 
@@ -24,13 +25,8 @@ interface Namespace {
  * @param script - The script tag, `document.currentScript` while the file runs.
  */
 export function boot(script: HTMLOrSVGScriptElement | null): void {
-  // An older browser is not measured, and nothing tells the page so
-  // (ADR-0005): mixing in figures from a simpler method would make the
-  // reports harder to read than a known gap. The geometry batch needs
-  // checkVisibility(), which Safari has had only since 17.4.
-  if (!(globalThis.ResizeObserver && Intl.Segmenter && Element.prototype.checkVisibility)) {
-    return
-  }
+  // An older browser gets no namespace either (ADR-0005).
+  if (!supported()) return
   const page = window as unknown as { KntntEngagementMetrics?: Partial<Namespace> }
   // The brand, not mere truthiness, tells a copy of the library from an
   // element with id="KntntEngagementMetrics", which the browser exposes

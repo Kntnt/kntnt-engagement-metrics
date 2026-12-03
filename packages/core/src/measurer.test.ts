@@ -105,6 +105,36 @@ describe('start', () => {
   })
 })
 
+describe('start in an older browser (ADR-0005)', () => {
+  /** Starts a measurer with `api` removed from `owner`, and puts it back after. */
+  const startWithout = (owner: object, api: string) => {
+    const saved = Object.getOwnPropertyDescriptor(owner, api)
+    delete (owner as Record<string, unknown>)[api]
+    try {
+      const measurer = createMeasurer()
+      expect(() => measurer.start()).not.toThrow()
+      return measurer
+    } finally {
+      if (saved) Object.defineProperty(owner, api, saved)
+    }
+  }
+
+  for (const [name, owner, api] of [
+    ['ResizeObserver', globalThis, 'ResizeObserver'],
+    ['Intl.Segmenter', Intl, 'Segmenter'],
+    ['Element.checkVisibility', window.Element.prototype, 'checkVisibility'],
+  ] as const) {
+    it(`measures nothing, registers nothing and warns of nothing without ${name}`, () => {
+      const measurer = startWithout(owner, api)
+      expect(measurer.isRunning).toBe(false)
+      expect(options()).toEqual([])
+      expect(FakeResizeObserver.latest).toBeUndefined()
+      expect(warn).not.toHaveBeenCalled()
+      expect(measurer.getMetrics()).toEqual({ readingTime: 0, readingRatio: 0, scrollDepth: 0 })
+    })
+  }
+})
+
 describe('stop', () => {
   it('removes every listener and observer', () => {
     const measurer = createMeasurer()

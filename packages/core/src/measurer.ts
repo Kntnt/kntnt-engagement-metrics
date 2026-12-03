@@ -6,6 +6,7 @@ import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
+import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
 
@@ -170,7 +171,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   const start = () => {
-    if (controller) return
+    // An older browser is not measured, and nothing is said (ADR-0005).
+    if (controller || !supported()) return
     const { root, texts } = findText(settings)
     clock = createClock(texts, performance.now())
     // A new page view re-arms the threshold and every milestone.
