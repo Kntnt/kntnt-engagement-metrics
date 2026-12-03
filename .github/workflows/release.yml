@@ -92,12 +92,19 @@ jobs:
 
       # Core first, because the add-ons declare it as a peer dependency. A
       # version already on npm is skipped, so a failed run can be re-run.
+      # npm refuses even a dry run of a version it already has, so a dry run
+      # of a released version is given a throwaway pre-release version.
       - name: Publish to npm
         run: |
           for dir in core matomo gtag overlay; do
             name=$(jq -r .name "packages/$dir/package.json")
             if [ "$DRY_RUN" = true ]; then
-              (cd "packages/$dir" && npm publish --dry-run --access public)
+              manifest="packages/$dir/package.json"
+              if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+                jq --arg v "$VERSION-dry-run.$GITHUB_RUN_ID" '.version = $v' "$manifest" > "$RUNNER_TEMP/package.json"
+                mv "$RUNNER_TEMP/package.json" "$manifest"
+              fi
+              (cd "packages/$dir" && npm publish --dry-run --access public --tag dry-run)
             elif npm view "$name@$VERSION" version > /dev/null 2>&1; then
               echo "$name@$VERSION is already on npm. Skipping it."
             else
