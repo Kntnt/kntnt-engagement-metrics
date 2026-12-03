@@ -1,0 +1,143 @@
+import type { Measurer, Metrics } from '@kntnt/engagement-metrics'
+import { element } from './dom.js'
+
+/** What a check records when it starts. */
+interface Start {
+  /** `performance.now()` at the start. */
+  readonly time: number
+  readonly metrics: Metrics
+}
+
+/** What a check found between start and stop. */
+interface Result {
+  /** Seconds that passed. */
+  readonly elapsed: number
+  /** What each metric grew by. */
+  readonly added: Metrics
+}
+
+/**
+ * Check mode's styles. The button sits small in the bottom right corner,
+ * away from the middle of the window where the text is read and where the
+ * core looks for covered text.
+ */
+export const checkStyle = `
+.check {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.result {
+  background: #fff;
+  border: 1px solid #8a8a8a;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+  padding: 8px 10px;
+}
+dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  margin: 0 0 8px;
+}
+dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+textarea {
+  display: block;
+  width: 260px;
+  height: 140px;
+  margin-top: 8px;
+  font: 11px/1.3 ui-monospace, monospace;
+}
+`
+
+/**
+ * Check mode, for the rough check (ADR-0014): a reader presses start, reads
+ * as usual, and presses stop. Only the button is in view while they read,
+ * so that the reading stays as normal as possible. Stop shows the time that
+ * passed beside what the measurer credited in it.
+ *
+ * @param measurer - The measurer whose metrics are compared.
+ * @returns The panel to put in the overlay's shadow root.
+ */
+export function check(measurer: Measurer): HTMLElement {
+  let start: Start | undefined
+  const rows = element('dl')
+  const copy = element('button', { type: 'button' })
+  const json = element('textarea', { readOnly: true, hidden: true })
+  const card = element('div', { className: 'result', hidden: true }, rows, copy, json)
+  const toggle = element('button', { type: 'button', textContent: 'Start' })
+  toggle.addEventListener('click', () => {
+    if (start) {
+      const result = compare(start, performance.now(), measurer.getMetrics())
+      rows.replaceChildren(...describe(result))
+      json.value = record(result, measurer)
+      json.hidden = true
+      copy.textContent = 'Copy JSON'
+      start = undefined
+    } else {
+      start = { time: performance.now(), metrics: measurer.getMetrics() }
+    }
+    card.hidden = !!start
+    toggle.textContent = start ? 'Stop' : 'Start'
+  })
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(json.value)
+      copy.textContent = 'Copied'
+    } catch {
+      // The clipboard API exists only on secure pages, such as https or
+      // localhost, and a browser may refuse it. The reader can still copy
+      // the JSON by hand: it is shown, selected.
+      json.hidden = false
+      json.select()
+    }
+  })
+  return element('div', { className: 'check' }, card, toggle)
+}
+
+/**
+ * The result as JSON, with what is needed to compare it later: the page,
+ * and the settings it was measured with. Nothing is sent anywhere; the
+ * reader copies it.
+ */
+function record(result: Result, measurer: Measurer): string {
+  const { URL: url, title } = document
+  const { config } = measurer.inspect()
+  return JSON.stringify({ url, title, ...result, config }, null, 2)
+}
+
+/** The result of a check that started at `start` and stopped at `time` with `metrics`. */
+function compare(start: Start, time: number, metrics: Metrics): Result {
+  return {
+    elapsed: (time - start.time) / 1000,
+    added: {
+      readingTime: metrics.readingTime - start.metrics.readingTime,
+      readingRatio: metrics.readingRatio - start.metrics.readingRatio,
+      scrollDepth: metrics.scrollDepth - start.metrics.scrollDepth,
+    },
+  }
+}
+
+/** The result card's rows, rounded for reading at a glance. */
+function describe({ elapsed, added }: Result): HTMLElement[] {
+  const seconds = (value: number) => `${Math.round(value)} s`
+  const percent = (value: number) => `${Math.round(value * 100)} %`
+  return [
+    ['Time passed', seconds(elapsed)],
+    ['Reading time', seconds(added.readingTime)],
+    ['Reading ratio', percent(added.readingRatio)],
+    ['Scroll depth', percent(added.scrollDepth)],
+  ].flatMap(([term, value]) => [
+    element('dt', { textContent: term }),
+    element('dd', { textContent: value }),
+  ])
+}

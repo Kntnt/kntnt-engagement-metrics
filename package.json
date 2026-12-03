@@ -13,9 +13,9 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "bun run --filter @kntnt/engagement-metrics build",
-    "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck",
-    "lint": "bun run --filter @kntnt/engagement-metrics lint",
+    "build": "bun run --filter @kntnt/engagement-metrics build && bun run --filter @kntnt/engagement-metrics-overlay build",
+    "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck && bun run --filter @kntnt/engagement-metrics-overlay typecheck",
+    "lint": "bun run --filter @kntnt/engagement-metrics --filter @kntnt/engagement-metrics-overlay lint",
     "test": "bun test",
     "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts",
     "budget": "bun run budget:size && bun run budget:cpu",
