@@ -68,6 +68,60 @@ function fakeVisibility(initial: DocumentVisibilityState) {
   }
 }
 
+/**
+ * Adds script tags to the fixture as it is served, each loaded with `defer`
+ * as a site would load it: after the core's tag, or before it with `first`.
+ * Use it for the add-ons' and the overlay's script-tag files. Call it
+ * before open().
+ *
+ * @param tags - Each tag's attributes, e.g. `{ src: '/x.min.js', 'data-mode': 'check' }`.
+ */
+export async function addScripts(
+  page: Page,
+  tags: Record<string, string>[],
+  { first = false } = {},
+): Promise<void> {
+  const html = tags
+    .map((tag) => {
+      const attributes = Object.entries(tag).map(([name, value]) => ` ${name}="${value}"`)
+      return `<script${attributes.join('')} defer></script>`
+    })
+    .join('')
+  await page.route(
+    (url) => url.pathname.endsWith('.html'),
+    async (route) => {
+      const response = await route.fetch()
+      const page = await response.text()
+      const body = first
+        ? page.replace('<script src="/kntnt-engagement-metrics.min.js"', (core) => html + core)
+        : page.replace('</head>', `${html}</head>`)
+      await route.fulfill({ response, body })
+    },
+  )
+}
+
+/** The key on `window` of the shadow roots that recordShadowRoots() records. */
+export const shadowRoots = 'kntnt-engagement-metrics e2e shadow roots'
+
+/**
+ * Records every shadow root the page attaches, closed ones too, in the
+ * array `window[Symbol.for(shadowRoots)]`. The overlay renders in a closed
+ * shadow root, which Playwright's locators cannot enter, so the tests look
+ * inside it through this record. Call it before open().
+ */
+export async function recordShadowRoots(page: Page): Promise<void> {
+  await page.addInitScript((key) => {
+    const roots: ShadowRoot[] = []
+    Object.defineProperty(window, Symbol.for(key), { value: roots })
+    const attach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (init) {
+      const root = attach.call(this, init)
+      roots.push(root)
+      return root
+    }
+  }, shadowRoots)
+}
+
 /** Changes the faked visibility. Needs `visibility` in open(). */
 export async function setVisibility(page: Page, state: DocumentVisibilityState): Promise<void> {
   await page.evaluate((next) => (window as unknown as Global).setVisibility(next), state)

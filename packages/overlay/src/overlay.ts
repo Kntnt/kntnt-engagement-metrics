@@ -1,0 +1,105 @@
+import type { Measurer } from '@kntnt/engagement-metrics'
+import { check, checkStyle } from './check.js'
+import { adopt } from './dom.js'
+import { warn } from './warn.js'
+
+/** How the overlay is shown. */
+export interface OverlayOptions {
+  /**
+   * `inspect` shows the measurement on the page; `check` shows only a start
+   * and stop button, for the rough check (ADR-0014). Default: `inspect`.
+   */
+  mode?: 'inspect' | 'check'
+  /** `KeyboardEvent.code` of the key that toggles the overlay with Ctrl+Shift. Default: `KeyD`. */
+  hotkey?: string
+}
+
+/** A registered overlay. */
+export interface Overlay {
+  /** Removes the overlay and its listeners from the page. */
+  destroy(): void
+}
+
+/**
+ * The overlay's own element. A name with a hyphen is a custom element name,
+ * which may host a shadow root and which no page stylesheet is likely to
+ * target, unlike a `div`.
+ */
+const tag = 'kntnt-engagement-metrics-overlay'
+
+/** Styles that both modes share. */
+const style = `
+:host {
+  /* Nothing the page sets on its body, such as fonts or colours, reaches in. */
+  all: initial;
+  color: #1a1a1a;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+:host([hidden]), [hidden] {
+  display: none !important;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #8a8a8a;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+`
+
+/**
+ * Shows the measurement of `measurer` on the page. A developer tool: never
+ * load it in production.
+ *
+ * @param measurer - The measurer to show.
+ * @param options - The mode and the hotkey.
+ * @returns The overlay, to destroy it.
+ *
+ * @example
+ * const measurer = createMeasurer()
+ * registerOverlay(measurer, { mode: 'check' })
+ * measurer.start()
+ */
+export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}): Overlay {
+  const mode = modeOf(options.mode)
+  const hotkey = options.hotkey || 'KeyD'
+  const controller = new AbortController()
+  const host = document.createElement(tag)
+  // Closed, so that the page's scripts cannot reach into the overlay, and
+  // the page's styles cannot change it.
+  const root = host.attachShadow({ mode: 'closed' })
+  if (mode === 'check') {
+    adopt(root, style + checkStyle)
+    root.append(check(measurer))
+  }
+  // Hiding keeps the overlay's state, so a running check goes on.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (!(event.ctrlKey && event.shiftKey && event.code === hotkey)) return
+      // The browser may have its own use for the combination.
+      event.preventDefault()
+      host.hidden = !host.hidden
+    },
+    { signal: controller.signal },
+  )
+  ;(document.body ?? document.documentElement).append(host)
+  return {
+    destroy() {
+      controller.abort()
+      host.remove()
+    },
+  }
+}
+
+/**
+ * The mode to show. It often comes from a `data-mode` attribute, so a value
+ * that is not a mode warns and gets the default instead of throwing.
+ */
+function modeOf(mode: string | undefined): 'inspect' | 'check' {
+  if (mode === undefined || mode === 'inspect' || mode === 'check') return mode ?? 'inspect'
+  warn(`unknown mode "${mode}"; using "inspect"`)
+  return 'inspect'
+}
