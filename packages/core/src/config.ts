@@ -84,3 +84,34 @@ export function resolveConfig(input: Partial<Config> | undefined, base = default
   }
   return Object.freeze(config) as unknown as Config
 }
+
+/**
+ * Turns the `data-` attributes of a script tag into settings (ADR-0012).
+ * `dataset` names them as the config does, so `data-reading-speed` is
+ * `readingSpeed`. Nothing is validated here: `resolveConfig()` warns about
+ * any value that does not parse, as it does for the JavaScript API.
+ * Attributes that are not settings are ignored, because other tools, such
+ * as consent managers and CDNs, add their own to script tags.
+ *
+ * @param dataset - The script tag's `dataset`.
+ * @returns The settings, and whether `data-start="manual"` is set.
+ */
+export function parseDataset(dataset: DOMStringMap): { config: Partial<Config>; manual: boolean } {
+  const config: Record<string, unknown> = {}
+  for (const key of Object.keys(defaults) as (keyof Config)[]) {
+    const value = dataset[key]
+    if (value !== undefined) config[key] = parseValue(defaults[key], value)
+  }
+  return { config, manual: dataset.start === 'manual' }
+}
+
+/** An attribute's value, in the type of the setting's default. */
+function parseValue(base: Config[keyof Config], value: string): unknown {
+  if (typeof base === 'number') return Number(value)
+  // Milestones are numbers separated by spaces. An empty list is no milestones.
+  if (Array.isArray(base)) return value.split(/\s+/).filter(Boolean).map(Number)
+  if (typeof base !== 'boolean') return value
+  // A boolean is true when present and empty, as in HTML, or `true`. Any
+  // other value stays a string, which resolveConfig() rejects with a warning.
+  return value === '' || value === 'true' || (value === 'false' ? false : value)
+}
