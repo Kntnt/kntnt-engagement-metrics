@@ -629,15 +629,25 @@ describe('text added later', () => {
   let stubs: { mockRestore(): void }[]
   let reports: string[]
   let timers: { fire: () => void; delay: number }[]
+  let visibility: DocumentVisibilityState
   const texts = () => [...document.querySelectorAll('h1, p')]
   const at = (seconds: number) => {
     now = seconds * 1000
+  }
+  const setVisibility = (state: DocumentVisibilityState) => {
+    visibility = state
+    document.dispatchEvent(new Event('visibilitychange'))
   }
 
   beforeEach(() => {
     now = 0
     reports = []
     timers = []
+    visibility = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
     document.elementFromPoint = (_x: number, y: number) =>
       texts()[Math.floor(y / 100)] ?? document.body
     stubs = [
@@ -660,6 +670,7 @@ describe('text added later', () => {
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
     delete (document as Partial<Document>).elementFromPoint
+    delete (document as { visibilityState?: unknown }).visibilityState
   })
 
   /** A started measurer whose reports are logged as in 'reports'. */
@@ -732,6 +743,25 @@ describe('text added later', () => {
       expect(reports).toEqual(['readingTime 2', 'summary 7'])
     })
 
+    it('measures the text it finds, also while the page is hidden', () => {
+      // In a window 150 px high, the title at 0–100 and half the body at
+      // 100–200 have been seen: 9 of 13 letters.
+      const height = Object.getOwnPropertyDescriptor(window, 'innerHeight') as PropertyDescriptor
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 150 })
+      try {
+        const measurer = measuring()
+        expect(measurer.getMetrics().scrollDepth).toBeCloseTo(9 / 13, 9)
+        setVisibility('hidden')
+        append('more', 'More words.')
+        measurer.rescan()
+        // The new text, at 200–300, lies below the lowest point seen.
+        expect(measurer.getMetrics().scrollDepth).toBeCloseTo(9 / 22, 9)
+        measurer.stop()
+      } finally {
+        Object.defineProperty(window, 'innerHeight', height)
+      }
+    })
+
     it('observes the size of the text it finds', () => {
       const measurer = measuring()
       append('more', 'More words.')
@@ -769,6 +799,22 @@ describe('text added later', () => {
       at(0.8)
       timers.at(-1)?.fire()
       expect(ids(measurer)).toEqual(['title', 'body', 'more', 'last'])
+      measurer.stop()
+    })
+
+    it('waits for a hidden page to be shown', async () => {
+      const measurer = measuring({ observe: true })
+      setVisibility('hidden')
+      const count = timers.length
+      append('more', 'More words.')
+      await mutations()
+      at(60)
+      // No timer is set, so nothing is done while the page is hidden.
+      expect(timers).toHaveLength(count)
+      expect(ids(measurer)).toEqual(['title', 'body'])
+      setVisibility('visible')
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body', 'more'])
       measurer.stop()
     })
 

@@ -85,12 +85,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const reached = milestones(reporting, current, settings)
     // The next milestone and the next check both come after some time of
     // running clock. Where the browser lacks scrollend, the timer also ends
-    // a scroll, and it finds text added to the page.
+    // a scroll. It finds text added to the page, but not while the page is
+    // hidden, where the core does no work: showing the page sets it again.
     const running = Math.min(
       nextMilestone(current, clock.letters, settings),
       checked + coverageInterval - now,
     )
-    schedule(now, Math.min(now + nextEvent(clock, readingSpeed, running), scroll.ends, rescanAt))
+    const added = visible ? rescanAt : Number.POSITIVE_INFINITY
+    schedule(now, Math.min(now + nextEvent(clock, readingSpeed, running), scroll.ends, added))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)
@@ -234,7 +236,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const { readingTime, lowest } = clock
     clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
     watch(root)
-    update(true)
+    // Measured at once, also while the page is hidden, as at start: until
+    // then, the new text would count as above the lowest point seen.
+    view = measure(texts)
+    update()
   }
 
   const configure = (input: Partial<Config>) => {
