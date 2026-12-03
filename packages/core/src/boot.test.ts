@@ -131,4 +131,18 @@ describe('boot in an older browser (ADR-0005)', () => {
       Object.assign(Intl, { Segmenter: segmenter })
     }
   })
+
+  it('does nothing, silently, without Element.checkVisibility', () => {
+    // Safari before 17.4 has the two above, but not this.
+    const prototype = window.Element.prototype as { checkVisibility?: unknown }
+    const checkVisibility = prototype.checkVisibility
+    delete prototype.checkVisibility
+    try {
+      expect(() => boot(script())).not.toThrow()
+      expect(namespace()).toBeUndefined()
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      prototype.checkVisibility = checkVisibility
+    }
+  })
 })
