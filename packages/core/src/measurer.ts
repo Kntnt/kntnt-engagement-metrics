@@ -90,7 +90,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
       settle(clock, { ...moment, covered })
     }
-    const current = Object.freeze(metrics(clock))
+    const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
     // The next milestone comes after some time of running clock, and the
     // next check after coverageInterval. Where the browser lacks scrollend,
@@ -135,7 +135,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const summarise = () => {
     if (!controller) return
     update()
-    const report = summary(reporting, Object.freeze(metrics(clock)), settings)
+    const report = summary(reporting, metrics(clock), settings)
     if (report) emitter.emit(report)
   }
 
@@ -296,14 +296,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
 
   const getMetrics = (): Metrics => {
     update()
-    return Object.freeze(metrics(clock))
+    return metrics(clock)
   }
 
   const inspect = (): Inspection => {
     update()
     const freeze = Object.freeze
     return freeze({
-      metrics: freeze(metrics(clock)),
+      metrics: metrics(clock),
       clock: controller && !clock.stoppedBy ? 'running' : 'stopped',
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),

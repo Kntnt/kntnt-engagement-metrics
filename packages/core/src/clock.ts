@@ -225,11 +225,14 @@ export function nextEvent(
     : Math.min((clock.available / readingSpeed) * 60_000, running, untilCheck)
 }
 
-/** The metrics as of the latest settle. */
+/**
+ * The metrics as of the latest settle, frozen, because they are handed to
+ * the page as they are: by `getMetrics()`, `inspect()` and in every report.
+ */
 export function metrics(clock: Clock): Metrics {
-  return {
+  return Object.freeze({
     readingTime: clock.readingTime,
     readingRatio: clock.letters ? clock.credited / clock.letters : 0,
     scrollDepth: clock.scrollDepth,
-  }
+  })
 }
