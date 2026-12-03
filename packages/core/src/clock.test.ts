@@ -204,7 +204,7 @@ describe('nextEvent', () => {
     expect(nextEvent(clock, speed)).toBe(500)
   })
 
-  it('is an event that comes only while the clock runs, such as a covered-text check, if earlier', () => {
+  it('is an event that comes only while the clock runs, if earlier', () => {
     const clock = started([text(0, 100, 100)])
     expect(nextEvent(clock, speed, 3000)).toBe(3000)
     expect(nextEvent(clock, speed, 20_000)).toBe(10_000)
@@ -228,6 +228,57 @@ describe('nextEvent', () => {
     expect(nextEvent(clock, speed, 12_000)).toBe(10_000)
     const stopped = started([text(0, 100, 100)], { visible: false })
     expect(nextEvent(stopped, speed, 4000)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('is the next covered-text check while the clock runs, if earlier', () => {
+    const clock = started([text(0, 100, 100)])
+    expect(nextEvent(clock, speed, 4000, 3000)).toBe(3000)
+    expect(nextEvent(clock, speed, 4000, 5000)).toBe(4000)
+    expect(nextEvent(clock, speed, Number.POSITIVE_INFINITY, 12_000)).toBe(10_000)
+  })
+
+  describe('while covered text is all that stops the clock', () => {
+    // A dialog with a backdrop over the whole window covers all the text in
+    // the zone. Nothing on the page tells the core when it closes.
+    const dialog: [number, number][] = [[0, 1000]]
+
+    it('is the next covered-text check, not a milestone', () => {
+      const clock = started([text(0, 100, 100)], { covered: dialog })
+      expect(clock.stoppedBy).toBe('zone-empty')
+      expect(nextEvent(clock, speed, 2000, 3000)).toBe(3000)
+    })
+
+    it('is the next check also when the visitor has read the text beside what covers the rest', () => {
+      // A banner covers the bottom half of the element, and the top half has
+      // been read.
+      const clock = started([text(0, 100, 100)], { covered: [[50, 1000]] })
+      settle(clock, at(60, { covered: [[50, 1000]] }))
+      expect(clock.stoppedBy).toBe('zone-empty')
+      expect(nextEvent(clock, speed, 2000, 3000)).toBe(3000)
+    })
+
+    it('never comes while the page is hidden or the visitor is absent', () => {
+      for (const moment of [{ visible: false }, { present: false }]) {
+        const clock = started([text(0, 100, 100)], { covered: dialog, ...moment })
+        expect(nextEvent(clock, speed, 2000, 3000)).toBe(Number.POSITIVE_INFINITY)
+      }
+    })
+
+    it('is the end of a fast scroll while one stops the clock as well', () => {
+      const clock = started([text(0, 100, 100)], { covered: dialog, fastScrollUntil: 500 })
+      expect(nextEvent(clock, speed, 2000, 3000)).toBe(500)
+    })
+  })
+
+  it('never comes while the zone holds no uncredited text, covered or not', () => {
+    // Text below the zone, under a banner at the bottom of the window.
+    const below = started([text(2000, 100, 100)], { covered: [[900, 1000]] })
+    expect(nextEvent(below, speed, 2000, 3000)).toBe(Number.POSITIVE_INFINITY)
+    // Text read in full, then covered by a dialog.
+    const read = started([text(0, 100, 100)])
+    settle(read, at(60, { covered: [[0, 1000]] }))
+    expect(read.stoppedBy).toBe('zone-empty')
+    expect(nextEvent(read, speed, 2000, 3000)).toBe(Number.POSITIVE_INFINITY)
   })
 })
 
