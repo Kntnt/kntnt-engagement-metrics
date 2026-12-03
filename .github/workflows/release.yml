@@ -1,0 +1,127 @@
+name: Release
+
+# Publishing a GitHub release publishes the four packages to npm and attaches
+# the script-tag files to the release (ADR-0013). npm trusted publishing
+# authenticates the job, so the repository holds no npm token. The one-time
+# setup on npmjs.com is in docs/ci-and-hooks.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Stop at npm publish --dry-run. To publish for real, run this on the release tag.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that every package has the release tag's version
+        id: check
+        run: |
+          version=$(jq -r .version packages/core/package.json)
+          for dir in matomo gtag overlay; do
+            other=$(jq -r .version "packages/$dir/package.json")
+            if [ "$other" != "$version" ]; then
+              echo "::error::packages/$dir is $other, but packages/core is $version."
+              exit 1
+            fi
+          done
+          if [ "$DRY_RUN" != true ] && [ "$GITHUB_REF_TYPE/$GITHUB_REF_NAME" != "tag/v$version" ]; then
+            echo "::error::The packages are $version, so the release tag must be v$version, not $GITHUB_REF_TYPE $GITHUB_REF_NAME."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the files to the release
+      id-token: write # npm trusted publishing and provenance
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 includes.
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false # a poisoned cache could reach the OIDC token
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      # Core first, because the add-ons declare it as a peer dependency. A
+      # version already on npm is skipped, so a failed run can be re-run.
+      - name: Publish to npm
+        run: |
+          for dir in core matomo gtag overlay; do
+            name=$(jq -r .name "packages/$dir/package.json")
+            if [ "$DRY_RUN" = true ]; then
+              (cd "packages/$dir" && npm publish --dry-run --access public)
+            elif npm view "$name@$VERSION" version > /dev/null 2>&1; then
+              echo "$name@$VERSION is already on npm. Skipping it."
+            else
+              (cd "packages/$dir" && npm publish --provenance --access public)
+            fi
+          done
+
+      # The same bytes as in the npm packages, since both come from this build.
+      - name: Collect the script-tag files and their SRI hashes
+        run: |
+          mkdir release-files
+          cp packages/core/dist/kntnt-engagement-metrics.min.js \
+             packages/matomo/dist/kntnt-engagement-metrics-matomo.min.js \
+             packages/gtag/dist/kntnt-engagement-metrics-gtag.min.js \
+             packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js \
+             release-files/
+          cd release-files
+          for file in *.min.js; do
+            echo "$file sha384-$(openssl dgst -sha384 -binary "$file" | openssl base64 -A)"
+          done > SRI.txt
+          cat SRI.txt
+
+      - name: Attach the files to the release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" release-files/* --clobber --repo "$GITHUB_REPOSITORY"

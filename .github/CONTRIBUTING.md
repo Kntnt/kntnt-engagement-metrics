@@ -4,7 +4,7 @@ Thank you for your interest in contributing! Here's how to get started.
 
 ## Prerequisites
 
-- [Bun](https://bun.sh/) (latest version)
+- [Bun](https://bun.sh/), the version in `.bun-version`
 - [Git](https://git-scm.com/)
 
 ## Setup

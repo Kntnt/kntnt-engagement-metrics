@@ -402,7 +402,7 @@ The project uses [Bun](https://bun.sh/) for package management, building, testin
 
 You need Bun installed on your machine:
 
-- [Bun](https://bun.sh/) (latest version)
+- [Bun](https://bun.sh/), the version in `.bun-version`
 
 ### Setup
 

@@ -35,7 +35,7 @@ Use sparingly — CI will still catch problems.
 
 ## GitHub Actions CI
 
-> **Status:** this section specifies the target for 2.0.0. The publishing workflow, the pinned actions and Bun, the `permissions:` blocks and the `budget` job arrive with their tickets.
+> **Status:** this section specifies the target for 2.0.0. Everything except the `budget` job is in place; the job arrives with #21.
 
 The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`.
 
@@ -75,9 +75,11 @@ A failing budget is an alarm. The agent stops and raises it with the maintainer 
 The workflow `.github/workflows/release.yml` runs when a GitHub release is published (ADR-0013). It:
 
 1. checks that the release tag equals the version in every `package.json`;
-2. runs `check`, `e2e` and `budget`;
+2. runs `check`, `e2e` and `budget`, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
 3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
 4. attaches the four IIFE files and their SRI hashes to the release.
+
+A version already on npm is skipped, so a run that failed halfway can be re-run. Running the workflow by hand (`workflow_dispatch`) is a dry run by default: it stops at `npm publish --dry-run` and attaches nothing.
 
 **One-time manual setup by the maintainer on npmjs.com:**
 

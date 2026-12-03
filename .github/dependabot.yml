@@ -1,0 +1,11 @@
+# Keeps the SHA-pinned actions in .github/workflows/ up to date. One grouped
+# pull request a week at most, so updates do not arrive one action at a time.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
