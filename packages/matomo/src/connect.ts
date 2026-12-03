@@ -1,0 +1,36 @@
+import type { Report } from '@kntnt/engagement-metrics'
+import { createSender } from './send.js'
+import { findMatomo } from './tool.js'
+
+/**
+ * Starts sending reports to the page's Matomo. Both entry points share it:
+ * registerMatomo() receives the reports through `subscribe()`, and the
+ * script-tag file through the core's DOM events.
+ *
+ * @param subscribe - Registers a receiver for the reports, and returns a
+ *   function that unregisters it.
+ * @returns A function that stops it, sending or dropping what waits.
+ */
+export function connect(subscribe: (receiver: (report: Report) => void) => () => void): () => void {
+  const sender = createSender(findMatomo())
+  const controller = new AbortController()
+  const { signal } = controller
+  // A hidden page may never be shown again, so what waits goes now if
+  // Matomo has become ready without a later report to carry it.
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') sender.flush()
+    },
+    { signal },
+  )
+  // The page view ends when the page is left. pagehide also covers a page
+  // closed without being hidden first.
+  window.addEventListener('pagehide', sender.end, { signal })
+  const unsubscribe = subscribe(sender.send)
+  return () => {
+    unsubscribe()
+    controller.abort()
+    sender.end()
+  }
+}
