@@ -10,6 +10,16 @@ import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
 
 /**
+ * Milliseconds after the last change inside the text root before
+ * config.observe finds the text again (`docs/algorithm.md`, *Text added
+ * later*).
+ */
+const rescanDelay = 500
+
+/** The settings that `start()` and `rescan()` find the text with. */
+const finding = ['root', 'text', 'exclude', 'observe'] as const
+
+/**
  * Creates a measurer with `config` merged over the defaults. It does not
  * start measuring until `start()` is called.
  *
@@ -35,6 +45,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Interval[] = []
   let checked = Number.NEGATIVE_INFINITY
+  // With config.observe: what watches the text root for added text, and
+  // when the text is to be found again.
+  let mutations: MutationObserver | undefined
+  let rescanAt = Number.POSITIVE_INFINITY
 
   /**
    * Settles the clock to now, sets the timer for its next event and emits the
@@ -74,14 +88,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const reached = milestones(reporting, current, settings)
     // The next milestone comes after some time of running clock, and the
     // next check after coverageInterval. Where the browser lacks scrollend,
-    // the timer also ends a scroll.
+    // the timer also ends a scroll. It finds text added to the page, but not
+    // while the page is hidden, where the core does no work: showing the
+    // page sets it again.
     const next = nextEvent(
       clock,
       readingSpeed,
       nextMilestone(current, clock.letters, settings),
       checked + coverageInterval - now,
     )
-    schedule(now, Math.min(now + next, scroll.ends))
+    const added = visible ? rescanAt : Number.POSITIVE_INFINITY
+    schedule(now, Math.min(now + next, scroll.ends, added))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)
@@ -122,8 +139,31 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
 
   const fire = () => {
     due = Number.POSITIVE_INFINITY
-    if (scrollEnded(scroll, performance.now())) scrollEnd()
+    const now = performance.now()
+    if (now >= rescanAt) rescan()
+    else if (scrollEnded(scroll, now)) scrollEnd()
     else update()
+  }
+
+  /**
+   * Observes the sizes of the document, the text root and the text, so that
+   * anything that can move the text re-measures it. With config.observe, it
+   * also watches the text root for added text.
+   */
+  const watch = (root: Element) => {
+    observer?.disconnect()
+    for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
+      observer?.observe(node)
+    }
+    mutations?.disconnect()
+    if (!settings.observe) return
+    // Debounced, so that a burst of changes, such as a list rendered item by
+    // item, finds the text once. The single timer waits for the last change.
+    mutations ??= new MutationObserver(() => {
+      rescanAt = performance.now() + rescanDelay
+      update()
+    })
+    mutations.observe(root, { childList: true, subtree: true })
   }
 
   const start = () => {
@@ -166,13 +206,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
     observer = new ResizeObserver(() => update(true))
-    for (const node of [document.documentElement, root, ...texts.map((text) => text.node)]) {
-      observer.observe(node)
-    }
+    watch(root)
     document.fonts?.ready.then(() => update(true))
     view = measure(texts)
     covered = []
     checked = Number.NEGATIVE_INFINITY
+    rescanAt = Number.POSITIVE_INFINITY
     update(false, true)
   }
 
@@ -180,16 +219,44 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     summarise()
     controller?.abort()
     observer?.disconnect()
+    mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined
     due = Number.POSITIVE_INFINITY
   }
 
+  /**
+   * Finds the text again within the same page view (`docs/algorithm.md`,
+   * *Text added later*). Text still on the page keeps its credit, new text
+   * starts uncredited, and removed text takes its letters and its credit
+   * with it. Reading time and what has been reported stay.
+   */
+  const rescan = () => {
+    if (!controller) return
+    rescanAt = Number.POSITIVE_INFINITY
+    // Credit the time so far to the text as it was.
+    update()
+    const { root, texts } = findText(settings)
+    const old = new Map(clock.texts.map((text) => [text.node, text.credited]))
+    for (const text of texts) text.credited = old.get(text.node) ?? []
+    const { readingTime, lowest } = clock
+    clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
+    watch(root)
+    // Measured at once, also while the page is hidden, as at start: until
+    // then, the new text would count as above the lowest point seen.
+    view = measure(texts)
+    update()
+  }
+
   const configure = (input: Partial<Config>) => {
     // Credit the time so far at the old settings, then apply the new ones.
     update()
+    const old = settings
     settings = resolveConfig(input, settings)
-    update()
+    // The settings that decide what the text is, and whether to watch for
+    // more of it, take effect by finding the text again.
+    if (finding.some((key) => settings[key] !== old[key])) rescan()
+    else update()
   }
 
   const getMetrics = (): Metrics => {
@@ -223,6 +290,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   return {
     start,
     stop,
+    // A single-page app's new view is a new page view: the old one ends with
+    // its summary, and start() finds the text again with every state cleared
+    // and the threshold and every milestone re-armed.
+    reset() {
+      stop()
+      start()
+    },
+    rescan,
     configure,
     subscribe: emitter.subscribe,
     getMetrics,

@@ -71,7 +71,8 @@ export interface Clock<T extends ClockText = ClockText> {
 }
 
 /**
- * Creates a stopped clock for the given text.
+ * Creates a stopped clock for the given text, counting the credit it already
+ * carries, as text found again by `rescan()` does.
  *
  * @param texts - The text, in document order.
  * @param now - `performance.now()`.
@@ -80,7 +81,7 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
   return {
     texts,
     letters: texts.reduce((sum, text) => sum + text.letters, 0),
-    credited: 0,
+    credited: texts.reduce((sum, text) => sum + length(text.credited) * text.letters, 0),
     readingTime: 0,
     lastSettle: now,
     stoppedBy: texts.length ? 'zone-empty' : 'no-text',

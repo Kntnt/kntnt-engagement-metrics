@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The night ferry</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 24px 200px; }
+    h1 { font-size: 2.2em; line-height: 1.2; }
+    .accordion button {
+      display: block; width: 100%; padding: 8px 12px; text-align: left;
+      font: 16px/1.4 system-ui, sans-serif; background: #f1faee; border: 1px solid #a8dadc;
+    }
+    .accordion [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="story">
+      <h1 id="title">The night ferry</h1>
+      <p id="lead">The ferry leaves the harbour at eleven in the evening and arrives a little after seven the next morning. Most of the passengers are lorry drivers, students going home for the holidays and families who would rather sleep through the crossing than lose a day of their journey on the road.</p>
+      <!-- An accordion: its text is on the page from the start, closed and of height 0. -->
+      <div class="accordion">
+        <button id="toggle" type="button" aria-expanded="false" aria-controls="panel">The crossing, hour by hour</button>
+        <div id="panel" hidden>
+          <p id="panel-1">Boarding closes half an hour before departure. The restaurant opens as soon as the ship has left the breakwater, and the bar stays open until two.</p>
+          <p id="panel-2">At five the coffee machines are filled, at six the cabin crew knock on every door, and at seven the cars start to roll off the lower deck.</p>
+        </div>
+      </div>
+      <p id="deck">On the top deck the wind is cold even in July, and only a few people stay outside to watch the lights of the town grow smaller. The rest find a seat in the lounge, buy a sandwich they do not really want, and settle down with a book or a film until the cabins are ready.</p>
+      <h2 id="cabins">The cabins</h2>
+      <p id="berths">The cabins are small and clean, with two or four narrow berths, a basin and a window that does not open. The engines can be felt more than heard, a steady trembling that most people stop noticing after the first hour. Some passengers never sleep on the ferry at all, and spend the night walking the corridors.</p>
+      <p id="crew">The crew work in shifts through the night. The officers on the bridge watch the radar and the other ships in the channel, the engineers check the machinery every hour, and in the galley the bakers start on the morning bread long before anyone else is awake.</p>
+      <h2 id="arrival">Arrival</h2>
+      <p id="morning">In the morning the coast appears as a grey line that slowly becomes cliffs, houses and cranes. The breakfast queue is long, the announcements are repeated in three languages, and the drivers are called down to their vehicles while the ship is still turning in the harbour basin.</p>
+      <p id="quay">By half past seven the quay is almost empty again. The ferry is cleaned, refuelled and loaded with new passengers, and in the evening it leaves for the crossing back, as it has done every night for more than thirty years.</p>
+    </article>
+  </main>
+  <script>
+    // The page's own script, as a site would have it:
+    // window.addText(count) appends paragraphs to the article after load, as
+    // comments or a "read more" button would;
+    // window.accordion(open) opens or closes the accordion, as its button does;
+    // window.changeView() is a single-page app's change of view, which shows
+    // another article in the same place and calls the measurer's reset().
+    let added = 0
+    window.addText = (count) => {
+      const story = document.getElementById('story')
+      for (let i = 0; i < count; i++) {
+        const paragraph = document.createElement('p')
+        paragraph.id = `added-${++added}`
+        paragraph.textContent =
+          'A reader writes that she has taken the night ferry every summer since she was a child, ' +
+          'and that the smell of diesel and coffee on the car deck still means the holidays have begun.'
+        story.append(paragraph)
+      }
+    }
+    window.accordion = (open) => {
+      document.getElementById('panel').hidden = !open
+      document.getElementById('toggle').setAttribute('aria-expanded', String(open))
+    }
+    document.getElementById('toggle').addEventListener('click', () => {
+      window.accordion(document.getElementById('panel').hidden)
+    })
+    window.changeView = () => {
+      const story = document.getElementById('story')
+      const heading = document.createElement('h1')
+      heading.id = 'next-title'
+      heading.textContent = 'Timetable changes this winter'
+      const lead = document.createElement('p')
+      lead.id = 'next-lead'
+      lead.textContent =
+        'From November to March the night ferry sails four times a week instead of every night. ' +
+        'Tickets already booked for the cancelled nights can be moved to another night free of charge.'
+      const detail = document.createElement('p')
+      detail.id = 'next-detail'
+      detail.textContent =
+        'The shipping company says that fewer than a hundred passengers travelled on most winter ' +
+        'nights last year, and that the ship needs a longer stay in the dry dock than usual. ' +
+        'The daily crossings start again on the first of April, with the summer timetable.'
+      story.replaceChildren(heading, lead, detail)
+      history.pushState(null, '', '#timetable')
+      window.scrollTo(0, 0)
+      window.KntntEngagementMetrics.measurer.reset()
+    }
+  </script>
+</body>
+</html>
