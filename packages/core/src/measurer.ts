@@ -1,6 +1,8 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
+import { coveredStrips } from './coverage.js'
 import { measure, type View } from './geometry.js'
+import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
 import { findText, type Text } from './text.js'
@@ -26,30 +28,51 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
   let view: View = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
+  // Covered strips in window coordinates, and when they were last checked.
+  let covered: Interval[] = []
+  let checked = Number.NEGATIVE_INFINITY
 
   /**
    * Settles the clock to now and sets the timer for its next event. Every
    * event handler calls it, so there is no loop.
    *
    * @param remeasure - Measure the geometry first, unless the page is hidden.
+   * @param check - Check for covered text, unless the page is hidden.
    */
-  const update = (remeasure?: boolean) => {
+  const update = (remeasure?: boolean, check?: boolean) => {
     if (!controller) return
     const visible = document.visibilityState === 'visible'
     // No layout is read while the page is hidden. Showing it again calls
     // this with remeasure, which catches up on any change in between.
     if (remeasure && visible) view = measure(clock.texts)
     const now = performance.now()
-    const { readingSpeed, readingZone } = settings
+    const { readingSpeed, readingZone, coverageInterval } = settings
     const present = presence?.present ?? true
     const { fastScrollUntil } = scroll
-    settle(clock, { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone })
+    const moment = { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone }
+    settle(clock, { ...moment, covered })
+    // The covered-text check (ADR-0003) runs when asked: at start, when a
+    // scroll ends and when the window changes size. It also runs every
+    // coverageInterval while the clock runs, to catch a banner or a pop-up
+    // that opens or closes while the visitor reads. It comes after the
+    // settle, so the time until now is credited with the strips as they
+    // were. The second settle credits nothing more, and applies the new
+    // strips from now on.
+    if (visible && (check || (!clock.stoppedBy && now >= checked + coverageInterval))) {
+      checked = now
+      covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
+      settle(clock, { ...moment, covered })
+    }
     // Where the browser lacks scrollend, the timer also ends a scroll.
-    schedule(now, Math.min(now + nextEvent(clock, readingSpeed), scroll.ends))
+    const next = nextEvent(clock, readingSpeed, checked + coverageInterval - now)
+    schedule(now, Math.min(now + next, scroll.ends))
   }
 
-  /** The end of a scroll settles the clock. */
-  const scrollEnd = () => update()
+  /**
+   * The end of a scroll settles the clock and checks for covered text, now
+   * that the page has stopped moving under whatever covers it.
+   */
+  const scrollEnd = () => update(false, true)
 
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
@@ -58,8 +81,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     clearTimeout(timer)
     due = next
     if (next === Number.POSITIVE_INFINITY) return
-    // Rounded up, so that the text has run out when the timer fires.
-    timer = setTimeout(fire, Math.ceil(next - now))
+    // Rounded up, so that the text has run out when the timer fires. At
+    // least 1 ms, because rounding can leave the next check a hair away, too
+    // close for performance.now() to tell apart: a timer due at once would
+    // find nothing due, and under a fake clock it would fire again forever.
+    timer = setTimeout(fire, Math.max(1, Math.ceil(next - now)))
   }
 
   const fire = () => {
@@ -92,8 +118,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       if (scrolled(scroll, now, view.scrollY, settings)) update()
     })
     listen(window, ['scrollend'], scrollEnd)
-    // Anything that can move the text re-measures it.
-    listen(window, ['resize', 'load'], () => update(true))
+    // Anything that can move the text re-measures it. A new window size can
+    // also move or resize whatever covers the text.
+    listen(window, ['resize'], () => update(true, true))
+    listen(window, ['load'], () => update(true))
     listen(document, ['visibilitychange'], () => update(true))
     observer = new ResizeObserver(() => update(true))
     for (const node of [document.documentElement, root, ...texts.map((text) => text.node)]) {
@@ -101,7 +129,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     document.fonts?.ready.then(() => update(true))
     view = measure(texts)
-    update()
+    covered = []
+    checked = Number.NEGATIVE_INFINITY
+    update(false, true)
   }
 
   const stop = () => {
@@ -133,7 +163,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       clock: controller && !clock.stoppedBy ? 'running' : 'stopped',
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
-      covered: freeze([]),
+      covered: freeze(covered.map(([top, bottom]) => freeze([top, bottom] as const))),
       text: freeze(
         clock.texts.map(({ node, letters, credited }) =>
           freeze({

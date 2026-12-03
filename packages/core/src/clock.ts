@@ -35,6 +35,8 @@ export interface Moment {
   readonly scrollY: number
   readonly windowHeight: number
   readonly maxScroll: number
+  /** Covered strips in window coordinates, from the latest covered-text check. */
+  readonly covered: readonly Interval[]
 }
 
 /** The clock's state between events (ADR-0006). */
@@ -139,7 +141,7 @@ function refresh(clock: Clock, moment: Moment): void {
   clock.available = 0
   for (const text of clock.texts) {
     text.available = subtract(
-      zoneIntervals(text.top, text.height, scrollY, clock.zone),
+      zoneIntervals(text.top, text.height, scrollY, clock.zone, moment.covered),
       text.credited,
     )
     clock.available += length(text.available) * text.letters
@@ -178,16 +180,20 @@ function depth({ texts, letters, lowest }: Clock): number {
 
 /**
  * The time from the latest settle to the clock's next event: the moment the
- * zone's available text runs out while the clock runs, or the end of the
- * fast scroll that stops it.
+ * zone's available text runs out, or an event that comes after `running` ms
+ * of running clock, such as the next covered-text check, if that is
+ * earlier, or the end of the fast scroll that stops the clock.
  *
+ * @param running - Milliseconds of running clock until another event.
  * @returns Milliseconds, or Infinity while nothing but an event from the
  * page can start the clock.
  */
-export function nextEvent(clock: Clock, readingSpeed: number): number {
+export function nextEvent(clock: Clock, readingSpeed: number, running = Infinity): number {
   const { stoppedBy } = clock
   if (stoppedBy === 'fast-scroll') return clock.fastScrollUntil - clock.lastSettle
-  return stoppedBy ? Number.POSITIVE_INFINITY : (clock.available / readingSpeed) * 60_000
+  return stoppedBy
+    ? Number.POSITIVE_INFINITY
+    : Math.min((clock.available / readingSpeed) * 60_000, running)
 }
 
 /** The metrics as of the latest settle. */
