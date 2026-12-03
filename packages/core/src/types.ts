@@ -96,12 +96,16 @@ export interface Inspection {
 
 /** Measures one page view at a time. Created by `createMeasurer()`. */
 export interface Measurer {
-  /** Starts a page view. Does nothing if one is already running. */
+  /**
+   * Starts a page view. Does nothing if one is already running. Called while
+   * the document is still being parsed, it starts once it has been.
+   */
   start(): void
 
   /**
    * Ends the page view: emits a summary of any unreported reading time,
-   * then removes every listener, observer and timer.
+   * then removes every listener, observer and timer. Called while `start()`
+   * waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 

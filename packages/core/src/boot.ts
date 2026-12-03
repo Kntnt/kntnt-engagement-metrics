@@ -38,13 +38,10 @@ export function boot(script: HTMLOrSVGScriptElement | null): void {
   const { config, manual } = parseDataset(script?.dataset ?? {})
   const measurer = createMeasurer(config)
   page.KntntEngagementMetrics = { version, createMeasurer, measurer, [brand]: true }
-  // With data-start="manual", the site starts the measurer itself.
-  if (manual) return
-  // The text must be on the page before it is found. A tag with defer or
-  // async, or at the end of the body, runs after that, and starts at once.
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => measurer.start(), { once: true })
-  } else {
-    measurer.start()
-  }
+  // With data-start="manual", the site starts the measurer itself. Else it
+  // starts once the document has been parsed: at once from a tag with defer
+  // or async, or at the end of the body. From a tag in the head without
+  // them, start() waits, and a stop() from the site's own script before
+  // then cancels it.
+  if (!manual) measurer.start()
 }

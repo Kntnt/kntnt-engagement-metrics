@@ -107,6 +107,26 @@ describe('boot', () => {
     expect(namespace()?.measurer.isRunning).toBe(true)
     delete (document as { readyState?: unknown }).readyState
   })
+
+  it('does not start once the document has been parsed if stop() came first', () => {
+    let readyState: DocumentReadyState = 'loading'
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
+    try {
+      boot(script())
+      // The site's own script, run before the page is parsed, decides not
+      // to measure, for example because the visitor has declined.
+      const measurer = namespace()?.measurer
+      measurer?.stop()
+      readyState = 'interactive'
+      document.dispatchEvent(new Event('DOMContentLoaded'))
+      expect(measurer?.isRunning).toBe(false)
+      // The site can still start it later.
+      measurer?.start()
+      expect(measurer?.isRunning).toBe(true)
+    } finally {
+      delete (document as { readyState?: unknown }).readyState
+    }
+  })
 })
 
 describe('boot in an older browser (ADR-0005)', () => {

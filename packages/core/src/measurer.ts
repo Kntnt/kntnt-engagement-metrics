@@ -36,6 +36,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const emitter = createEmitter()
   // Set while a page view runs. Every listener is tied to its signal.
   let controller: AbortController | undefined
+  // Set while start() waits for the document to be parsed, so that stop()
+  // can cancel the wait.
+  let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
   let presence: Presence | undefined
   let scroll = createScroll(false)
@@ -173,6 +176,16 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const start = () => {
     // An older browser is not measured, and nothing is said (ADR-0005).
     if (controller || !supported()) return
+    // The text must be on the page before it is found. Started while the
+    // document is still being parsed, as by a script tag in the head without
+    // defer, the page view starts once it has been, unless stop() comes
+    // first. Started again meanwhile, it still starts once.
+    waiting?.abort()
+    if (document.readyState === 'loading') {
+      waiting = new AbortController()
+      document.addEventListener('DOMContentLoaded', start, { once: true, signal: waiting.signal })
+      return
+    }
     const { root, texts } = findText(settings)
     clock = createClock(texts, performance.now())
     // A new page view re-arms the threshold and every milestone.
@@ -221,6 +234,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   const stop = () => {
+    waiting?.abort()
     summarise()
     controller?.abort()
     observer?.disconnect()

@@ -105,6 +105,50 @@ describe('start', () => {
   })
 })
 
+describe('start while the document is loading', () => {
+  let readyState: DocumentReadyState
+
+  beforeEach(() => {
+    readyState = 'loading'
+    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
+  })
+
+  afterEach(() => {
+    delete (document as { readyState?: unknown }).readyState
+  })
+
+  const parsed = () => {
+    readyState = 'interactive'
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+  }
+
+  it('waits for the document to be parsed, so that all of the text is found', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    measurer.start()
+    expect(measurer.isRunning).toBe(false)
+    document
+      .querySelector('article')
+      ?.append(
+        Object.assign(document.createElement('p'), { id: 'late', textContent: 'More text.' }),
+      )
+    parsed()
+    expect(measurer.isRunning).toBe(true)
+    expect(measurer.inspect().text.map(({ node }) => node.id)).toEqual(['title', 'body', 'late'])
+    measurer.stop()
+  })
+
+  it('is cancelled by stop(), and the wait is a listener tied to a signal', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    expect(options().map((option) => option?.signal?.aborted)).toEqual([false])
+    measurer.stop()
+    expect(options().map((option) => option?.signal?.aborted)).toEqual([true])
+    parsed()
+    expect(measurer.isRunning).toBe(false)
+  })
+})
+
 describe('start in an older browser (ADR-0005)', () => {
   /** Starts a measurer with `api` removed from `owner`, and puts it back after. */
   const startWithout = (owner: object, api: string) => {
