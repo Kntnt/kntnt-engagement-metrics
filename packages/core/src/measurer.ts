@@ -1,6 +1,8 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { measure, type View } from './geometry.js'
+import { type Presence, watchPresence } from './presence.js'
+import { createScroll, scrollEnded, scrolled } from './scroll.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
 
@@ -18,6 +20,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // Set while a page view runs. Every listener is tied to its signal.
   let controller: AbortController | undefined
   let observer: ResizeObserver | undefined
+  let presence: Presence | undefined
+  let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
@@ -37,9 +41,15 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (remeasure && visible) view = measure(clock.texts)
     const now = performance.now()
     const { readingSpeed, readingZone } = settings
-    settle(clock, { ...view, now, visible, readingSpeed, readingZone })
-    schedule(now, now + nextEvent(clock, readingSpeed))
+    const present = presence?.present ?? true
+    const { fastScrollUntil } = scroll
+    settle(clock, { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone })
+    // Where the browser lacks scrollend, the timer also ends a scroll.
+    schedule(now, Math.min(now + nextEvent(clock, readingSpeed), scroll.ends))
   }
+
+  /** The end of a scroll settles the clock. */
+  const scrollEnd = () => update()
 
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
@@ -54,7 +64,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
 
   const fire = () => {
     due = Number.POSITIVE_INFINITY
-    update()
+    if (scrollEnded(scroll, performance.now())) scrollEnd()
+    else update()
   }
 
   const start = () => {
@@ -69,10 +80,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
         target.addEventListener(type, handler, { passive: true, signal: controller?.signal })
       }
     }
+    presence = watchPresence(controller.signal, update)
+    scroll = createScroll(!('onscrollend' in window))
+    // The handler does arithmetic only, and settles at most once per
+    // scrollAverage, at the speed samples.
     listen(window, ['scroll'], () => {
+      const now = performance.now()
       view.scrollY = window.scrollY
-      update()
+      // A scroll is the visitor using the page, also in a window without focus.
+      presence?.use()
+      if (scrolled(scroll, now, view.scrollY, settings)) update()
     })
+    listen(window, ['scrollend'], scrollEnd)
     // Anything that can move the text re-measures it.
     listen(window, ['resize', 'load'], () => update(true))
     listen(document, ['visibilitychange'], () => update(true))

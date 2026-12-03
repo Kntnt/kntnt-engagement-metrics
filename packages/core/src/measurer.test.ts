@@ -152,3 +152,86 @@ describe('inspect', () => {
     measurer.stop()
   })
 })
+
+describe('presence', () => {
+  const activity = [
+    'wheel',
+    'pointermove',
+    'pointerdown',
+    'keydown',
+    'touchstart',
+    'selectionchange',
+  ]
+  const sorted = (types: string[]) => [...types].sort()
+
+  let focus: ReturnType<typeof spyOn>
+  let removed: Mock<AddListener>
+
+  beforeEach(() => {
+    focus = spyOn(document, 'hasFocus').mockReturnValue(true)
+    removed = spyOn(document, 'removeEventListener') as unknown as Mock<AddListener>
+  })
+
+  afterEach(() => {
+    focus.mockRestore()
+    removed.mockRestore()
+  })
+
+  /** The types of the activity listeners added to, or removed from, the document. */
+  const types = (spy: Mock<AddListener> | undefined) =>
+    (spy?.mock.calls ?? []).map((call) => call[0]).filter((type) => activity.includes(type))
+
+  const blur = () => window.dispatchEvent(new Event('blur'))
+
+  it('listens for activity only after the window loses focus', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    // jsdom has no layout, so the zone is empty while the visitor is present.
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(types(listeners[1])).toEqual([])
+    blur()
+    expect(measurer.inspect().stoppedBy).toBe('absent')
+    expect(sorted(types(listeners[1]))).toEqual(sorted(activity))
+    measurer.stop()
+  })
+
+  it.each(activity)('makes the visitor present again on %s, and stops listening', (type) => {
+    const measurer = createMeasurer()
+    measurer.start()
+    blur()
+    document.dispatchEvent(new Event(type))
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(sorted(types(removed))).toEqual(sorted(activity))
+    measurer.stop()
+  })
+
+  it('makes the visitor present again when the window regains focus', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    blur()
+    window.dispatchEvent(new Event('focus'))
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(sorted(types(removed))).toEqual(sorted(activity))
+    measurer.stop()
+  })
+
+  it('makes the visitor present again on a scroll in the unfocused window', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    blur()
+    window.dispatchEvent(new Event('scroll'))
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(sorted(types(removed))).toEqual(sorted(activity))
+    measurer.stop()
+  })
+
+  it('starts absent in a window without focus, until the visitor uses the page', () => {
+    focus.mockReturnValue(false)
+    const measurer = createMeasurer()
+    measurer.start()
+    expect(measurer.inspect().stoppedBy).toBe('absent')
+    document.dispatchEvent(new Event('pointermove'))
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    measurer.stop()
+  })
+})
