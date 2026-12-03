@@ -1,0 +1,242 @@
+import { expect, type Page, test } from '@playwright/test'
+import type { Report } from '../../packages/core/src/types.js'
+import { addScripts, open, received, record, scrollTo, setVisibility, viewport } from './helpers.js'
+
+// The Matomo add-on's script-tag file with the core's, on a real page with
+// Matomo stubbed (docs/api-contracts.md, *Matomo add-on*; ADR-0010 and
+// ADR-0011).
+
+const matomo = { src: '/kntnt-engagement-metrics-matomo.min.js' }
+
+/** How the page has Matomo. */
+type Setup = 'classic' | 'tag-manager' | 'absent'
+
+interface Stub {
+  /** Every command Matomo has run, in order. */
+  tracked: unknown[][]
+  /** The page's own `_paq` array, as it was before Matomo was ready. */
+  snippet: unknown[][]
+  /** Matomo finishes loading and applying its settings. */
+  ready(): void
+}
+
+/**
+ * Stubs Matomo before the page's scripts run. Matomo's tracker is
+ * GPL-licensed, so it is not copied here: the stub reproduces only what the
+ * add-on depends on (docs/testing-strategy.md, *Analytics stubs*).
+ *
+ * - **classic:** the snippet's `_paq` array, and matomo.js already loaded:
+ *   `_paq` is an object whose `push` runs each command, `Matomo.initialized`
+ *   is true and an async tracker exists.
+ * - **tag-manager:** the container has loaded Matomo, but its tracker does
+ *   not exist yet, as while it waits for consent. `ready()` creates it.
+ * - **absent:** neither `_paq` nor `Matomo`, as when Matomo is blocked.
+ */
+async function stubMatomo(page: Page, setup: Setup): Promise<void> {
+  await page.addInitScript((setup: Setup) => {
+    if (setup === 'absent') return
+    const page = window as unknown as Record<string, unknown>
+    const tracked: unknown[][] = []
+    const trackers: object[] = []
+    const snippet = [['trackPageView']]
+    page._paq = snippet
+    page.Matomo = { initialized: setup === 'tag-manager', getAsyncTrackers: () => trackers }
+    const ready = () => {
+      // Matomo runs what the snippet queued, then takes every later push.
+      tracked.push(...snippet)
+      page._paq = { push: (...commands: unknown[][]) => tracked.push(...commands) }
+      trackers.push({})
+      ;(page.Matomo as { initialized: boolean }).initialized = true
+    }
+    page.matomo = { tracked, snippet: [...snippet], ready } satisfies Stub
+    if (setup === 'classic') ready()
+  }, setup)
+}
+
+/** The Reading events Matomo has run, in order. */
+const events = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { matomo: Stub }).matomo.tracked.filter(
+      (command) => command[0] === 'trackEvent',
+    ),
+  )
+
+/** The page's `_paq` while Matomo is not ready: still the snippet's array. */
+const snippet = (page: Page) => page.evaluate(() => (window as unknown as { _paq: unknown })._paq)
+
+/**
+ * The Matomo event that ADR-0010's table gives for a report, worked out
+ * here from the table, not from the add-on's code.
+ */
+const expected = (report: Report, title: string): unknown[] => {
+  if (report.type === 'summary') {
+    return ['trackEvent', 'Reading', 'read time', title, report.addedReadingTime]
+  }
+  const action = {
+    readingTime: `read ${report.value}s`,
+    readingRatio: `read ${report.value}%`,
+    scrollDepth: `scroll ${report.value}%`,
+  }[report.metric]
+  return ['trackEvent', 'Reading', action, title]
+}
+
+/** The reports the core emitted so far, as the Matomo events they should become. */
+const reported = async (page: Page) => {
+  const title = await page.title()
+  return (await received(page))
+    .filter(({ via }) => via === 'receiver')
+    .map(({ report }) => expected(report, title))
+}
+
+/** Uncaught errors in the page, and the console's errors. */
+const collectErrors = (page: Page) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  return errors
+}
+
+test('classic setup: every report becomes its Matomo event, in order', async ({ page }) => {
+  await stubMatomo(page, 'classic')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  await scrollTo(page, (await viewport(page)).maxScroll / 2)
+  await page.clock.runFor(12_000)
+  await setVisibility(page, 'hidden')
+
+  const sent = await events(page)
+  expect(sent[0]).toEqual([
+    'trackEvent',
+    'Reading',
+    'read 10s',
+    'Why we stopped counting page views',
+  ])
+  expect(sent.at(-1)?.slice(0, 3)).toEqual(['trackEvent', 'Reading', 'read time'])
+  expect(sent.some((command) => String(command[2]).startsWith('scroll '))).toBe(true)
+  expect(sent).toEqual(await reported(page))
+  for (const [, , action] of sent.slice(0, -1)) {
+    expect(action).toMatch(/^(read|scroll) (\d+)(s|%)$/)
+  }
+})
+
+test('Tag Manager: nothing is pushed before Matomo is ready, then everything in order', async ({
+  page,
+}) => {
+  await stubMatomo(page, 'tag-manager')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  await page.clock.runFor(12_000)
+
+  // Reports have come, but none has reached Matomo, nor its queue: a push
+  // now would run before the container has applied its settings.
+  expect((await reported(page)).length).toBeGreaterThan(0)
+  expect(await events(page)).toEqual([])
+  expect(await snippet(page)).toEqual([['trackPageView']])
+
+  // Ready, Matomo gets what waits with the next report: here the scroll
+  // depth milestones of a scroll to the end.
+  await page.evaluate(() => (window as unknown as { matomo: Stub }).matomo.ready())
+  expect(await events(page)).toEqual([])
+  await scrollTo(page, (await viewport(page)).maxScroll)
+  const sent = await events(page)
+  expect(sent.at(-1)).toEqual([
+    'trackEvent',
+    'Reading',
+    'scroll 100%',
+    'Why we stopped counting page views',
+  ])
+  expect(sent).toEqual(await reported(page))
+
+  // And the summary when the page is hidden.
+  await setVisibility(page, 'hidden')
+  expect((await events(page)).at(-1)?.slice(0, 3)).toEqual(['trackEvent', 'Reading', 'read time'])
+  expect(await events(page)).toEqual(await reported(page))
+})
+
+test('Tag Manager: what waits is sent when the page is hidden, without a later report', async ({
+  page,
+}) => {
+  await stubMatomo(page, 'tag-manager')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  await page.clock.runFor(12_000)
+  await setVisibility(page, 'hidden')
+  expect(await events(page)).toEqual([])
+
+  await setVisibility(page, 'visible')
+  await page.evaluate(() => (window as unknown as { matomo: Stub }).matomo.ready())
+  // Hidden again at once: no whole second has been added, so the core
+  // emits no summary that could carry what waits.
+  const before = (await reported(page)).length
+  await setVisibility(page, 'hidden')
+  expect(await reported(page)).toHaveLength(before)
+
+  const sent = await events(page)
+  expect(sent[0]?.[2]).toBe('read 10s')
+  expect(sent.at(-1)?.[2]).toBe('read time')
+  expect(sent).toEqual(await reported(page))
+})
+
+test('absent: one warning when the page is left, and no error', async ({ page }) => {
+  const errors = collectErrors(page)
+  // The page is about to go, so each warning is sent out of it at once.
+  const warnings: string[] = []
+  await page.exposeFunction('warned', (message: string) => warnings.push(message))
+  await page.addInitScript(() => {
+    const warn = console.warn
+    console.warn = (...args: unknown[]) => {
+      ;(window as unknown as { warned(message: string): void }).warned(args.join(' '))
+      warn(...args)
+    }
+  })
+  await stubMatomo(page, 'absent')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  await page.clock.runFor(12_000)
+  await setVisibility(page, 'hidden')
+  await setVisibility(page, 'visible')
+  await page.clock.runFor(3_000)
+
+  expect((await reported(page)).length).toBeGreaterThan(1)
+  // The add-on made no Matomo of its own.
+  expect(
+    await page.evaluate(() => [
+      typeof (window as unknown as Record<string, unknown>)._paq,
+      typeof (window as unknown as Record<string, unknown>).Matomo,
+    ]),
+  ).toEqual(['undefined', 'undefined'])
+  expect(warnings).toEqual([])
+
+  await page.goto('/short.html')
+  await expect.poll(() => warnings.length).toBe(1)
+  // Give a second warning every chance to arrive.
+  await page.waitForTimeout(500)
+  expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+  expect(errors).toEqual([])
+})
+
+for (const first of [false, true]) {
+  test(`the add-on's file ${first ? 'before' : 'after'} the core's gives no error`, async ({
+    page,
+  }) => {
+    const errors = collectErrors(page)
+    await stubMatomo(page, 'classic')
+    await addScripts(page, [matomo], { first })
+    await open(page, 'article', { visibility: 'visible' })
+    await record(page)
+    await page.clock.runFor(12_000)
+    await setVisibility(page, 'hidden')
+
+    const sent = await events(page)
+    expect(sent[0]?.[2]).toBe('read 10s')
+    expect(sent.at(-1)?.[2]).toBe('read time')
+    expect(sent).toEqual(await reported(page))
+    expect(errors).toEqual([])
+  })
+}
