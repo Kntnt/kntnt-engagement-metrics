@@ -196,7 +196,8 @@ const drawn = (page: Page): Promise<Picture> =>
 
 /**
  * What the layer should draw: inspect(), with each text element's credit
- * placed on its box in the page's own layout.
+ * placed on its box in the page's own layout. Text that is not rendered,
+ * such as a closed accordion, is not drawn.
  */
 const expected = (page: Page): Promise<Picture> =>
   page.evaluate(() => {
@@ -206,14 +207,16 @@ const expected = (page: Page): Promise<Picture> =>
     return {
       zone: [zone.top, zone.bottom],
       covered: covered.map(([top, bottom]) => [top, bottom]),
-      text: text.map(({ node, credited }) => {
-        const rect = node.getBoundingClientRect()
-        const at = (share: number) => rect.top + share * rect.height
-        return {
-          box: [rect.left, rect.top, rect.right, rect.bottom],
-          credited: credited.map(([start, end]) => [at(start), at(end)]),
-        }
-      }),
+      text: text
+        .filter(({ node }) => node.checkVisibility())
+        .map(({ node, credited }) => {
+          const rect = node.getBoundingClientRect()
+          const at = (share: number) => rect.top + share * rect.height
+          return {
+            box: [rect.left, rect.top, rect.right, rect.bottom],
+            credited: credited.map(([start, end]) => [at(start), at(end)]),
+          }
+        }),
     }
   })
 
@@ -299,6 +302,20 @@ test('in inspect mode the layer and the HUD appear, drawn from inspect()', async
     .slice(0, 5)
   expect(latest.length).toBeGreaterThan(0)
   expect(await listed(page)).toEqual(latest)
+})
+
+test('in inspect mode nothing is drawn for text that is not rendered', async ({ page }) => {
+  await addScripts(page, [inspector])
+  await open(page, 'dynamic')
+  // The case this guards: Chromium gives the text in the closed <details>
+  // a box, on top of the paragraph after it.
+  const [hiddenTop, hiddenBottom] = await box(page, '#notes-1')
+  expect(hiddenBottom - hiddenTop).toBeGreaterThan(0)
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+  // Long enough to stop the clock, so that the overlay and the test agree.
+  await page.clock.runFor(120_000)
+  expect((await inspect(page)).stoppedBy).toBe('zone-empty')
+  expectSame(await drawn(page), await expected(page))
 })
 
 /** Where the HUD's slider with this name is on the page: its middle. */

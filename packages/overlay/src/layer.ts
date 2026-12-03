@@ -86,11 +86,14 @@ export function layer(): Part {
 
 /**
  * A text element's box, over the element, with its credited shares filled.
- * Text that is not displayed, such as a closed accordion, has no box.
+ * Text that is not rendered, such as a closed accordion, has no box. In
+ * Chromium, text in a closed `<details>` still has a rect, on top of the
+ * text after it, so the rect alone does not tell; the core measures such
+ * text as height 0 for the same reason.
  */
 function box({ node, credited }: Inspection['text'][number], origin: DOMRect): HTMLElement[] {
   const rect = node.getBoundingClientRect()
-  if (!rect.height) return []
+  if (!rect.height || !node.checkVisibility()) return []
   const shares = credited.map(([start, end]) => {
     const share = element('div', { className: 'credited' })
     share.style.top = `${start * 100}%`
