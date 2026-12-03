@@ -32,7 +32,7 @@ measurer.start()
 ### IIFE (script tag)
 
 ```html
-<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" integrity="sha384-R8QivJN4UIb6dgqLx+qOCQYekkPEzypqVLUjFT5HzCLffE3E1BW8rv0bzQyp4l//" crossorigin="anonymous"></script>
 <script>
   KntntEngagementMetrics.measurer = KntntEngagementMetrics.start({ selector: 'article p' })
 </script>

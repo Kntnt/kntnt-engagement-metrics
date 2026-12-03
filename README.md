@@ -359,12 +359,12 @@ Each package also ships a pre-built minified IIFE file for direct `<script>` tag
 
 ```html
 <!-- From unpkg -->
-<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" integrity="sha384-R8QivJN4UIb6dgqLx+qOCQYekkPEzypqVLUjFT5HzCLffE3E1BW8rv0bzQyp4l//" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-HOS4U3Nnnn4STO4gB8qFEpRR86dAxDO/bIbCR3zwJkitoXuMT40qzp1Tij4BDfvU" crossorigin="anonymous"></script>
 
 <!-- Or from jsDelivr -->
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@1.0.1/dist/kntnt-engagement-metrics.min.js" integrity="sha384-R8QivJN4UIb6dgqLx+qOCQYekkPEzypqVLUjFT5HzCLffE3E1BW8rv0bzQyp4l//" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@1.0.1/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-HOS4U3Nnnn4STO4gB8qFEpRR86dAxDO/bIbCR3zwJkitoXuMT40qzp1Tij4BDfvU" crossorigin="anonymous"></script>
 ```
 
 Then start measurement:
