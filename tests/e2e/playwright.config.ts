@@ -1,13 +1,7 @@
 import { defineConfig } from '@playwright/test'
+import { testPort } from '../port.js'
 
-// Each checkout gets a port of its own, derived from its path, so that e2e
-// runs in parallel git worktrees never share a server. With one fixed port,
-// Playwright reuses whatever server is already listening there and silently
-// tests another checkout's files. E2E_PORT overrides the derived port.
-const derivedPort =
-  3000 +
-  ([...process.cwd()].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % 1000)
-const port = Number(process.env.E2E_PORT) || derivedPort
+const port = testPort()
 
 export default defineConfig({
   testDir: '.',
@@ -16,7 +10,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     headless: true,
-    viewport: { width: 800, height: 300 },
+    viewport: { width: 1024, height: 768 },
   },
   webServer: {
     command: 'bun run tests/e2e/server.ts',

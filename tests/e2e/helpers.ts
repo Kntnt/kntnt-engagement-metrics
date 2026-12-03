@@ -1,0 +1,137 @@
+import type { Page } from '@playwright/test'
+import type { Config, Inspection, Metrics } from '../../packages/core/src/types.js'
+
+/** The defaults the scenarios rely on, from docs/api-contracts.md. */
+export const readingSpeed = 1100
+export const readingZone = 0.667
+
+interface Global {
+  KntntEngagementMetrics: {
+    measurer: { getMetrics(): Metrics; inspect(): Inspection }
+  }
+  setVisibility(state: DocumentVisibilityState): void
+}
+
+export interface OpenOptions {
+  /** Settings for the measurer, passed to the ESM harness. */
+  config?: Partial<Config>
+  /** Fake the page's visibility from the start, so a test can change it. */
+  visibility?: DocumentVisibilityState
+}
+
+/**
+ * Opens a fixture with Playwright's fake clock installed, so that minutes of
+ * reading take milliseconds with page.clock.runFor(). The measurer has
+ * started when this returns, because the page's module script runs before
+ * the load event that page.goto() waits for.
+ */
+export async function open(page: Page, fixture: string, options: OpenOptions = {}): Promise<void> {
+  await page.clock.install()
+  if (options.visibility) await page.addInitScript(fakeVisibility, options.visibility)
+  const query = options.config
+    ? `?config=${encodeURIComponent(JSON.stringify(options.config))}`
+    : ''
+  await page.goto(`/${fixture}.html${query}`)
+}
+
+/**
+ * Runs in the page before its scripts. Headless Chromium is always visible,
+ * so hidden pages are faked: document.visibilityState follows a variable
+ * that window.setVisibility() changes, firing visibilitychange as a browser
+ * does.
+ */
+function fakeVisibility(initial: DocumentVisibilityState) {
+  let state = initial
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' })
+  ;(window as unknown as Global).setVisibility = (next) => {
+    state = next
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+}
+
+/** Changes the faked visibility. Needs `visibility` in open(). */
+export async function setVisibility(page: Page, state: DocumentVisibilityState): Promise<void> {
+  await page.evaluate((next) => (window as unknown as Global).setVisibility(next), state)
+}
+
+/** The measurer's current metrics. */
+export async function metrics(page: Page): Promise<Metrics> {
+  return page.evaluate(() =>
+    (window as unknown as Global).KntntEngagementMetrics.measurer.getMetrics(),
+  )
+}
+
+/** An inspection, with each text element's node replaced by its id. */
+export type PageInspection = Omit<Inspection, 'text'> & {
+  text: { id: string; letters: number; credited: [number, number][] }[]
+}
+
+/** The measurer's current inspection, in a form that survives serialisation. */
+export async function inspect(page: Page): Promise<PageInspection> {
+  return page.evaluate(() => {
+    const inspection = (window as unknown as Global).KntntEngagementMetrics.measurer.inspect()
+    return {
+      ...inspection,
+      text: inspection.text.map(({ node, letters, credited }) => ({
+        id: node.id,
+        letters,
+        credited: credited.map(([start, end]) => [start, end] as [number, number]),
+      })),
+    }
+  })
+}
+
+/**
+ * Scrolls to `y`, clamped to the page, and waits for the scroll event, so
+ * that the measurer has seen the new position before the clock runs on.
+ */
+export async function scrollTo(page: Page, y: number): Promise<void> {
+  await page.evaluate(
+    (target) =>
+      new Promise<void>((resolve) => {
+        const end = Math.max(
+          0,
+          Math.min(target, document.documentElement.scrollHeight - window.innerHeight),
+        )
+        if (Math.abs(window.scrollY - end) < 1) return resolve()
+        window.addEventListener('scroll', () => resolve(), { once: true })
+        window.scrollTo(0, end)
+      }),
+    y,
+  )
+}
+
+/** The page's scroll range and window height. */
+export async function viewport(page: Page): Promise<{ height: number; maxScroll: number }> {
+  return page.evaluate(() => ({
+    height: window.innerHeight,
+    maxScroll: document.documentElement.scrollHeight - window.innerHeight,
+  }))
+}
+
+/**
+ * Letters of the article's text inside the window band `[top, bottom]`, in
+ * window coordinates, computed from the page's own layout and independently
+ * of the library: each text element counts the share of its height inside
+ * the band. With no band, all letters.
+ */
+export async function lettersIn(
+  page: Page,
+  band: [number, number] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY],
+): Promise<number> {
+  return page.evaluate(([top, bottom]: [number, number]) => {
+    const selector = 'article :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption)'
+    let letters = 0
+    for (const node of document.querySelectorAll(selector)) {
+      const count = node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+      const rect = node.getBoundingClientRect()
+      const inside = Math.min(rect.bottom, bottom) - Math.max(rect.top, top)
+      letters += count * Math.max(0, Math.min(1, inside / rect.height))
+    }
+    return letters
+  }, band)
+}
+
+/** Seconds that reading `letters` takes at the default reading speed. */
+export const seconds = (letters: number) => (letters / readingSpeed) * 60
