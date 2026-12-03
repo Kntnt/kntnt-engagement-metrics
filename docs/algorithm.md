@@ -188,10 +188,10 @@ While the clock is stopped by a fast scroll, the timer is set to `fastScrollUnti
 ```
 readingTime  = seconds the clock has run (accumulated in settle)
 readingRatio = credited letters ÷ all letters            (0 when there are none)
-scrollDepth  = letters above the lowest point seen ÷ all letters
+scrollDepth  = rendered letters above the lowest point seen ÷ all rendered letters
 ```
 
-**The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all letters of elements that lie entirely above it, plus the share of letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored.
+**The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all letters of elements that lie entirely above it, plus the share of letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored. Text that is not rendered, and so is cached with height 0 (see *Geometry*), is left out of both sides until it is rendered: it has no position to be above or below. Scroll depth may therefore fall a little when an accordion below the lowest point opens; milestones already emitted stay emitted.
 
 ## Reporting
 

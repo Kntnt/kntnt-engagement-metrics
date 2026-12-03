@@ -53,7 +53,7 @@ The share of the text's letters that have been credited.
 _Avoid_: read depth, completion, reading progress
 
 **Scroll depth**:
-How far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. The page's header and footer do not affect it.
+How far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. The page's header and footer do not affect it, and text that is not rendered, such as a closed accordion, is left out until it is.
 _Avoid_: scanning ratio, scanning depth, scroll percentage (GA4's `scroll` event measures the whole page)
 
 ## Reporting

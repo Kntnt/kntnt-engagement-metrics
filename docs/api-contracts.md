@@ -124,7 +124,7 @@ interface Metrics {
   readonly readingTime: number
   /** Credited letters ÷ all letters, 0–1. */
   readonly readingRatio: number
-  /** Letters above the lowest point seen ÷ all letters, 0–1. */
+  /** Rendered letters above the lowest point seen ÷ all rendered letters, 0–1. */
   readonly scrollDepth: number
 }
 ```
