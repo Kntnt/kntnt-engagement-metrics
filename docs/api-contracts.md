@@ -41,12 +41,16 @@ Creates a measurer with `config` merged over the defaults. It does not start mea
 
 ```ts
 interface Measurer {
-  /** Starts a page view. Does nothing if one is already running. */
+  /**
+   * Starts a page view. Does nothing if one is already running. Called while
+   * the document is still being parsed, it starts once it has been.
+   */
   start(): void
 
   /**
    * Ends the page view: emits a summary of any unreported reading time,
-   * then removes every listener, observer and timer.
+   * then removes every listener, observer and timer. Called while `start()`
+   * waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 
