@@ -89,10 +89,10 @@ describe('valid values', () => {
   it('sort and de-duplicate milestone lists', () => {
     const config = resolveConfig({
       readingTimeMilestones: [60, 10, 30, 10],
-      scrollDepthMilestones: [100, 25, 50, 25.5, 50],
+      scrollDepthMilestones: [100, 25, 50, 33, 50],
     })
     expect(config.readingTimeMilestones).toEqual([10, 30, 60])
-    expect(config.scrollDepthMilestones).toEqual([25, 25.5, 50, 100])
+    expect(config.scrollDepthMilestones).toEqual([25, 33, 50, 100])
   })
 
   it('do not share a milestone list with the caller', () => {
@@ -128,10 +128,13 @@ describe('an invalid value', () => {
     ['readingTimeMilestones', [10, 0]],
     ['readingTimeMilestones', [10, Number.POSITIVE_INFINITY]],
     ['readingTimeMilestones', '10 30'],
+    ['readingTimeMilestones', [10, 2.5]],
     ['readingRatioMilestones', [50, 101]],
     ['readingRatioMilestones', [-25]],
+    ['readingRatioMilestones', [33.3]],
     ['scrollDepthMilestones', [Number.NaN]],
     ['scrollDepthMilestones', ['50']],
+    ['scrollDepthMilestones', [25, 25.5, 50]],
     ['observe', 'true'],
     ['observe', 1],
   ]
@@ -147,6 +150,14 @@ describe('an invalid value', () => {
   it('in configure() keeps the current value instead of the default', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     expect(resolveConfig({ readingSpeed: -1 }, current).readingSpeed).toBe(900)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('in configure() keeps the current milestones when one is fractional', () => {
+    const current = resolveConfig({ readingRatioMilestones: [20, 40] })
+    expect(
+      resolveConfig({ readingRatioMilestones: [10, 12.5] }, current).readingRatioMilestones,
+    ).toEqual([20, 40])
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
@@ -220,11 +231,11 @@ describe('parseDataset', () => {
   it('reads milestone lists as numbers separated by spaces, sorted and de-duplicated', () => {
     const config = parsed(
       'data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100" ' +
-        'data-reading-time-milestones=" 60  15\t30 15 " data-reading-ratio-milestones="33.3"',
+        'data-reading-time-milestones=" 60  15\t30 15 " data-reading-ratio-milestones="33"',
     )
     expect(config.scrollDepthMilestones).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
     expect(config.readingTimeMilestones).toEqual([15, 30, 60])
-    expect(config.readingRatioMilestones).toEqual([33.3])
+    expect(config.readingRatioMilestones).toEqual([33])
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -259,6 +270,9 @@ describe('parseDataset', () => {
     ['data-reading-zone="0,5"', 'readingZone'],
     ['data-scroll-depth-milestones="25,50"', 'scrollDepthMilestones'],
     ['data-reading-time-milestones="10 30 soon"', 'readingTimeMilestones'],
+    ['data-reading-time-milestones="10 2.5"', 'readingTimeMilestones'],
+    ['data-reading-ratio-milestones="25 33.3"', 'readingRatioMilestones'],
+    ['data-scroll-depth-milestones="10 12.5"', 'scrollDepthMilestones'],
     ['data-observe="yes"', 'observe'],
     ['data-observe="constructor"', 'observe'],
     ['data-root=""', 'root'],

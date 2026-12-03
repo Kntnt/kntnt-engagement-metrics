@@ -22,11 +22,15 @@ export const defaults: Config = Object.freeze({
 const isPositive = (value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && value > 0
 
-/** A milestone list: positive, finite numbers, at most `max` each. */
+/**
+ * A milestone list: positive whole numbers, at most `max` each. A fraction is
+ * invalid because ADR-0010's event names have no room for a decimal point,
+ * and GA4 rejects one in an event name.
+ */
 const isList =
   (max: number) =>
   (value: unknown): boolean =>
-    Array.isArray(value) && value.every((n) => isPositive(n) && n <= max)
+    Array.isArray(value) && value.every((n) => Number.isInteger(n) && n > 0 && n <= max)
 
 /** A selector parses if querying an empty fragment with it does not throw. */
 const isSelector = (value: unknown): boolean => {
