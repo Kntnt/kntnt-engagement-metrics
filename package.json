@@ -19,7 +19,7 @@
     "test": "bun test",
     "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts",
     "budget": "bun run budget:size && bun run budget:cpu",
-    "budget:size": "bun tests/budget/size.ts",
+    "budget:size": "bun run build && bun tests/budget/size.ts",
     "budget:cpu": "bun run build && bunx playwright test --config tests/budget/playwright.config.ts",
     "clean": "rm -rf packages/*/dist",
     "prepare": "lefthook install"
