@@ -305,6 +305,6 @@ The IIFE reads `data-mode` and `data-hotkey`. It finds the measurer through the 
   - **The HUD:** the metrics, the clock's state and why it is stopped, the latest reports, and sliders for reading speed, the zone's top and bottom, and scroll speed, which call `configure()`. The zone's sliders keep its top at least 10 % of the window above its bottom.
 - **Check mode** is for the rough check (ADR-0014) and shows only a small start and stop button:
   - **Start** records the time and the current metrics.
-  - **Stop** shows the time that has passed, together with the reading time, reading ratio and scroll depth added between start and stop. It also offers the result as JSON to copy, with the URL, the title and the settings. Nothing is sent anywhere.
+  - **Stop** shows the time that has passed, together with how much the reading time, reading ratio and scroll depth changed between start and stop. The reading ratio and scroll depth fall when text opens (ADR-0016), so their change can be negative. It also offers the result as JSON to copy, with the URL, the title and the settings. Nothing is sent anywhere.
 
 The overlay renders in a closed Shadow DOM. It builds its DOM without `innerHTML`, and it uses constructable stylesheets where the browser allows it.

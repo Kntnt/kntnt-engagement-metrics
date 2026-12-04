@@ -13,7 +13,10 @@ interface Start {
 interface Result {
   /** Seconds that passed. */
   readonly elapsed: number
-  /** What each metric grew by. */
+  /**
+   * What each metric changed by. The reading ratio and scroll depth fall
+   * when text opens (ADR-0016), so theirs can be negative.
+   */
   readonly added: Metrics
 }
 

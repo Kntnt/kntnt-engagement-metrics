@@ -48,7 +48,7 @@ async function press(page: Page, label: string): Promise<void> {
   await page.mouse.click(box.x, box.y)
 }
 
-/** What the metrics grew by between `before` and `after`. */
+/** What the metrics changed by between `before` and `after`. */
 const added = (before: Metrics, after: Metrics): Metrics => ({
   readingTime: after.readingTime - before.readingTime,
   readingRatio: after.readingRatio - before.readingRatio,

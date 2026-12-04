@@ -170,6 +170,28 @@ describe('check mode', () => {
     ])
   })
 
+  it('shows a reading ratio and scroll depth that fell as negative, as the core reports them', () => {
+    // Text that opens enters both sides of the reading ratio and of scroll
+    // depth (ADR-0016), so both can fall between start and stop.
+    const { measurer, state } = fakeMeasurer()
+    const now = spyOn(performance, 'now')
+    destroy = registerOverlay(measurer, { mode: 'check' }).destroy
+
+    state.metrics = { readingTime: 20, readingRatio: 1, scrollDepth: 1 }
+    now.mockReturnValue(0)
+    press('Start')
+    state.metrics = { readingTime: 30, readingRatio: 0.4, scrollDepth: 0.8 }
+    now.mockReturnValue(10_000)
+    press('Stop')
+    now.mockRestore()
+    expect(result()).toEqual([
+      ['Time passed', '10 s'],
+      ['Reading time', '10 s'],
+      ['Reading ratio', '-60 %'],
+      ['Scroll depth', '-20 %'],
+    ])
+  })
+
   it('copies the result as JSON, with the URL, the title and the settings', async () => {
     const { measurer, state } = fakeMeasurer()
     const copied: string[] = []
