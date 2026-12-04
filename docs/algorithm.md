@@ -71,6 +71,8 @@ For every text element the core caches, in one batch of `getBoundingClientRect()
 
 `checkVisibility()` already gives false for an element without a box, for `<noscript>`, `<style>` and `<script>`, and for an element inside skipped content.
 
+An element whose box has no height has no rendered letters either (ADR-0016). Text folded to nothing, as under `height: 0; overflow: hidden`, cannot be seen, and with no height it is never in the zone, so it could never be credited and would hold the reading ratio below 1.
+
 An element without rendered letters is cached with height 0, whether the element itself is not rendered or only its parts are not. In Chromium text that is not rendered may still have a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
 
 **Credit when letters change.** When an element's rendered letters change, the letters it has credited stay credited and are placed at the top of the element, and the part that opened starts uncredited. If the element now has fewer rendered letters than it has credited, it is credited in full, and the rest of its credit waits until its part is shown again. So a part that is hidden and shown again keeps its credit, and no letter is credited twice. A part that opens above text already credited gets the credit on the wrong lines, though in the right amount. No element is credited with more letters than it has, rendered or not.
@@ -261,6 +263,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Part credited, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
 | Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |
 | `<noscript>`, `<style>` or `<script>` inside a text element | Not rendered, so it adds no letters. |
+| Text element with no height, such as one folded with `height: 0; overflow: hidden` | No rendered letters until it gets a height, so it is out of both the reading ratio and scroll depth. Its credit waits while it is folded (ADR-0016). |
 | `config.exclude` matches a part inside a text element | The part's letters are left out. An element whose letters all match is not text. |
 | Visitor reads below the reading speed | Their reading time is capped at the text available. This under-counting is accepted (ADR-0002). |
 | Visitor reads above the reading speed | They scroll before the zone is credited. The rest stays available, so little is lost except at the very end. That is why the last reading ratio milestone is 90 % (ADR-0009). |

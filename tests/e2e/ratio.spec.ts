@@ -9,6 +9,7 @@ import { inspect, open, record, reports, seconds, viewport } from './helpers.js'
 /** more.html's own script, as a site's would be. */
 interface Fixture {
   more(open: boolean): void
+  unfold(open: boolean): void
 }
 
 /** The default reading ratio milestones, from docs/api-contracts.md. */
@@ -25,6 +26,10 @@ const letters = (page: Page, selector: string) =>
 /** Shows or hides the rest of the story, as the page's own script does. */
 const more = (page: Page, open: boolean) =>
   page.evaluate((open) => (window as unknown as Fixture).more(open), open)
+
+/** Gives the folded paragraph its height, or takes it away, as the page's own script does. */
+const unfold = (page: Page, open: boolean) =>
+  page.evaluate((open) => (window as unknown as Fixture).unfold(open), open)
 
 /** Waits until the size observer has measured the text at `total` rendered letters. */
 const rendered = (page: Page, total: number) =>
@@ -111,4 +116,35 @@ test('credited text closed keeps the ratio at 1, and opened again credits nothin
   expect(reopened.letters).toEqual(credited.letters)
   expect(reopened.metrics.readingRatio).toBe(1)
   expect(reopened.metrics.readingTime).toBeCloseTo(credited.metrics.readingTime, 6)
+})
+
+test('text with no height is out of the reading ratio until it gets one', async ({ page }) => {
+  // A paragraph folded to height 0 is rendered, but the visitor cannot see
+  // its text, and it can never be in the zone.
+  await open(page, 'more')
+  const shown = await letters(page, '#title, #lead, #deck')
+  const folded = await letters(page, '#folded')
+  await page.clock.runFor(minutes(1))
+  const credited = await inspect(page)
+  expect(credited.stoppedBy).toBe('zone-empty')
+  expect(credited.letters).toEqual({ total: shown, credited: shown })
+  expect(credited.metrics.readingRatio).toBe(1)
+
+  // With a height, it enters both sides of the ratio and can be credited.
+  await pause(page)
+  await unfold(page, true)
+  await rendered(page, shown + folded)
+  expect((await inspect(page)).letters).toEqual({ total: shown + folded, credited: shown })
+  await page.clock.runFor(minutes(1))
+  const unfolded = await inspect(page)
+  expect(unfolded.letters).toEqual({ total: shown + folded, credited: shown + folded })
+  expect(unfolded.metrics.readingRatio).toBe(1)
+
+  // Folded again, it leaves both sides, and its credit waits.
+  await unfold(page, false)
+  await rendered(page, shown)
+  expect((await inspect(page)).metrics.readingRatio).toBe(1)
+  await unfold(page, true)
+  await rendered(page, shown + folded)
+  expect((await inspect(page)).letters).toEqual(unfolded.letters)
 })

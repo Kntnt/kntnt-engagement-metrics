@@ -23,6 +23,9 @@
       <div id="more" style="display: none">
         <p id="rest">The first ship on the route was a converted cargo vessel with room for two hundred passengers and forty cars. It had no cabins at all, and those who wanted to sleep rented a blanket from the purser and found a bench in the saloon or a corner of the deck. The present ferry was built twelve years later in a yard on the other side of the sea. She was the first on the route with cabins for everyone, a restaurant that served hot food all night, and a car deck high enough for the lorries that had begun to replace the railway.</p>
       </div>
+      <!-- A paragraph folded to no height: it is rendered, but its text is
+           clipped away, so the visitor cannot see it. -->
+      <p id="folded" style="height: 0; overflow: hidden">The crossing takes eight hours in good weather and up to eleven in a storm.</p>
     </article>
   </main>
   <script>
@@ -30,6 +33,11 @@
     // shows or hides the rest of the story, as a "Read more" button would.
     window.more = (open) => {
       document.getElementById('more').style.display = open ? '' : 'none'
+    }
+    // window.unfold(open) gives the folded paragraph its height, or takes
+    // it away again.
+    window.unfold = (open) => {
+      document.getElementById('folded').style.height = open ? 'auto' : '0'
     }
   </script>
 </body>

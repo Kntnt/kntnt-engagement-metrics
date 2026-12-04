@@ -528,8 +528,18 @@ describe('reports', () => {
 
 describe('inspect', () => {
   it('lists the text with its letters and credit, frozen', () => {
+    // jsdom has no layout, and text with no height has no rendered letters
+    // (ADR-0016), so each element is given one. Below the window, it needs
+    // no covered-text check, which jsdom could not answer.
+    const rect = spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 10_000,
+      left: 0,
+      width: 500,
+      height: 100,
+    } as DOMRect)
     const measurer = createMeasurer()
     measurer.start()
+    rect.mockRestore()
     const inspection = measurer.inspect()
     expect(inspection.text.map((text) => [text.node.id, text.letters, text.credited])).toEqual([
       ['title', 5, []],

@@ -33,9 +33,12 @@ export function measure(texts: Text[]): View {
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     // The letters were counted once per part when the text was found, so
-    // only whether each part is rendered is decided again.
+    // only whether each part is rendered is decided again. An element with
+    // no height counts as not rendered (ADR-0016): the visitor cannot see
+    // text folded to nothing, and with no height it is never in the zone, so
+    // it could never be credited and would hold the reading ratio below 1.
     let letters = 0
-    for (const [part, count] of text.parts) if (rendered(part)) letters += count
+    if (rect.height) for (const [part, count] of text.parts) if (rendered(part)) letters += count
     setLetters(text, letters)
     text.top = rect.top + scrollY
     // Text that is not rendered, such as text in a closed <details>, still
