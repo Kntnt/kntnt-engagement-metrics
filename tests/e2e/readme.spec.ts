@@ -37,16 +37,6 @@ function table(markdown: string, column: string): Record<string, string>[] {
   return rows
 }
 
-/** The sections of a Markdown file under its `## ` headings, by heading. */
-function sections(markdown: string): Map<string, string> {
-  const found = new Map<string, string>()
-  for (const part of markdown.split(/^## /m).slice(1)) {
-    const end = part.indexOf('\n')
-    found.set(part.slice(0, end).trim(), part.slice(end + 1))
-  }
-  return found
-}
-
 /** Every `code span` in a Markdown text. */
 const spans = (markdown: string) =>
   [...markdown.replace(/^```[\s\S]*?^```$/gm, '').matchAll(/`([^`\n]+)`/g)].map(
@@ -168,13 +158,8 @@ test.describe('the README against docs/api-contracts.md', () => {
     expect(expected.filter((name) => !names.includes(name))).toEqual([])
   })
 
-  test('the names of 1.x appear only in the migration guide', () => {
-    const guide = [...sections(readme)].find(([heading]) => heading.includes('1.x'))
-    expect(guide, 'a section on 1.x').toBeDefined()
-    const [heading = '', text = ''] = guide ?? []
-    expect(oldNames.filter((name) => !spans(text).some((span) => span.includes(name)))).toEqual([])
-    expect(stale(readme.replace(`## ${heading}\n${text}`, ''))).toEqual([])
-    for (const file of readmes.slice(1)) expect(stale(read(file)), file).toEqual([])
+  test('no README uses the names of 1.x', () => {
+    for (const file of readmes) expect(stale(read(file)), file).toEqual([])
   })
 })
 
