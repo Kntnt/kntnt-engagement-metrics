@@ -139,54 +139,6 @@ Each package also ships its script-tag file, `kntnt-engagement-metrics[-<name>].
 
 On a WordPress site with Matomo, the [Kntnt Engagement Metrics plugin for WordPress](https://github.com/Kntnt/kntnt-engagement-metrics-wp) installs the library for you. It bundles the core and the Matomo add-on, adds their script tags to the post types you choose, has a settings page for the text root, the text to exclude and the reading speed, and keeps both scripts out of the way of LiteSpeed Cache, WP Rocket and Perfmatters.
 
-### Migrating from 1.x
-
-2.0.0 is a rewrite, and 1.x is no longer maintained. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
-
-#### The script tags start by themselves
-
-1.x needed an inline script that called `KntntEngagementMetrics.start()` and each add-on's `register()`. In 2.0.0 the script tags do everything: remove the inline script, and move its settings to `data-` attributes on the core's tag, as under [Script tags](#script-tags). The add-ons take no settings of their own, except the GA4 add-on's `data-measurement-id`.
-
-#### Settings in 1.x and 2.0.0
-
-| 1.x | 2.0.0 |
-|---|---|
-| `selector`, default `'p'` | `text`, matched inside the text root, `root` |
-| `exclude` | `exclude`, unchanged |
-| `readingSpeed`, 1380 characters per minute, spaces included | `readingSpeed`, 1100 letters per minute, which is the same pace |
-| `tickInterval` | Gone: the library runs no loop. |
-| `observerThresholds` | Gone: positions are measured directly. |
-| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 400 px/s, averaged over `scrollAverage` |
-| `scrollCooldown`, 50 ms | `scrollRelease`, 500 ms |
-| The add-ons' `readingThresholds` and `scanningThresholds` | The core's `readingRatioMilestones` and `scrollDepthMilestones`, joined by `readingTimeMilestones` |
-| The Matomo add-on's custom dimensions, `bounceThreshold` and `trackerMode` | Gone. The milestones and summaries carry every value. |
-| The GA4 add-on's `readingEventName`, `scanningEventName` and `trackerMode` | Gone. The names are fixed. |
-
-#### Metrics in 1.x and 2.0.0
-
-| 1.x | 2.0.0 |
-|---|---|
-| `readingTime` | `readingTime`: the time the clock has run |
-| `readingRatio` | `readingRatio`: the share of the letters that have been credited |
-| `scanningRatio` | `scrollDepth`: the share of the letters above the lowest point seen |
-| `contentTime`, `readingLength`, `contentLength`, `scanningDepth`, `contentDepth` | Gone |
-| `isActive` | The measurer's `isRunning` |
-
-#### The API in 1.x and 2.0.0
-
-| 1.x | 2.0.0 |
-|---|---|
-| `KntntEngagementMetrics.start(config)` | The script tag with `data-` attributes, or `createMeasurer(config).start()` |
-| `addListener({ update(metrics) })`, called on every tick, and `removeListener()` | `subscribe(receiver)`, called with each report, which returns a function that stops it; or the DOM events |
-| `getElements()` | `inspect()`, for the overlay only |
-| `setReadingSpeed()`, `setScrollCooldown()`, `setScrollSpeedThreshold()` | `configure(settings)` |
-
-#### The events in 1.x and 2.0.0
-
-- **Matomo:** 1.x sent the category `Engagement`, the action `Reading` or `Scanning`, the percentage as the name, and the reading time or the scanned pixels as the value. 2.0.0 sends the category `Reading`, an action such as `read 50%`, `scroll 75%`, `read 30s` or `read time`, and the page title as the name.
-- **GA4:** 1.x sent `engagement_reading` and `engagement_scanning`, with the parameters `percentage`, `reading_time`, `reading_ratio`, `scanning_depth` and `scanning_ratio`. 2.0.0 sends one event name per milestone, such as `read_50pct`, `scroll_75pct` and `read_30s`, plus `read_time`. Custom definitions for the 1.x parameters stop filling.
-- **Both:** 2.0.0 reports nothing before 10 seconds of reading time, and adds reading time milestones and summaries.
-
 ## Usage
 
 ### What it measures
@@ -360,10 +312,6 @@ Text in a closed accordion counts once it is opened, without any setting. Text a
 #### Can I send the reports to Plausible or another tool?
 
 Yes, with a few lines of script. See [Listening for the reports yourself](#listening-for-the-reports-yourself).
-
-#### Can I compare the numbers with those from 1.x?
-
-No. The model, the unit of text and the event names have all changed. See [Migrating from 1.x](#migrating-from-1x).
 
 ## Questions, bugs, and feature requests
 

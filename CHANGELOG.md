@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin.
+- The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
 
 ## [2.0.0] – 2026-12-04
 
