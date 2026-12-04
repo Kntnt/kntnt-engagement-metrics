@@ -95,3 +95,40 @@ test('the scroll log records scrolling and the clicks on the overlay, and copies
   expect(log.clicks).toHaveLength(1)
   expect(log.scroll.length).toBeGreaterThan(0)
 })
+
+test('the instructions link to every article with the ruler too', () => {
+  const index = readFileSync(join(process.cwd(), 'rough-check', 'index.html'), 'utf8')
+  const linked = [...index.matchAll(/href="([a-z-]+\.html)\?ruler"/g)].map((match) => match[1])
+  expect(linked).toEqual(articles.map(({ page }) => page))
+})
+
+test('the ruler appears only with ?ruler, and its lines are dragged to shares of the window', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(at('dator-kort.html'))
+  await expect(page.locator('.ruler')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto(`${at('dator-kort.html')}?ruler`)
+  const handles = page.locator('.ruler-handle')
+  await expect(handles).toHaveText(['Börjar 17 %', 'Slutar 83 %'])
+
+  // Drag each handle by its middle to a new height.
+  const drag = async (index: number, y: number) => {
+    const box = await handles.nth(index).boundingBox()
+    if (!box) throw new Error('No handle')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, y, { steps: 5 })
+    await page.mouse.up()
+  }
+  await drag(0, 80)
+  await drag(1, 440)
+  await expect(handles).toHaveText(['Börjar 10 %', 'Slutar 55 %'])
+
+  await page.getByRole('button', { name: 'Kopiera', exact: true }).click()
+  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
+  expect(copied).toEqual({ page: 'dator-kort.html', window: [1000, 800], top: 0.1, bottom: 0.55 })
+})
