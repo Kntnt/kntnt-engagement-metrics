@@ -127,7 +127,10 @@ An invalid field logs one `console.warn` and keeps its default, or its current v
 interface Metrics {
   /** Seconds the clock has run. */
   readonly readingTime: number
-  /** Credited letters ÷ all letters, 0–1. */
+  /**
+   * Credited rendered letters ÷ all rendered letters, 0–1. It can fall when
+   * text opens (ADR-0016).
+   */
   readonly readingRatio: number
   /** Rendered letters above the lowest point seen ÷ all rendered letters, 0–1. */
   readonly scrollDepth: number
@@ -190,7 +193,10 @@ interface Inspection {
   readonly letters: {
     /** The rendered letters of all the text. */
     readonly total: number
-    /** The letters credited, including those waiting for their part to be shown again. */
+    /**
+     * The credited letters of the rendered text. Credit waiting for its part
+     * to be shown again counts once it is.
+     */
     readonly credited: number
   }
   readonly config: Readonly<Config>

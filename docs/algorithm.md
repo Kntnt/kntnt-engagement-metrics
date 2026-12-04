@@ -176,6 +176,7 @@ function settle(now):
     lastSettle = now
     update scrollDepth if scrollY or geometry changed
     recompute zone intervals and the clock's running state
+    add up the rendered letters and their credited letters  // the reading ratio
     emit milestones that are now reached (see Reporting)
     schedule()
 ```
@@ -197,17 +198,21 @@ At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it 
 
 While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
+Text that opens or closes changes the reading ratio's denominator (see *Metrics*). It is measured in the geometry batch, and the settle after it reschedules with the letters still needed for the next reading ratio milestone of the new denominator.
+
 `getMetrics()` and `inspect()` settle to `performance.now()` before answering, and do not reschedule unless the state changed.
 
 ## Metrics
 
 ```
 readingTime  = seconds the clock has run (accumulated in settle)
-readingRatio = credited letters ÷ all letters            (0 when there are none)
+readingRatio = credited letters of rendered text ÷ all rendered letters  (0 when there are none)
 scrollDepth  = rendered letters above the lowest point seen ÷ all rendered letters
 ```
 
-For the reading ratio, credited letters include those waiting for their part to be shown again, and all letters are those of every text element, rendered or not, but not those that match `config.exclude`. Since no element is credited with more letters than it has, the ratio never exceeds 1.
+**The reading ratio** counts the same text on both sides: the text rendered now (ADR-0016). Text that is not rendered, whether a whole text element or a part of one, is out of both sides while it is not rendered. Credit waiting for its part to be shown again is not counted until the part is shown, and then it returns to the numerator. Since an element's credited letters are at most its rendered letters, the ratio never exceeds 1.
+
+The ratio can therefore fall when text opens, as scroll depth can: milestones already emitted stay emitted and are not emitted again, and a summary may carry a lower reading ratio than the one before it. Conversely, a visitor who reads only the text above "Read more" has a high reading ratio until the rest is shown.
 
 **The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all rendered letters of elements that lie entirely above it, plus the share of rendered letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored. Text that is not rendered is left out of both sides until it is rendered: an element counts only its rendered letters, and one without any is cached with height 0 (see *Geometry*), with no position to be above or below. Scroll depth may therefore fall a little when an accordion below the lowest point opens; milestones already emitted stay emitted.
 
@@ -221,7 +226,7 @@ Nothing is reported while `readingTime < config.reportingThreshold` (ADR-0008). 
 
 ### Milestones
 
-- **Once:** each configured milestone is emitted once per page view, at the first settle where its metric is at or above it. Ratio and depth milestones compare `metric × 100` with the percentage.
+- **Once:** each configured milestone is emitted once per page view, at the first settle where its metric is at or above it, also if the metric later falls below it and rises again, as the reading ratio and scroll depth can when text opens. Ratio and depth milestones compare `metric × 100` with the percentage.
 - **Timing:** reading time and reading ratio milestones are reached while the clock runs, so they are scheduled. Scroll depth milestones are reached on scroll and on changes in size.
 - **Order:** milestones reached at the same settle are emitted in the order above.
 
@@ -239,7 +244,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 
 ## Text added later
 
-- **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both the credited letters and all letters, so the reading ratio is recomputed. Reading time keeps the seconds already accumulated.
+- **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both sides of the reading ratio, with their credit. Reading time keeps the seconds already accumulated.
 - **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. It is off by default, because ads and other scripts change some pages constantly.
 - **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 
@@ -251,7 +256,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Page hidden at load | The clock starts when the page becomes visible. |
 | Page that cannot scroll | The zone is the whole window, and scroll depth is 1 at once. |
 | Element taller than the window | Its credited interval set grows line by line, because geometry is cached and the zone is computed from `scrollY`, not from observer thresholds. |
-| Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. |
+| Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. Its letters enter both sides of the reading ratio, which falls until they are read. |
 | Part of a text element not rendered, such as the answer in an FAQ item | Its letters are left out of the element until it is shown, and earn nothing. When it opens, the element's credit stays at its top and the part starts uncredited (ADR-0016). |
 | Part read, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
 | Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |

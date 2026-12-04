@@ -15,10 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A paragraph, list item or other piece of text counts and credits only the letters of its parts that are shown. The hidden answer in a list item no longer earns reading time while only its question is shown, and the content of `<noscript>`, `<style>` and `<script>` no longer counts as letters. When a part opens, it starts uncredited, and a part that has been read keeps its credit when it is hidden and shown again.
 - `exclude` also leaves out parts inside a piece of text, such as an advert inside a paragraph.
+- The reading ratio counts only the text that is shown, in both the letters credited and the letters of the text, as scroll depth already did. A closed accordion, the answers in a list of questions or the rest of a story behind "Read more" no longer keep the reading ratio below the higher milestones. The ratio can therefore fall when such text opens: milestones already reported are not reported again, and a summary may carry a lower reading ratio than the one before it. A visitor who reads only the text above "Read more" has a high reading ratio until the rest is shown.
 
 ### Changed
 
-- `inspect()` reports the letters of the text that is shown, for each piece of text and in total.
+- `inspect()` reports the letters of the text that is shown, for each piece of text and in total, and in total the credited letters of the same text.
 - The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
 
 ## [2.0.0] – 2026-12-04

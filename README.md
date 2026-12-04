@@ -147,9 +147,9 @@ The library measures three things for each page view:
 
 - **Reading time:** the time the visitor is estimated to have spent reading the text, in seconds.
 - **Reading ratio:** the share of the text's letters that have earned their reading time.
-- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. Text that is not rendered, such as a closed accordion, is left out until it is.
+- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window.
 
-All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them.
+All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them. Reading ratio and scroll depth also leave out text that is not rendered, such as a closed accordion or the rest of a story behind "Read more", until it is. Both can therefore fall a little when such text opens.
 
 #### The reading zone
 
@@ -307,7 +307,7 @@ Yes. Call `measurer.reset()` when the app shows a new view. It reports a summary
 
 #### What about text that appears later, such as an accordion or more articles?
 
-Text that is not shown counts once it is shown, without any setting: a closed accordion, the answers in a list of questions, a hidden tab, the rest of a story behind "Read more". This holds also for a part of a paragraph or list item whose other text is shown, such as an answer in the same list item as its question. Text already read keeps its credit when it is hidden and shown again, and does not earn its reading time twice. The library notices text opening or closing when the size of the text changes, so two tab panels of the same height that swap are noticed only the next time the page changes size, such as when the window is resized. Text added to the page later is found by `measurer.rescan()`, or by itself with the `observe` setting.
+Text that is not shown counts once it is shown, without any setting: a closed accordion, the answers in a list of questions, a hidden tab, the rest of a story behind "Read more". This holds also for a part of a paragraph or list item whose other text is shown, such as an answer in the same list item as its question. Until it is shown, such text is left out of the reading ratio as well, so a closed list of questions below the article does not keep readers below the higher milestones. When it opens, the reading ratio falls, and it rises again as the text is read. Milestones already reported are not reported again. A visitor who reads only the text above "Read more" thus has a high reading ratio until the rest is shown. Text already read keeps its credit when it is hidden and shown again, and does not earn its reading time twice. The library notices text opening or closing when the size of the text changes, so two tab panels of the same height that swap are noticed only the next time the page changes size, such as when the window is resized. Text added to the page later is found by `measurer.rescan()`, or by itself with the `observe` setting.
 
 #### Can I send the reports to Plausible or another tool?
 
