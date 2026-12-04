@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   type ClockText,
   createClock,
+  creditedLetters,
   type Moment,
   metrics,
   nextEvent,
@@ -341,8 +342,7 @@ describe('setLetters', () => {
   const item = (letters: number) => text(0, 100, letters, 537)
 
   /** The letters an element has credited, shown or waiting. */
-  const creditedLetters = (text: ClockText) =>
-    text.credited.reduce((sum, [s, e]) => sum + (e - s), 0) * text.letters + text.waiting
+  const allCredited = (text: ClockText) => creditedLetters(text) + text.waiting
 
   it('keeps the credit when a part opens, at the top, and the part starts uncredited', () => {
     const question = item(21)
@@ -406,21 +406,21 @@ describe('setLetters', () => {
     const clock = started([item(21)])
     const [question] = clock.texts as [ClockText]
     settle(clock, at(60))
-    expect(creditedLetters(question)).toBe(21)
+    expect(allCredited(question)).toBe(21)
     setLetters(question, 537)
     settle(clock, at(60))
     settle(clock, at(70))
-    expect(round(creditedLetters(question))).toBe(121)
+    expect(round(allCredited(question))).toBe(121)
     setLetters(question, 21)
     settle(clock, at(70))
     expect(clock.stoppedBy).toBe('zone-empty')
     settle(clock, at(80))
-    expect(round(creditedLetters(question))).toBe(121)
+    expect(round(allCredited(question))).toBe(121)
     setLetters(question, 537)
     expect(question.credited.map(([s, e]) => [s, round(e)])).toEqual([[0, round(121 / 537)]])
     settle(clock, at(80))
     settle(clock, at(600))
-    expect(round(creditedLetters(question))).toBe(537)
+    expect(round(allCredited(question))).toBe(537)
     expect(round(clock.credited)).toBe(537)
     expect(round(metrics(clock).readingTime)).toBe(53.7)
   })

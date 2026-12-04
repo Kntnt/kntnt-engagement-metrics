@@ -115,6 +115,15 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
 }
 
 /**
+ * The letters an element has credited in its rendered text. Credit waiting
+ * for a part to be shown again is in `waiting`, not here.
+ *
+ * @param text - The element.
+ * @returns Credited letters, at most the element's rendered letters.
+ */
+export const creditedLetters = (text: ClockText): number => length(text.credited) * text.letters
+
+/**
  * Sets the rendered letters of an element whose parts were shown or hidden
  * (ADR-0016), and keeps every letter it has credited. A part that opens
  * starts uncredited, and the credit is placed at the top of the element, in
@@ -128,7 +137,7 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
  */
 export function setLetters(text: ClockText, letters: number): void {
   // The letters the element has credited, shown or waiting.
-  const before = length(text.credited) * text.letters + text.waiting
+  const before = creditedLetters(text) + text.waiting
   // Text taken out of an element that rescan() finds again takes its credit
   // along, so that no element has more letters credited than it has.
   const credited = Math.min(before, text.allLetters)
@@ -204,7 +213,7 @@ function refresh(clock: Clock, moment: Moment): void {
   for (const text of clock.texts) {
     const { top, height } = text
     clock.letters += text.letters
-    clock.credited += length(text.credited) * text.letters
+    clock.credited += creditedLetters(text)
     const open = subtract(zoneIntervals(top, height, scrollY, clock.zone), text.credited)
     uncredited ||= open.length > 0
     text.available = uncovered(open, top, height, scrollY, moment.covered)
