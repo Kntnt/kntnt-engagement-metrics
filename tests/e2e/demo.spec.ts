@@ -80,13 +80,14 @@ const firstAnswer = (page: Page) =>
     return {
       stoppedBy: inspection.stoppedBy,
       readingTime: inspection.metrics.readingTime,
+      readingRatio: inspection.metrics.readingRatio,
       credited: inspection.letters.credited,
       letters: item?.letters,
       itemCredited: item?.credited.map(([start, end]) => [start, end]),
     }
   })
 
-test('an answer in the demo earns nothing until it is opened, and keeps its credit when closed', async ({
+test('an answer in the demo earns nothing until opened, lowers the reading ratio when it opens, and keeps its credit when closed', async ({
   page,
 }) => {
   const { problems, elsewhere } = await watch(page)
@@ -114,15 +115,22 @@ test('an answer in the demo earns nothing until it is opened, and keeps its cred
     itemCredited: [[0, 1]],
   })
 
-  // Opened, the answer starts uncredited below its question, and is read.
+  // Opened, the answer starts uncredited below its question, and the
+  // reading ratio falls, because the text has grown by letters not yet
+  // read. It rises again as the answer is read. The clock is paused, so
+  // that nothing is read while the test looks.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
   await summary.click()
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
-  const [[start, end] = []] = (await firstAnswer(page)).itemCredited ?? []
+  const opened = await firstAnswer(page)
+  const [[start, end] = []] = opened.itemCredited ?? []
   expect(start).toBe(0)
   expect(end).toBeLessThan(0.9)
+  expect(opened.readingRatio).toBeLessThan(closed.readingRatio)
   await page.clock.runFor(minutes(1))
   const read = await firstAnswer(page)
   expect(read).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
+  expect(read.readingRatio).toBeGreaterThan(opened.readingRatio)
 
   // Closed and opened again, it is still read, and the clock does not start.
   await summary.click()
