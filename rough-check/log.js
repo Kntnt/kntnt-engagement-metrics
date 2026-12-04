@@ -31,9 +31,11 @@
   )
 
   document.addEventListener('DOMContentLoaded', () => {
+    // The Swedish and the English pages share this file; each page says which it is.
+    const english = document.documentElement.lang === 'en'
     const button = document.createElement('button')
     button.type = 'button'
-    button.textContent = 'Kopiera scrolloggen'
+    button.textContent = english ? 'Copy the scroll log' : 'Kopiera scrolloggen'
     const fallback = document.createElement('textarea')
     fallback.hidden = true
     fallback.readOnly = true
@@ -41,7 +43,7 @@
       const text = JSON.stringify({ page: location.pathname.split('/').pop(), ...log })
       try {
         await navigator.clipboard.writeText(text)
-        button.textContent = 'Kopierad'
+        button.textContent = english ? 'Copied' : 'Kopierad'
       } catch {
         fallback.value = text
         fallback.hidden = false
