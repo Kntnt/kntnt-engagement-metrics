@@ -5,7 +5,7 @@ A browser library that estimates how much of a page's text a visitor actually re
 ## Measurement
 
 **Text**:
-The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root.
+The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root. Only rendered letters count, so a closed accordion, even one inside a list item, is left out while it is closed.
 _Avoid_: content, content elements, paragraphs
 
 **Text root**:
@@ -29,7 +29,7 @@ Text under something else on the page, such as a fixed header, a banner or a pop
 _Avoid_: hidden text (hidden means not displayed at all)
 
 **Credited**:
-Said of a letter that has earned its reading time. A letter is credited at most once.
+Said of a letter that has earned its reading time. A letter is credited at most once, even if it is hidden and shown again.
 _Avoid_: read, consumed, finished
 
 **Clock**:
@@ -49,7 +49,7 @@ The estimated time the visitor spent reading the text, in seconds. It is the tim
 _Avoid_: time on page, engaged time, dwell time, attention time
 
 **Reading ratio**:
-The share of the text's letters that have been credited.
+The share of the text's letters that have been credited. Like scroll depth, it leaves out text that is not rendered, such as a closed accordion, until it is.
 _Avoid_: read depth, completion, reading progress
 
 **Scroll depth**:
