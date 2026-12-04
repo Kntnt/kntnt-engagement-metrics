@@ -220,8 +220,9 @@ const drawn = (page: Page): Promise<Picture> =>
 
 /**
  * What the layer should draw: inspect(), with each text element's credit
- * placed on its box in the page's own layout. Text that is not rendered,
- * such as a closed accordion, is not drawn.
+ * placed on its box as the core measured it, with the sides from the page's
+ * own layout. Text that is not rendered, such as a closed accordion, has no
+ * box and is not drawn.
  */
 const expected = (page: Page): Promise<Picture> =>
   page.evaluate(() => {
@@ -232,12 +233,12 @@ const expected = (page: Page): Promise<Picture> =>
       zone: [zone.top, zone.bottom],
       covered: covered.map(([top, bottom]) => [top, bottom]),
       text: text
-        .filter(({ node }) => node.checkVisibility())
-        .map(({ node, credited }) => {
+        .filter(({ box }) => box.bottom > box.top)
+        .map(({ node, box: { top, bottom }, credited }) => {
           const rect = node.getBoundingClientRect()
-          const at = (share: number) => rect.top + share * rect.height
+          const at = (share: number) => top + share * (bottom - top)
           return {
-            box: [rect.left, rect.top, rect.right, rect.bottom],
+            box: [rect.left, top, rect.right, bottom],
             credited: credited.map(([start, end]) => [at(start), at(end)]),
           }
         }),
@@ -339,6 +340,39 @@ test('in inspect mode nothing is drawn for text that is not rendered', async ({ 
   // Long enough to stop the clock, so that the overlay and the test agree.
   await page.clock.runFor(120_000)
   expect((await inspect(page)).stoppedBy).toBe('zone-empty')
+  expectSame(await drawn(page), await expected(page))
+})
+
+test('in inspect mode clipped text is drawn as far as it is shown', async ({ page }) => {
+  // The case this guards: a paragraph's rect runs on under the clip, over
+  // the text after it, while the core measures only the part shown.
+  await addScripts(page, [inspector])
+  await open(page, 'clipped', { query: { case: 'preview' } })
+  const [, paragraphBottom] = await box(page, '#clipped')
+  const [foldTop, foldBottom] = await box(page, '.fold')
+  expect(paragraphBottom).toBeGreaterThan(foldBottom)
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+  await page.clock.runFor(120_000)
+  expect((await inspect(page)).stoppedBy).toBe('zone-empty')
+
+  // The preview's box is the fold's: the two lines shown, credited in full.
+  const ids = (await inspect(page)).text.map(({ id }) => id)
+  const picture = await drawn(page)
+  const preview = picture.text[ids.indexOf('clipped')]
+  expectSame([preview?.box[1], preview?.box[3]], [foldTop, foldBottom])
+  expectSame(preview?.credited, [[foldTop, foldBottom]])
+  expectSame(picture, await expected(page))
+})
+
+test('in inspect mode nothing is drawn for text folded away', async ({ page }) => {
+  await addScripts(page, [inspector])
+  await open(page, 'clipped', { query: { case: 'max-height' } })
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+  await page.clock.runFor(120_000)
+  const inspection = await inspect(page)
+  expect(inspection.stoppedBy).toBe('zone-empty')
+  // Each text element but the folded paragraph has a box.
+  expect((await drawn(page)).text.length).toBe(inspection.text.length - 1)
   expectSame(await drawn(page), await expected(page))
 })
 

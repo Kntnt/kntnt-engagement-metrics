@@ -267,21 +267,20 @@ export async function lettersIn(
 
 /**
  * Credited letters of the text inside the window band `[top, bottom]`: each
- * credited share of an element is placed on the element's box in the page's
- * own layout, and counts the letters of its part inside the band. The
- * counterpart of lettersIn().
+ * credited share of an element is placed on the box that the shares are of,
+ * the element's box cut to the clips around it, and counts the letters of
+ * its part inside the band. The counterpart of lettersIn().
  */
 export async function creditedIn(page: Page, band: [number, number]): Promise<number> {
   return page.evaluate(([top, bottom]: [number, number]) => {
     const { measurer } = (window as unknown as Global).KntntEngagementMetrics
     let letters = 0
-    for (const { node, letters: count, credited } of measurer.inspect().text) {
-      const rect = node.getBoundingClientRect()
+    for (const { letters: count, box, credited } of measurer.inspect().text) {
+      const height = box.bottom - box.top
       for (const [start, end] of credited) {
         const inside =
-          Math.min(rect.top + end * rect.height, bottom) -
-          Math.max(rect.top + start * rect.height, top)
-        if (inside > 0) letters += (inside / rect.height) * count
+          Math.min(box.top + end * height, bottom) - Math.max(box.top + start * height, top)
+        if (inside > 0) letters += (inside / height) * count
       }
     }
     return letters

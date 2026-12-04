@@ -81,21 +81,26 @@ export function layer(): Part {
       // The text boxes are placed from where the part that holds them is,
       // which is wherever the page's layout has put the overlay.
       const origin = page.getBoundingClientRect()
-      page.replaceChildren(...inspection.text.flatMap((text) => box(text, origin)))
+      page.replaceChildren(...inspection.text.flatMap((text) => textBox(text, origin)))
     },
   }
 }
 
 /**
- * A text element's box, over the element, with its credited shares filled.
- * Text that is not rendered, such as a closed accordion, has no box. In
- * Chromium, text in a closed `<details>` still has a rect, on top of the
- * text after it, so the rect alone does not tell; the core measures such
- * text as height 0 for the same reason.
+ * A text element's box, as the core measured it, with its credited shares
+ * filled. It is the element's box cut to the clips around it, so that a
+ * "Read more" preview is drawn as far as it is shown. Text that is not
+ * rendered, such as a closed accordion, has no box. Its rect does not tell:
+ * in Chromium, text in a closed `<details>` or folded by its container's
+ * overflow still has a rect, on top of the text after it.
  */
-function box({ node, credited }: Inspection['text'][number], origin: DOMRect): HTMLElement[] {
+function textBox(
+  { node, box: { top, bottom }, credited }: Inspection['text'][number],
+  origin: DOMRect,
+): HTMLElement[] {
+  if (!(bottom > top)) return []
+  // Clips cut only from top to bottom, so the rect gives the sides.
   const rect = node.getBoundingClientRect()
-  if (!rect.height || !node.checkVisibility()) return []
   const shares = credited.map(([start, end]) => {
     const share = element('div', { className: 'credited' })
     share.style.top = `${start * 100}%`
@@ -105,8 +110,8 @@ function box({ node, credited }: Inspection['text'][number], origin: DOMRect): H
   const text = element('div', { className: 'text' }, ...shares)
   return [
     place(text, {
-      top: rect.top - origin.top,
-      height: rect.height,
+      top: top - origin.top,
+      height: bottom - top,
       left: rect.left - origin.left,
       width: rect.width,
     }),

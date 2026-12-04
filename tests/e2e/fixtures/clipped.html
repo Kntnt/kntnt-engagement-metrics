@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The night ferry's timetable</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="story">
+      <h1 id="title">The night ferry's timetable</h1>
+      <p id="lead">The ferry leaves the harbour every evening at eleven and arrives a little after seven the next morning. In summer a second ship sails at noon.</p>
+      <!-- Replaced by the case that ?case= names. Each holds text clipped
+           by an element's overflow, from top to bottom or sideways. -->
+      <div id="case"></div>
+      <p id="after">Tickets are sold at the terminal and on board, but a cabin must be booked in advance, and in July the cabins are often sold out weeks before.</p>
+    </article>
+  </main>
+
+  <!-- Folded with max-height, as many CSS-animated accordions are. -->
+  <template id="max-height">
+    <div class="fold" style="max-height: 0; overflow: hidden" data-open="max-height: none"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+  </template>
+
+  <!-- Folded with height. -->
+  <template id="height">
+    <div class="fold" style="height: 0; overflow: hidden" data-open="height: auto"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+  </template>
+
+  <!-- Folded with a grid row of 0fr around a child that clips. -->
+  <template id="grid">
+    <div class="fold" style="display: grid; grid-template-rows: 0fr" data-open="grid-template-rows: 1fr"><div style="overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div></div>
+  </template>
+
+  <!-- An FAQ item: one text element with a question that is shown and an
+       answer folded inside it. The answer's <p> is nested in the <li>,
+       which counts its letters. -->
+  <template id="item">
+    <ul><li id="clipped"><button type="button">When does the timetable change?</button><div class="fold" style="max-height: 0; overflow: hidden" data-open="max-height: none"><p>The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message.</p></div></li></ul>
+  </template>
+
+  <!-- "Read more": the container shows the first two lines of the
+       paragraph, 2 × 1.6em, and opens to show the rest. -->
+  <template id="preview">
+    <div class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+  </template>
+
+  <!-- A teaser cut to two lines by its own -webkit-line-clamp. -->
+  <template id="clamp">
+    <p id="clipped" class="fold" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden" data-open="-webkit-line-clamp: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+  </template>
+
+  <!-- A teaser cut to two lines by its own max-height. -->
+  <template id="own-max-height">
+    <p id="clipped" class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+  </template>
+
+  <!-- A preview whose paragraph has a float that runs on below it: the
+       float makes the paragraph's content taller, but not its text. -->
+  <template id="float">
+    <div class="fold" style="max-height: 3.2em; overflow: hidden"><p id="clipped" style="margin: 0"><span style="float: right; width: 120px; height: 600px"></span>The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+  </template>
+
+  <!-- A box that scrolls on its own, two lines high. -->
+  <template id="scroller">
+    <div class="fold" style="height: 3.2em; overflow-y: auto"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+  </template>
+
+  <!-- A paragraph with borders and overflow: hidden, which clips nothing. -->
+  <template id="bordered">
+    <p id="clipped" style="overflow: hidden; border: 6px solid #ccc">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+  </template>
+
+  <!-- One line, clipped only sideways where it runs past its container. -->
+  <template id="sideways">
+    <div style="overflow: hidden"><p id="clipped" style="white-space: nowrap">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></div>
+  </template>
+
+  <!-- overflow: hidden on an inline element, where it clips nothing,
+       around the paragraph. -->
+  <template id="inline">
+    <span style="overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></span>
+  </template>
+
+  <!-- overflow: hidden on an element with display: contents, which has no
+       box to clip with, around the paragraph. -->
+  <template id="contents">
+    <div style="display: contents; overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></div>
+  </template>
+
+  <script>
+    // The page's own script, as a site would have it. It puts the case that
+    // ?case= names in place of #case, and window.fold(open) opens or closes
+    // the case's fold, as a button would: opened, the fold's style ends with
+    // the declarations in its data-open attribute, which override the ones
+    // that fold it.
+    const name = new URLSearchParams(location.search).get('case')
+    const template = name && document.querySelector(`template#${CSS.escape(name)}`)
+    const slot = document.getElementById('case')
+    if (template) slot.replaceWith(template.content.cloneNode(true))
+    else slot.remove()
+    const fold = document.querySelector('.fold')
+    const folded = fold?.getAttribute('style')
+    window.fold = (open) =>
+      fold.setAttribute('style', open ? `${folded}; ${fold.dataset.open}` : folded)
+  </script>
+</body>
+</html>

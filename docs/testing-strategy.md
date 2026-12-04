@@ -85,6 +85,7 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`dynamic.html`:** text appended after load, an accordion, and a fake single-page-app view change that calls `reset()`;
 - **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text;
 - **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it, and a paragraph folded to height 0 until the page unfolds it. It fits in the window, also with both shown.
+- **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, a line clipped only sideways, and `overflow: hidden` on an inline element and on one with `display: contents`. It fits in the window, also with the case opened.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -108,6 +109,12 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | "Read more" not opened | The reading ratio reaches 1 once the shown text is credited, with every reading ratio milestone |
 | "Read more" opened, credited, closed and opened again | The ratio falls when it opens and returns to 1 as it is credited; no milestone twice; closed, the ratio stays 1; opened again, nothing more is credited |
 | Paragraph folded to height 0, unfolded, folded and unfolded again | Out of the reading ratio while folded; credited once unfolded; folded again, the ratio stays 1; unfolded again, nothing more is credited |
+| Text folded by its container's `overflow`, in each way | It earns nothing; the reading ratio reaches 1 with every milestone; no covered strip lies over the paragraph after it |
+| Folded text opened, credited, folded and opened again | Credited once opened; folded again, the ratio stays 1; opened again, nothing more is credited, and the clock does not run for it |
+| "Read more" preview, and a paragraph cut by its own `-webkit-line-clamp` or `max-height` | About the letters of the lines shown count, measured letter by letter, and are credited; the text after it is not covered; the preview opened lowers the ratio, which returns to 1 with no milestone twice |
+| Text clipped only sideways, and `overflow: hidden` on an inline element or one with `display: contents` | All its letters count |
+| `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
+| Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |

@@ -2,7 +2,8 @@ import { type Interval, subtract } from './interval-set.js'
 
 /**
  * A strip of the window, `[top, bottom]` in px from the window's top (window
- * coordinates): the reading zone, or a strip of covered text. It is not an
+ * coordinates): the reading zone, a strip of covered text, or the band that
+ * the clips around an element leave rendered, which may be unbounded. It is not an
  * `Interval`, which holds shares of one element's height from 0 to 1, and it
  * never goes through the interval-set functions, which would clamp it to
  * 0–1: `uncovered()` turns strips into an element's shares first.

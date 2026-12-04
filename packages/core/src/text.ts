@@ -9,7 +9,8 @@ export interface Text extends ClockText {
   /**
    * The element's parts: each element inside it, itself included, that holds
    * its text directly, with the letters of that text. Parts that match
-   * `exclude` are left out. The geometry batch adds up the rendered ones.
+   * `exclude` are left out. The geometry batch adds up the rendered share
+   * of each, which leaves out what is clipped away.
    */
   readonly parts: ReadonlyMap<Element, number>
   /** The horizontal centre in window coordinates, for the covered-text check. */

@@ -339,10 +339,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
       covered: freeze(covered.map(([top, bottom]) => freeze([top, bottom] as const))),
       text: freeze(
-        clock.texts.map(({ node, letters, credited }) =>
+        clock.texts.map(({ node, letters, top, height, credited }) =>
           freeze({
             node,
             letters,
+            // Cached in document coordinates, given in window coordinates
+            // like the zone and the covered strips.
+            box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
             credited: freeze(credited.map(([s, e]) => freeze([s, e] as const))),
           }),
         ),

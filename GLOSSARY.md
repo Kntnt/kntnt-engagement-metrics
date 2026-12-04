@@ -5,7 +5,7 @@ A browser library that estimates how much of a page's text a visitor actually re
 ## Measurement
 
 **Text**:
-The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root. Only rendered letters count, so a closed accordion, even one inside a list item, is left out while it is closed.
+The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root. Only rendered letters count, so a closed accordion, even one inside a list item or one folded away with CSS, is left out while it is closed. Text clipped away by an element's `overflow`, such as the hidden lines of a "Read more" preview, is not rendered.
 _Avoid_: content, content elements, paragraphs
 
 **Text root**:

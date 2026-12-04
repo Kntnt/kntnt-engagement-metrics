@@ -15,12 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A paragraph, list item or other piece of text counts and credits only the letters of its parts that are shown. The hidden answer in a list item no longer earns reading time while only its question is shown, and the content of `<noscript>`, `<style>` and `<script>` no longer counts as letters. When a part opens, it starts uncredited, and a part that has been credited stays credited when it is hidden and shown again.
 - `exclude` also leaves out parts inside a piece of text, such as an advert inside a paragraph.
+- Text clipped away by an element's `overflow` is left out like text that is not shown, as in an accordion folded with `max-height`, `height` or `grid-template-rows`, or the hidden lines of a "Read more" preview or a teaser cut with `-webkit-line-clamp`. Such text was counted in the reading ratio, which it kept below the higher milestones, and its box lay over the text after it, which was taken to be covered and earned nothing. A folded answer inside a list item, and the hidden lines of a paragraph clipped by itself, earned reading time unseen. Partly clipped text now counts the share of it that is shown, and is credited from the top when more of it opens. Text clipped only sideways, as in a carousel, still counts, and the `overflow` of `<body>` and `<html>` is ignored.
 - A piece of text with no height, such as a paragraph folded with `height: 0; overflow: hidden`, is left out of the reading ratio until it gets a height, as it already was of scroll depth. It could never be credited, and kept the reading ratio below 1.
 - The reading ratio counts only the text that is shown, in both the letters credited and the letters of the text, as scroll depth already did. A closed accordion, the answers in a list of questions or the rest of a story behind "Read more" no longer keep the reading ratio below the higher milestones. The ratio can therefore fall when such text opens, and far if the opened text is long: from 1 to about 0.2 when "Read more" shows the last four fifths of a story. Milestones already reported are not reported again, and a summary may carry a lower reading ratio than the one before it. A visitor who reads only the text above "Read more" has a high reading ratio until the rest is shown.
 
 ### Changed
 
 - `inspect()` reports the letters of the text that is shown, for each piece of text and in total, and in total the credited letters of the same text.
+- `inspect()` gives each piece of text its box as measured, cut to the clips around it, and the overlay draws that box, so that a "Read more" preview is drawn as far as it is shown and folded text is not drawn.
 - The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
 
 ## [2.0.0] – 2026-12-04

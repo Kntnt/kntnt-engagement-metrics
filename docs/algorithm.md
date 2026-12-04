@@ -49,7 +49,7 @@ Three rules carry the model:
 
 ## Counting letters
 
-- **Text:** the text that each part of an element holds directly, with each run of whitespace replaced by one space. An element's letters are the letters of its rendered parts (see *Geometry*). The parts are counted once, when the text is found, so that showing or hiding one never counts letters again.
+- **Text:** the text that each part of an element holds directly, with each run of whitespace replaced by one space. An element's letters are the letters of its rendered parts that no clip cuts away (see *Geometry*). The parts are counted once, when the text is found, so that showing or hiding one never counts letters again.
 - **Unit:** one letter per grapheme cluster that begins with a letter or a digit, from `Intl.Segmenter` with `granularity: 'grapheme'`, tested with `/^[\p{L}\p{N}]/u`. Spaces and punctuation are not counted (ADR-0004).
 - **Shortcut:** a cheaper count is allowed when it gives the same result. An example is counting `[\p{L}\p{N}]` code points when the text contains no combining marks and no characters outside the Basic Multilingual Plane. It must be tested against the exact count.
 - **Spread:** within an element, letters are assumed to be spread evenly over its height. A share *s* of the element's height therefore holds *s × letters* letters.
@@ -58,10 +58,10 @@ Three rules carry the model:
 
 For every text element the core caches, in one batch of `getBoundingClientRect()` reads:
 
-- `top`: rect top + `scrollY`, in document coordinates;
-- `height`;
+- `top`: the top of its box cut to the clips around it (see *Clipped text*) + `scrollY`, in document coordinates;
+- `height`: the height of the same cut box;
 - `centerX`: rect left + width / 2, in window coordinates;
-- `letters`: the letters of its rendered parts (ADR-0016).
+- `letters`: the letters of its rendered parts that no clip cuts away, in whole letters (ADR-0016).
 
 **Rendered parts.** Text is not rendered when it has no box or its content is skipped: under `display: none` or `hidden`, in a closed `<details>`, under `content-visibility: hidden` or `hidden="until-found"`, and inside `<noscript>`, `<style>` and `<script>`. Text under `visibility: hidden` or `opacity: 0`, and text hidden only from the eye, counts as rendered. A part's text is rendered when:
 
@@ -71,7 +71,15 @@ For every text element the core caches, in one batch of `getBoundingClientRect()
 
 `checkVisibility()` already gives false for an element without a box, for `<noscript>`, `<style>` and `<script>`, and for an element inside skipped content.
 
-An element whose box has no height has no rendered letters either (ADR-0016). Text folded to nothing, as under `height: 0; overflow: hidden`, cannot be seen, and with no height it is never in the zone, so it could never be credited and would hold the reading ratio below 1.
+**Clipped text.** Text that an element's `overflow` clips away cannot be seen, and counts as not rendered (ADR-0016). Accordions and "Read more" previews folded with `max-height`, `height` or `grid-template-rows` clip their text this way, and so do teasers cut with `-webkit-line-clamp`. Rendered letters, wherever this document speaks of them, are thus those that the clips leave.
+
+- **An element clips** its content from top to bottom, to its padding box, when its computed `overflow-y` is not `visible`. `overflow-x: hidden` alone makes `overflow-y` compute to `auto`, so such an element clips from top to bottom too, usually without cutting anything. Only clips from top to bottom count: text clipped away only sideways, as in a carousel, still counts. An element with `display: inline` or `display: contents` clips nothing, because `overflow` does not apply to it.
+- **`<body>` and `<html>`:** their `overflow` is ignored. It usually applies to the window, as when a page locks scrolling under a dialog.
+- **The cut box.** A text element's box is cut to the clips of the elements around it, and its cached `top` and `height` are those of the part that is left. The zone, the covered-text check and scroll depth thus see only what can be seen. A box clipped away entirely has no height, and with it no rendered letters.
+- **A part's rendered share.** A part's letters count times the share of its text's height that no clip cuts away: neither its own clip, its text element's nor those of the elements around them. Its text's height is that of its box. When the part clips its own content and the content runs past the box, as under the part's own `-webkit-line-clamp` or `max-height`, its text's height is that of its content, its scroll height, from the top of its padding box as it is scrolled. Its own clip cuts it only then, so that the borders of a part whose text fits cut nothing. A part that does not clip is measured by its box, also when something in it, such as a float, runs on below it. Letters are spread evenly over the text's height, as everywhere in the model. An element's rendered letters are the sum over its parts, rounded to whole letters. A share that moves by a fraction of a pixel between measurements then seldom changes them, and with them where the element's credit is placed (see *Credit when letters change*).
+- **A box that scrolls on its own** (`overflow-y: auto` or `scroll`) cuts its text to the box as it is scrolled when the geometry is measured. Scrolling inside the box is not followed. This is accepted.
+
+An element whose cut box has no height has no rendered letters either (ADR-0016). Text folded to nothing, as under `height: 0; overflow: hidden`, cannot be seen, and with no height it is never in the zone, so it could never be credited and would hold the reading ratio below 1.
 
 An element without rendered letters is cached with height 0, whether the element itself is not rendered or only its parts are not. In Chromium text that is not rendered may still have a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
 
@@ -89,9 +97,9 @@ The batch runs:
 - on `load`;
 - when `document.fonts.ready` resolves.
 
-The batch comes after a settle, so that the time until then is credited to the text as it was laid out, and the settle after it credits nothing more. A part is thus found to open or close when its text element, the root or the document changes size. A part shown or hidden without such a change, as when two tab panels of the same height swap, is noticed only at the next measurement, such as when the window changes size. This is an accepted limit (ADR-0016).
+The batch comes after a settle, so that the time until then is credited to the text as it was laid out, and the settle after it credits nothing more. A part is thus found to open or close when its text element, the root or the document changes size, as they do when a fold opens or closes. A part shown or hidden without such a change, as when two tab panels of the same height swap, is noticed only at the next measurement, such as when the window changes size. This is an accepted limit (ADR-0016).
 
-These are the only layout reads outside the covered-text check, and the computed styles that tell rendered parts apart are read in the same batch. Nothing else reads layout: not the scroll handler, not the timer, and not `getMetrics()`.
+These are the only layout reads outside the covered-text check. The computed styles that tell rendered parts apart, and the clips, are read in the same batch. Nothing else reads layout: not the scroll handler, not the timer, and not `getMetrics()`.
 
 ## The reading zone
 
@@ -263,6 +271,11 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Part credited, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
 | Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |
 | `<noscript>`, `<style>` or `<script>` inside a text element | Not rendered, so it adds no letters. |
+| Text folded by an element's `overflow`, as an accordion animated with `max-height`, `height` or `grid-template-rows` | Clipped away, so not rendered: it earns nothing, is out of both the reading ratio and scroll depth, and covers none of the text after it. When the fold opens, the size observer re-measures, and its text starts uncredited. Folded again, its credit waits (ADR-0016). |
+| "Read more" preview that shows the first lines of a paragraph, or a teaser cut with `-webkit-line-clamp` | Counts its letters times the share of its height that is shown, about the letters of the lines shown. When it opens, its credit stays at its top and the rest starts uncredited (ADR-0016). |
+| Text clipped away only sideways, as in a carousel | Counts. Only clips from top to bottom count. |
+| `overflow` on `<body>` or `<html>`, as when a page locks scrolling under a dialog | Ignored. |
+| Text in a box that scrolls on its own | Cut to the box as it is scrolled at the latest measurement. Scrolling inside the box is not followed. Accepted. |
 | Text element with no height, such as one folded with `height: 0; overflow: hidden` | No rendered letters until it gets a height, so it is out of both the reading ratio and scroll depth. Its credit waits while it is folded (ADR-0016). |
 | `config.exclude` matches a part inside a text element | The part's letters are left out. An element whose letters all match is not text. |
 | Visitor reads below the reading speed | Their reading time is capped at the text available. This under-counting is accepted (ADR-0002). |
