@@ -186,6 +186,11 @@ These rates are averages over many readers and texts, and your readers may well 
 
 What fits depends on your audience and your texts. Practised readers of plain text, such as a newspaper's, read considerably faster than the table, and unpractised readers of complex text read slower. Test it yourself: load the overlay in check mode on a few of your own articles, read them as your readers would, and compare the reading ratio with how much you actually read.
 
+You can also estimate your readers' pace from the reports you already collect. A visitor who reads the whole text faster than the reading speed keeps the clock running all the time, but letters are credited only at the reading speed. The reading ratio at the end is therefore about the reading speed divided by the visitor's pace, and the reading speed divided by the final reading ratio estimates the pace. At 1100 letters per minute, a final reading ratio of 75 % suggests about 1470. In the rough check, this estimate came out 2–14 % above the reader's real pace.
+
+- **In GA4,** take the page views that reached `scroll_100pct`, and the `reading_ratio` of the last `read_time` event in each. The parameter must first be registered, as the [GA4 add-on's README](packages/gtag/README.md) describes. Look at the median or the most common value, not the average: visitors who skimmed to the end have low ratios, which make your readers seem faster than they are. Visitors slower than the reading speed end near 100 % and show only that the rate is not too high.
+- **In Matomo,** only the reading ratio milestones are reported, so the estimate is coarser. If most page views with `scroll 100%` reach `read 75%` but not `read 90%`, your readers' pace is about 1.1 to 1.3 times the reading speed.
+
 ## Reports
 
 The library reports what it measures as **reports**, of two kinds: milestones and summaries.
