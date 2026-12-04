@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is not maintained once 2.0.0 is released. The README has a guide to migrating from 1.x.
+2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is no longer maintained. The README has a guide to migrating from 1.x.
 
 ### Changed
 
-- Only text in the reading zone, from 10 % to 80 % of the window's height, earns reading time, and each letter earns it once. A visitor who leaves a tab open is credited with at most one zone of text.
+- Only text in the reading zone, by default from 10 % to 80 % of the window's height, earns reading time, and each letter earns it once. A visitor who leaves a tab open is credited with at most one zone of text.
 - Text is measured in letters, without spaces and punctuation, from paragraphs, list items, headings, quotes and captions in the article. The default reading speed is 1100 letters per minute, the same pace as 1.x's 1380 characters.
 - The clock also stops while the window has lost focus and the visitor has not used the page since. Scrolling counts as fast, and stops the clock, from 400 px/s averaged over 200 ms, instead of 200 px/s. The value comes from the rough check, described in the README.
 - `scanningRatio` became `scrollDepth`: the share of the text's letters above the lowest point that has been inside the window.
@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `reset()` for single-page apps, `rescan()` and the `observe` setting for text added later, and `configure()` for changing settings while running.
 - The Matomo add-on waits until Matomo has loaded and applied its settings. The GA4 add-on adds `send_to` with the measurement IDs already on the page, so its events reach GA4 under Google Tag Manager.
 - The overlay has an inspect mode, which draws the reading zone, covered text and credited text, and a check mode with only a start and stop button.
-- A table of typical reading speeds per script, with sources, in the README.
+- A table of typical reading speeds per script, with sources, in the README, and a way to estimate a site's own readers' pace from the reports it already collects.
 
 ### Removed
 

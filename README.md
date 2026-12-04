@@ -322,7 +322,7 @@ The reading speed, the reading zone and the scroll thresholds are starting value
 
 ## Migrating from 1.x
 
-2.0.0 is a rewrite, and 1.x is not maintained once 2.0.0 is released. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
+2.0.0 is a rewrite, and 1.x is no longer maintained. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
 
 ### The script tags start by themselves
 
