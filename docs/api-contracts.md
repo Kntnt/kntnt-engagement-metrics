@@ -97,7 +97,7 @@ interface Measurer {
 |---|---|---|---|
 | `root` | `data-root` | `null` | CSS selector for the text root. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
-| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
+| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom (ADR-0002). |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |
@@ -182,11 +182,17 @@ interface Inspection {
   readonly covered: ReadonlyArray<readonly [number, number]>
   readonly text: ReadonlyArray<{
     readonly node: Element
+    /** The letters of the element's rendered parts (ADR-0016). */
     readonly letters: number
     /** Credited shares of the element's height, 0 = top, 1 = bottom. */
     readonly credited: ReadonlyArray<readonly [number, number]>
   }>
-  readonly letters: { readonly total: number; readonly credited: number }
+  readonly letters: {
+    /** The rendered letters of all the text. */
+    readonly total: number
+    /** The letters credited, including those waiting for their part to be shown again. */
+    readonly credited: number
+  }
   readonly config: Readonly<Config>
 }
 ```

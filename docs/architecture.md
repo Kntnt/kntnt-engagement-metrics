@@ -44,8 +44,8 @@ packages/core/src/
 ├── iife.ts           → reads data- attributes, creates and starts the measurer, sets up the branded namespace
 ├── config.ts         → defaults, parsing data- attributes, validation          (pure)
 ├── letters.ts        → whitespace normalisation and letter counting            (pure)
-├── text.ts           → finds the text root and the text, drops nested matches  (DOM)
-├── geometry.ts       → the batched cache of element positions and maxScroll    (DOM)
+├── text.ts           → finds the text root, the text and its parts, drops nested matches (DOM)
+├── geometry.ts       → the batched cache of positions, rendered letters and maxScroll (DOM)
 ├── zone.ts           → the zone and each element's zone and available intervals (pure)
 ├── coverage.ts       → the covered-text check with elementFromPoint             (DOM)
 ├── presence.ts       → visibility, focus and the activity listeners             (DOM)

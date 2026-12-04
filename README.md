@@ -182,7 +182,7 @@ Text under something else on the page cannot be read, so it earns nothing. Examp
 |---|---|---|---|
 | `root` | `data-root` | `null` | CSS selector for the text root, the part of the page that holds the text. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
-| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
+| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom. The zone must be at least 0.1 high. |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |
@@ -307,7 +307,7 @@ Yes. Call `measurer.reset()` when the app shows a new view. It reports a summary
 
 #### What about text that appears later, such as an accordion or more articles?
 
-Text in a closed accordion counts once it is opened, without any setting. Text added to the page later is found by `measurer.rescan()`, or by itself with the `observe` setting.
+Text that is not shown counts once it is shown, without any setting: a closed accordion, the answers in a list of questions, a hidden tab, the rest of a story behind "Read more". This holds also for a part of a paragraph or list item whose other text is shown, such as an answer in the same list item as its question. Text already read keeps its credit when it is hidden and shown again, and does not earn its reading time twice. The library notices text opening or closing when the size of the text changes, so two tab panels of the same height that swap are noticed only the next time the page changes size, such as when the window is resized. Text added to the page later is found by `measurer.rescan()`, or by itself with the `observe` setting.
 
 #### Can I send the reports to Plausible or another tool?
 

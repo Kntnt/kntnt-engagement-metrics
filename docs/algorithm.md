@@ -31,10 +31,11 @@ Three rules carry the model:
 2. **Find the text:** `root.querySelectorAll(config.text)`, then:
    - drop elements that match `config.exclude` or lie inside an element that does (`el.closest(exclude)`);
    - **drop nested matches:** keep only the outermost of elements that contain one another, so that no letter counts twice. A `<p>` inside a matched `<li>` is dropped, and the `<li>` counts its letters.
-   - keep elements whose height is 0, or that are not rendered, such as closed accordions (see *Geometry*). They simply never overlap the zone until they open, and the size observer (below) notices when they do.
+   - **find each element's parts:** the elements inside it, itself included, that hold some of its text directly. Drop parts that match `config.exclude` or lie inside an element that does, as for whole elements, so that an advert inside a paragraph is not measured (ADR-0016).
+   - keep elements whose height is 0, or whose letters are none of them rendered, such as closed accordions (see *Geometry*). They simply never overlap the zone until they open, and the size observer (below) notices when they do.
 
    Every `querySelectorAll`, `closest` and `matches` call is wrapped in `try`/`catch`. An invalid selector logs one warning and leaves the list empty.
-3. **Count the letters** of each element once (see *Counting letters*). Elements with 0 letters are dropped.
+3. **Count the letters** of each part once (see *Counting letters*). Elements whose parts have 0 letters in all, rendered or not, are dropped. An element whose letters all match `config.exclude` is therefore not text.
 4. **If no text is left,** log one warning, set `stoppedBy` to `no-text`, register nothing, and report nothing.
 5. **Measure the geometry** (see *Geometry*).
 6. **Register listeners,** all through one `AbortController`, all `passive` where the option applies:
@@ -48,7 +49,7 @@ Three rules carry the model:
 
 ## Counting letters
 
-- **Text:** the element's `textContent`, with each run of whitespace replaced by one space.
+- **Text:** the text that each part of an element holds directly, with each run of whitespace replaced by one space. An element's letters are the letters of its rendered parts (see *Geometry*). The parts are counted once, when the text is found, so that showing or hiding one never counts letters again.
 - **Unit:** one letter per grapheme cluster that begins with a letter or a digit, from `Intl.Segmenter` with `granularity: 'grapheme'`, tested with `/^[\p{L}\p{N}]/u`. Spaces and punctuation are not counted (ADR-0004).
 - **Shortcut:** a cheaper count is allowed when it gives the same result. An example is counting `[\p{L}\p{N}]` code points when the text contains no combining marks and no characters outside the Basic Multilingual Plane. It must be tested against the exact count.
 - **Spread:** within an element, letters are assumed to be spread evenly over its height. A share *s* of the element's height therefore holds *s × letters* letters.
@@ -59,9 +60,22 @@ For every text element the core caches, in one batch of `getBoundingClientRect()
 
 - `top`: rect top + `scrollY`, in document coordinates;
 - `height`;
-- `centerX`: rect left + width / 2, in window coordinates.
+- `centerX`: rect left + width / 2, in window coordinates;
+- `letters`: the letters of its rendered parts (ADR-0016).
 
-Text that is not rendered is cached with height 0: an element for which `el.checkVisibility()` is false, such as text in a closed `<details>`, under `hidden="until-found"` or under `content-visibility: hidden`. In Chromium such text still has a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
+**Rendered parts.** Text is not rendered when it has no box or its content is skipped: under `display: none` or `hidden`, in a closed `<details>`, under `content-visibility: hidden` or `hidden="until-found"`, and inside `<noscript>`, `<style>` and `<script>`. Text under `visibility: hidden` or `opacity: 0`, and text hidden only from the eye, counts as rendered. A part's text is rendered when:
+
+1. the part, or else its nearest ancestor that does not have `display: contents`, gives `checkVisibility()` true. An element with `display: contents` gives false, but its text is rendered in its parent's box;
+2. that element is not under `content-visibility: hidden` itself. In Chromium, `hidden="until-found"` is `content-visibility: hidden`. Such an element gives `checkVisibility()` true, but its content is skipped, also the text directly in it;
+3. that element is not a closed `<details>`, whose content is skipped except its `<summary>`.
+
+`checkVisibility()` already gives false for an element without a box, for `<noscript>`, `<style>` and `<script>`, and for an element inside skipped content.
+
+An element without rendered letters is cached with height 0, whether the element itself is not rendered or only its parts are not. In Chromium text that is not rendered may still have a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
+
+**Credit when letters change.** When an element's rendered letters change, the letters it has credited stay credited and are placed at the top of the element, and the part that opened starts uncredited. If the element now has fewer rendered letters than it has credited, it is credited in full, and the rest of its credit waits until its part is shown again. So a part that is hidden and shown again keeps its credit, and no letter is credited twice. A part that opens above text already read gets the credit on the wrong lines, though in the right amount. No element is credited with more letters than it has, rendered or not.
+
+> Example: an `<li>` holds a question of 21 letters, credited `[[0, 1]]`, and an answer of 516 letters under `display: none`. When the answer opens, the element has 537 letters and its credit is `[[0, 21/537]]`. If the visitor reads all 537 and the answer is closed, the element has 21 letters, credited `[[0, 1]]`, and 516 credited letters wait. When it opens again, all 537 are credited, and the clock does not run for it.
 
 It also caches `maxScroll = document.documentElement.scrollHeight − innerHeight`, floored at 0.
 
@@ -73,7 +87,9 @@ The batch runs:
 - on `load`;
 - when `document.fonts.ready` resolves.
 
-These are the only layout reads outside the covered-text check. Nothing else reads layout: not the scroll handler, not the timer, and not `getMetrics()`.
+The batch comes after a settle, so that the time until then is credited to the text as it was laid out, and the settle after it credits nothing more. A part is thus found to open or close when its text element, the root or the document changes size. A part shown or hidden without such a change, as when two tab panels of the same height swap, is noticed only at the next measurement, such as when the window changes size. This is an accepted limit (ADR-0016).
+
+These are the only layout reads outside the covered-text check, and the computed styles that tell rendered parts apart are read in the same batch. Nothing else reads layout: not the scroll handler, not the timer, and not `getMetrics()`.
 
 ## The reading zone
 
@@ -191,7 +207,9 @@ readingRatio = credited letters ÷ all letters            (0 when there are none
 scrollDepth  = rendered letters above the lowest point seen ÷ all rendered letters
 ```
 
-**The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all letters of elements that lie entirely above it, plus the share of letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored. Text that is not rendered, and so is cached with height 0 (see *Geometry*), is left out of both sides until it is rendered: it has no position to be above or below. Scroll depth may therefore fall a little when an accordion below the lowest point opens; milestones already emitted stay emitted.
+For the reading ratio, credited letters include those waiting for their part to be shown again, and all letters are those of every text element, rendered or not, but not those that match `config.exclude`. Since no element is credited with more letters than it has, the ratio never exceeds 1.
+
+**The lowest point seen** is the highest value of `scrollY + innerHeight` so far, in document coordinates. The letters above it are all rendered letters of elements that lie entirely above it, plus the share of rendered letters of an element it cuts through. On a page that cannot be scrolled, scroll depth is 1 from the start. Scroll depth is measured from the text, so a long header or footer does not affect it, and covered strips are ignored. Text that is not rendered is left out of both sides until it is rendered: an element counts only its rendered letters, and one without any is cached with height 0 (see *Geometry*), with no position to be above or below. Scroll depth may therefore fall a little when an accordion below the lowest point opens; milestones already emitted stay emitted.
 
 ## Reporting
 
@@ -221,7 +239,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 
 ## Text added later
 
-- **`rescan()`:** runs steps 1–3 and 5 of *Start* again. Elements that are still on the page keep their credited set, and new elements start uncredited. Removed elements leave both the credited letters and all letters, so the reading ratio is recomputed. Reading time keeps the seconds already accumulated.
+- **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both the credited letters and all letters, so the reading ratio is recomputed. Reading time keeps the seconds already accumulated.
 - **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. It is off by default, because ads and other scripts change some pages constantly.
 - **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 
@@ -234,6 +252,11 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Page that cannot scroll | The zone is the whole window, and scroll depth is 1 at once. |
 | Element taller than the window | Its credited interval set grows line by line, because geometry is cached and the zone is computed from `scrollY`, not from observer thresholds. |
 | Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. |
+| Part of a text element not rendered, such as the answer in an FAQ item | Its letters are left out of the element until it is shown, and earn nothing. When it opens, the element's credit stays at its top and the part starts uncredited (ADR-0016). |
+| Part read, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
+| Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |
+| `<noscript>`, `<style>` or `<script>` inside a text element | Not rendered, so it adds no letters. |
+| `config.exclude` matches a part inside a text element | The part's letters are left out. An element whose letters all match is not text. |
 | Visitor reads below the reading speed | Their reading time is capped at the text available. This under-counting is accepted (ADR-0002). |
 | Visitor reads above the reading speed | They scroll before the zone is credited. The rest stays available, so little is lost except at the very end. That is why the last reading ratio milestone is 90 % (ADR-0009). |
 | `scrollY` jumps, e.g. via an anchor | The text in between was never in the zone, so it earns nothing. Scroll depth counts what lies above the lowest point seen. |

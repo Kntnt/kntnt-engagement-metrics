@@ -8,7 +8,10 @@ export interface Config {
   readonly root: string | null
   /** CSS selector for the text, matched inside the text root. */
   readonly text: string
-  /** CSS selector for text that is not measured, together with everything inside it. */
+  /**
+   * CSS selector for text that is not measured, together with everything
+   * inside it, whether it is a text element or a part of one (ADR-0016).
+   */
   readonly exclude: string
   /** Letters per minute (ADR-0004). */
   readonly readingSpeed: number
@@ -89,11 +92,17 @@ export interface Inspection {
   readonly covered: ReadonlyArray<readonly [number, number]>
   readonly text: ReadonlyArray<{
     readonly node: Element
+    /** The letters of the element's rendered parts (ADR-0016). */
     readonly letters: number
     /** Credited shares of the element's height, 0 = top, 1 = bottom. */
     readonly credited: ReadonlyArray<readonly [number, number]>
   }>
-  readonly letters: { readonly total: number; readonly credited: number }
+  readonly letters: {
+    /** The rendered letters of all the text. */
+    readonly total: number
+    /** The letters credited, including those waiting for their part to be shown again. */
+    readonly credited: number
+  }
   readonly config: Readonly<Config>
 }
 

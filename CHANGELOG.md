@@ -11,8 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
 
+### Fixed
+
+- A paragraph, list item or other piece of text counts and credits only the letters of its parts that are shown. The hidden answer in a list item no longer earns reading time while only its question is shown, and the content of `<noscript>`, `<style>` and `<script>` no longer counts as letters. When a part opens, it starts uncredited, and a part that has been read keeps its credit when it is hidden and shown again.
+- `exclude` also leaves out parts inside a piece of text, such as an advert inside a paragraph.
+
 ### Changed
 
+- `inspect()` reports the letters of the text that is shown, for each piece of text and in total.
 - The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
 
 ## [2.0.0] – 2026-12-04
