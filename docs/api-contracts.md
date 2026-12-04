@@ -100,7 +100,7 @@ interface Measurer {
 | `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
 | `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred (ADR-0002). From 0.1 to 1. |
-| `scrollSpeed` | `data-scroll-speed` | `50` | Pixels per second at or above which scrolling is fast. |
+| `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
 | `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |

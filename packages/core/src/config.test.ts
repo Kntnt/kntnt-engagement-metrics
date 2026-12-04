@@ -20,7 +20,7 @@ describe('defaults', () => {
       exclude: '',
       readingSpeed: 1100,
       readingZone: 0.667,
-      scrollSpeed: 50,
+      scrollSpeed: 400,
       scrollAverage: 200,
       scrollRelease: 500,
       coverageInterval: 3000,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { createScroll, type Scroll, scrollEnded, scrolled } from './scroll.js'
 
-// The defaults: fast from 50 px/s, averaged over 200 ms, released 500 ms
-// after the last fast sample.
+// Settings for these tests: fast from 50 px/s, averaged over 200 ms,
+// released 500 ms after the last fast sample.
 const settings = { scrollSpeed: 50, scrollAverage: 200, scrollRelease: 500 }
 
 /** Feeds scroll events `[ms, scrollY]` and returns what each one decided. */

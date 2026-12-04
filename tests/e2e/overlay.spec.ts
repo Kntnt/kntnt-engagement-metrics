@@ -428,7 +428,7 @@ test('the sliders change the configuration', async ({ page }) => {
     const { readingSpeed, readingZone, scrollSpeed } = (await inspect(page)).config
     return { readingSpeed, readingZone, scrollSpeed }
   }
-  expect(await settings()).toEqual({ readingSpeed: 1100, readingZone: 0.667, scrollSpeed: 50 })
+  expect(await settings()).toEqual({ readingSpeed: 1100, readingZone: 0.667, scrollSpeed: 400 })
 
   await slide(page, 'Reading speed', 'End')
   await slide(page, 'Reading zone', 'Home')

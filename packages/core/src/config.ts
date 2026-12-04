@@ -8,7 +8,10 @@ export const defaults: Config = Object.freeze({
   exclude: '',
   readingSpeed: 1100,
   readingZone: 0.667,
-  scrollSpeed: 50,
+  // From the rough check (#31, ADR-0002): on a phone a reader flicks a third
+  // to half a screen at a time, at several hundred px/s, and 50 px/s from the
+  // 2018 code stopped the clock on every flick. Skimming is faster still.
+  scrollSpeed: 400,
   scrollAverage: 200,
   scrollRelease: 500,
   coverageInterval: 3000,

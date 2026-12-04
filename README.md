@@ -41,7 +41,7 @@ Reading time is the time a **clock** has run. The clock runs only while all of t
 
 - the page is visible;
 - the visitor is present: the window has focus, or the visitor has used the page since it lost focus;
-- the visitor is not scrolling fast, that is at 50 pixels per second or more. The clock starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly;
+- the visitor is not scrolling fast, that is at 400 pixels per second or more. The clock starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly, and neither do most of the short flicks with which people move the text up on a phone;
 - the zone holds text that has not yet been credited.
 
 The last rule is the cap. When all the text in the zone has been credited, the clock stops until new text enters the zone. A visitor who opens an article and walks away is credited with at most one zone of text, about 20 to 50 seconds depending on the screen, not with the whole article. There is no idle timeout: a visitor who sits still is not assumed to be gone.
@@ -139,7 +139,7 @@ The library supports browsers released in about the last two years. In an older 
 | `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
 | `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred. From 0.1 to 1. |
-| `scrollSpeed` | `data-scroll-speed` | `50` | Pixels per second at or above which scrolling is fast and stops the clock. |
+| `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
 | `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
@@ -180,6 +180,10 @@ Other scripts are read at other rates per letter. The reading speed is one numbe
 Reading on a screen and on paper do not differ enough to matter here ([Clinton 2019](https://doi.org/10.1111/1467-9817.12269)).
 
 A page that mixes scripts gets one rate: choose the one for most of its text.
+
+These rates are averages over many readers and texts, and your readers may well be faster. In the [rough check](#the-rough-check), a reader who considers himself slow read Swedish at about 1400 letters per minute, 40 % above the table. A rate below your readers' pace keeps the reading time about right, but the reading ratio comes out too low. A rate above it stops the clock too early, and the reading time comes out too low. The library counts too little rather than too much, but by how much depends on the rate.
+
+What fits depends on your audience and your texts. Practised readers of plain text, such as a newspaper's, read considerably faster than the table, and unpractised readers of complex text read slower. Test it yourself: load the overlay in check mode on a few of your own articles, read them as your readers would, and compare the reading ratio with how much you actually read.
 
 ## Reports
 
@@ -286,9 +290,27 @@ How to load it and choose the mode is in [its README](packages/overlay/README.md
 
 ## The rough check
 
-The reading speed, the size of the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 is released they get a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). Its method and its results will be described here.
+The reading speed, the size of the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 was released they got a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). It is not a study: one reader, the maintainer, read six texts.
 
-<!-- #31 fills in this section with the method and the results. -->
+**Method.** He read six Swedish Wikipedia articles of 1900 to 8800 letters, three on a desktop computer and three others on a phone. They were measured at 1000 letters per minute, the rate for Swedish in the table above. Only the overlay's start and stop button was in view: he pressed start, read as he normally would, and pressed stop. He read every text to the end. On the phone, a log of his scrolling made it possible to replay the last reading with other settings. The pages are on the demo site, under [rough-check](https://kntnt.github.io/kntnt-engagement-metrics/rough-check/), and anyone can use them the same way.
+
+**Results.** The measured reading time was never higher than the time he actually spent:
+
+| Text | Device | Time spent | Reading time | Reading ratio | His pace, letters per minute |
+|---|---|---|---|---|---|
+| Voynichmanuskriptet | desktop | 110 s | 108 s (98 %) | 72 % | 1360 |
+| Lavar | desktop | 170 s | 163 s (96 %) | 70 % | 1370 |
+| Kakapo | desktop | 363 s | 341 s (94 %) | 64 % | 1460 |
+| Halleys komet | phone | 73 s | 64 s (88 %) | 55 % | 1600 |
+| Krakatau | phone | 217 s | 204 s (94 %) | 67 % | 1400 |
+| Europeisk ål | phone | 381 s | 349 s (92 %) | 76 % | 1200 |
+
+**What changed.** On the phone he read for 10 to 27 seconds at a time, then flicked a third to half a screen up, at several hundred pixels per second. The scroll speed from the 2018 code, 50 px/s, stopped the clock on every flick: replaying the log, that accounted for 31 of the 32 seconds the measurement missed. The default `scrollSpeed` was raised to 400 px/s, at which the same log leaves the clock running 98 % of the time instead of 92 %. Skimming, at 1000 px/s and more, still stops it.
+
+**What did not change.**
+
+- **The reading speed.** He read at about 1400 letters per minute, although he considers himself a slow reader and found the texts hard, with many scientific names. At 1000 letters per minute the reading ratio was therefore 55–76 % although he read everything. A reader faster than the rate is under-counted by design ([ADR-0002](docs/adr/0002-reading-zone-caps-reading-time.md)), and one reader does not outweigh the averages in the table, so the rates stay. [Reading speed per script](#reading-speed-per-script) says how to find one for your readers.
+- **The reading zone.** Because he read faster than the rate, the zone always held text that had not been credited, so its size and position made no difference to these results. He noted that he reads from near the top of the window to about its middle before he scrolls, which suggests that where the zone starts matters more than where it ends. That is left open for a check with slower readers.
 
 ## Migrating from 1.x
 
@@ -307,7 +329,7 @@ The reading speed, the size of the reading zone and the scroll thresholds are st
 | `readingSpeed`, 1380 characters per minute, spaces included | `readingSpeed`, 1100 letters per minute, which is the same pace |
 | `tickInterval` | Gone: the library runs no loop. |
 | `observerThresholds` | Gone: positions are measured directly. |
-| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 50 px/s, averaged over `scrollAverage` |
+| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 400 px/s, averaged over `scrollAverage` |
 | `scrollCooldown`, 50 ms | `scrollRelease`, 500 ms |
 | The add-ons' `readingThresholds` and `scanningThresholds` | The core's `readingRatioMilestones` and `scrollDepthMilestones`, joined by `readingTimeMilestones` |
 | The Matomo add-on's custom dimensions, `bounceThreshold` and `trackerMode` | Gone. The milestones and summaries carry every value. |

@@ -12,7 +12,7 @@ The clock also stops in three cases:
 - the window has lost focus and the visitor has not used the page since;
 - the visitor is scrolling fast.
 
-Fast means at least 50 px/s, averaged over at least 200 ms. The clock starts again 500 ms after the last fast scroll. Slow scrolling does not stop the clock, because many people read while they scroll slowly. The values come from the 2018 code. They are starting values, not proven ones (ADR-0014).
+Fast means at least 400 px/s, averaged over at least 200 ms. The clock starts again 500 ms after the last fast scroll. Slow scrolling does not stop the clock, because many people read while they scroll slowly. The averaging and the release come from the 2018 code, and the speed from the rough check (ADR-0014). They are starting values, not proven ones.
 
 ## Considered options
 
@@ -23,3 +23,5 @@ Fast means at least 50 px/s, averaged over at least 200 ms. The clock starts aga
 ## Consequences
 
 Readers who are slower than the reading speed are under-counted, so the cap is conservative. The zone's size, the reading speed and the scroll thresholds are settings that the rough check (ADR-0014) may adjust.
+
+**2026-12-04:** the scroll speed was raised from 50 px/s, the 2018 value, to 400 px/s after the rough check (#31). On a phone the reader flicked a third to half a screen at a time while reading, at several hundred px/s, and 50 px/s stopped the clock on every flick. Replaying his scroll log, that accounted for 31 of the 32 seconds the measurement missed. At 400 px/s the same log leaves the clock running 98 % of the time instead of 92 %, and skimming, at 1000 px/s and more, still stops it.
