@@ -89,6 +89,8 @@ test('the scroll log records scrolling and the clicks on the overlay, and copies
   await page.mouse.click(size.width - 40, size.height - 24)
   await page.mouse.wheel(0, 300)
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  // The box for copying by hand shows only if the clipboard refuses.
+  await expect(page.locator('footer.site textarea')).toBeHidden()
   await page.getByRole('button', { name: 'Kopiera scrolloggen' }).click()
   const log = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
   expect(log.page).toBe('mobil-mellan.html')
