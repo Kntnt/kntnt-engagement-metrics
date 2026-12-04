@@ -31,14 +31,15 @@ export function measure(texts: Text[]): View {
   // Read again on every measurement: on phones the window's height changes
   // when the address bar shows or hides.
   const windowHeight = window.innerHeight
-  // The clips found so far in this batch, shared by the text inside them.
+  // The band that the clips leave inside each element looked at so far in
+  // this batch, shared by the text inside it.
   const clips = new Map<Element, Strip>()
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     // The box cut to the clips of the elements around it (ADR-0016), so that
     // the zone, the covered-text check and scroll depth see only the part
     // of it that is rendered.
-    const [top, height] = cut(rect.top, rect.height, clipOf(text.node.parentElement, clips))
+    const [top, height] = cut(rect.top, rect.height, clipAround(text.node, clips))
     // The letters were counted once per part when the text was found, so
     // only how much of each part is rendered is decided again. An element
     // with no height counts as not rendered (ADR-0016): the visitor cannot
@@ -83,7 +84,8 @@ export function measure(texts: Text[]): View {
  * cases, which are put right here.
  *
  * @param part - An element that holds some of a text element's text directly.
- * @param clips - The clips found so far in this batch, which this adds to.
+ * @param clips - The band inside each element looked at so far in this
+ *   batch, which this adds to.
  * @returns From 0, for text that is not rendered or clipped away, to 1, for
  *   text that no clip cuts.
  */
@@ -102,30 +104,49 @@ function renderedShare(part: Element, clips: Map<Element, Strip>): number {
   // directly in it.
   const style = getComputedStyle(holder)
   if (style.contentVisibility === 'hidden') return 0
+  // What the clips of the elements around the holder leave of the window.
+  let clip = clipAround(holder, clips)
+  let own = clipsOwn(style)
+  if (own) {
+    // A holder's own clip cuts its text only when the text does not fit, as
+    // under its own -webkit-line-clamp or max-height. It is left out when
+    // the text fits, so that the holder's borders cut nothing.
+    own = holder.scrollHeight > holder.clientHeight
+  } else {
+    // The band inside a holder that does not clip is the band around it.
+    // Kept here, it saves clipAround() from reading the holder's style
+    // again for the parts inside the holder.
+    clips.set(holder, clip)
+  }
+  // Nothing clips most text. All of it is rendered then, wherever its box
+  // is, so the box is not read.
+  if (clip === unclipped && !own) return 1
   let { top, height } = holder.getBoundingClientRect()
-  let [from, to] = clipOf(holder.parentElement, clips)
-  // A holder whose own clip cuts its text, as its own -webkit-line-clamp or
-  // max-height does, lays the text out from the top of its padding box, as
-  // it is scrolled, over its scroll height, and cuts it to the padding box.
-  // Its own clip is left out when its text fits, so that its borders cut
-  // nothing. A holder that does not clip is measured by its box, also when
-  // something in it, such as a float, runs on below it.
-  if (clipsOwn(style) && holder.scrollHeight > holder.clientHeight) {
-    const inner = top + holder.clientTop
-    from = Math.max(from, inner)
-    to = Math.min(to, inner + holder.clientHeight)
-    top = inner - holder.scrollTop
+  // A holder whose own clip cuts its text lays the text out from the top of
+  // its padding box, as it is scrolled, over its scroll height, and cuts it
+  // to the padding box. A holder that does not clip is measured by its box,
+  // also when something in it, such as a float, runs on below it.
+  if (own) {
+    // The top of the padding box, which the text is cut to.
+    top += holder.clientTop
+    clip = [Math.max(clip[0], top), Math.min(clip[1], top + holder.clientHeight)]
+    // The top of the text, above that by what is scrolled away.
+    top -= holder.scrollTop
     height = holder.scrollHeight
   }
-  return height ? cut(top, height, [from, to])[1] / height : 1
+  return height ? cut(top, height, clip)[1] / height : 1
 }
 
-/** No clip: the whole page. */
-const unclipped: Strip = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]
+/**
+ * No clip: the whole page. Where no element clips, the band is this strip
+ * itself, so comparing with it tells whether anything clips.
+ */
+const unclipped: Strip = [-Infinity, Infinity]
 
 /**
- * The band of the window, in window coordinates, that the clips of `node`
- * and every element around it leave rendered (ADR-0016). An element clips
+ * The band of the window, in window coordinates, that the clips of the
+ * elements around `inner` leave rendered (ADR-0016): its parent's and that
+ * of every element around the parent, but not its own. An element clips
  * its content from top to bottom to its padding box when its `overflow-y`
  * is not `visible`. `overflow-x: hidden` alone makes `overflow-y` compute to
  * `auto`, so such an element clips too, though usually nothing. Only clips
@@ -134,18 +155,22 @@ const unclipped: Strip = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]
  * A box that scrolls on its own clips to where it is scrolled when the
  * geometry is measured. Scrolling inside it is not followed.
  *
- * @param node - The element, or null above the document.
- * @param clips - The clips found so far in this batch, which this adds to:
- *   the elements around the text are shared by much of it.
- * @returns `[top, bottom]`, which holds nothing if `top` is not above `bottom`.
+ * @param inner - The element inside the clips: a text element, the holder
+ *   of a part's text, or an element around one of them.
+ * @param clips - The band inside each element looked at so far in this
+ *   batch, which this adds to: the elements around the text are shared by
+ *   much of it.
+ * @returns `[top, bottom]`, which holds nothing if `top` is not above
+ *   `bottom`. It is `unclipped` itself if no element clips.
  */
-function clipOf(node: Element | null, clips: Map<Element, Strip>): Strip {
+function clipAround(inner: Element, clips: Map<Element, Strip>): Strip {
+  const node = inner.parentElement
   // The overflow of <body> and <html> usually applies to the window, as
   // when a page locks scrolling under a dialog.
   if (!node || node === document.body || node === document.documentElement) return unclipped
   let clip = clips.get(node)
   if (clip) return clip
-  clip = clipOf(node.parentElement, clips)
+  clip = clipAround(node, clips)
   const style = getComputedStyle(node)
   if (clipsOwn(style)) {
     // In fractions of a pixel, as the boxes inside it are measured, so that
@@ -166,10 +191,13 @@ function clipOf(node: Element | null, clips: Map<Element, Strip>): Strip {
  * display: contents has no box, and its rect is empty, which would clip
  * away everything inside it.
  *
- * @param style - The element's computed style.
+ * @param style - The element's computed style. Its display is read only if
+ *   its overflow-y is not visible, which is seldom: every property read
+ *   from a computed style costs.
+ * @returns Whether the element clips.
  */
-const clipsOwn = ({ overflowY, display }: CSSStyleDeclaration): boolean =>
-  overflowY !== 'visible' && display !== 'contents' && display !== 'inline'
+const clipsOwn = (style: CSSStyleDeclaration): boolean =>
+  style.overflowY !== 'visible' && style.display !== 'contents' && style.display !== 'inline'
 
 /**
  * The part of a span inside a clip.
