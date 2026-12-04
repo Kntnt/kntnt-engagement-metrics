@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions about the night ferry</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+    .faq li + li { margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="story">
+      <h1 id="title">Questions about the night ferry</h1>
+      <!-- An FAQ list. Each item is one text element with a question that is
+           rendered and an answer that is not, each hidden in its own way. -->
+      <ul class="faq">
+        <li id="none">How long is the crossing? <div class="answer" style="display: none">The ferry leaves at eleven in the evening and arrives a little after seven the next morning.</div></li>
+        <li id="hidden">Can I bring my dog? <div class="answer" hidden>Dogs travel in the car or in a kennel on the car deck, and may not be taken up to the cabins.</div></li>
+        <li id="details"><details><summary>When does boarding close?</summary>Boarding closes half an hour before departure. <span>Late passengers are not let on board.</span></details></li>
+        <li id="until-found">Is there a restaurant? <div class="answer" hidden="until-found">The restaurant opens as soon as the ship has left the breakwater, and the bar stays open until two.</div></li>
+        <li id="skipped">Where do I leave my key? <div class="answer" style="content-visibility: hidden">Cabin keys are handed back at the information desk before the ship arrives.</div></li>
+      </ul>
+      <p id="contents">Tickets can be changed <span style="display: contents">free of charge</span> until the day before.</p>
+      <p id="scripted">The timetable is printed on every ticket.<noscript>Turn on scripts to see the live timetable.</noscript><style>.never { color: red }</style><script type="text/plain">Not a script that runs</script></p>
+      <p id="sponsored">Book early <span class="ad">Advert: cheap hotels by the harbour</span> to get a cabin.</p>
+      <p id="advert"><span class="ad">Advert: rent a car on arrival</span></p>
+    </article>
+  </main>
+  <script>
+    // The page's own script, as a site would have it: window.answer(id, open)
+    // opens or closes the answer of an FAQ item, in the way the item hides it.
+    window.answer = (id, open) => {
+      const item = document.getElementById(id)
+      const answer = item.querySelector('.answer')
+      if (id === 'details') item.querySelector('details').open = open
+      else if (id === 'none') answer.style.display = open ? '' : 'none'
+      else if (id === 'skipped') answer.style.contentVisibility = open ? 'visible' : 'hidden'
+      else if (id === 'until-found' && !open) answer.setAttribute('hidden', 'until-found')
+      else answer.hidden = !open
+    }
+  </script>
+</body>
+</html>

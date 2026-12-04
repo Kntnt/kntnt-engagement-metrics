@@ -22,6 +22,7 @@ const globalKeys = [
   'DocumentFragment',
   'DOMParser',
   'MutationObserver',
+  'NodeFilter',
   'NodeList',
   'HTMLCollection',
   'Text',
@@ -48,3 +49,9 @@ Object.defineProperty(globalThis, 'self', { value: window, configurable: true, w
 // jsdom has no layout and no Element.checkVisibility(), which the geometry
 // batch calls. Everything counts as rendered there.
 window.Element.prototype.checkVisibility ??= () => true
+// The geometry batch also reads computed styles, to tell which text is rendered.
+Object.defineProperty(globalThis, 'getComputedStyle', {
+  value: window.getComputedStyle.bind(window),
+  configurable: true,
+  writable: true,
+})

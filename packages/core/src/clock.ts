@@ -4,13 +4,26 @@ import { readingZone, type Strip, uncovered, zoneIntervals } from './zone.js'
 
 /** What the clock needs to know about one text element. */
 export interface ClockText {
-  /** Letters in the element (ADR-0004). */
-  readonly letters: number
+  /**
+   * Rendered letters in the element (ADR-0004, ADR-0016), from the geometry
+   * cache. Changed only by `setLetters()`.
+   */
+  letters: number
+  /** All letters of the element, rendered or not. */
+  readonly all: number
+  /**
+   * Letters credited in parts that are not rendered now, more than the
+   * element's rendered letters can hold. They wait to be shown again.
+   */
+  waiting: number
   /** Top in document coordinates, from the geometry cache. */
   top: number
   /** Height, from the geometry cache. */
   height: number
-  /** Credited shares of the element's height. Only ever grows. */
+  /**
+   * Credited shares of the element's height. Only ever grows, except when
+   * `setLetters()` moves it to the top.
+   */
   credited: Interval[]
   /** Shares in the zone and not yet credited, as of the latest settle. */
   available: Interval[]
@@ -43,9 +56,9 @@ export interface Moment {
 export interface Clock<T extends ClockText = ClockText> {
   /** The text, in document order, which is the order letters are credited in. */
   readonly texts: T[]
-  /** All letters of the text. */
+  /** All letters of the text, rendered or not. */
   readonly letters: number
-  /** Letters credited so far. */
+  /** Letters credited so far, including those waiting to be shown again. */
   credited: number
   /** Seconds the clock has run. */
   readingTime: number
@@ -81,8 +94,8 @@ export interface Clock<T extends ClockText = ClockText> {
 export function createClock<T extends ClockText>(texts: T[], now: number): Clock<T> {
   return {
     texts,
-    letters: texts.reduce((sum, text) => sum + text.letters, 0),
-    credited: texts.reduce((sum, text) => sum + length(text.credited) * text.letters, 0),
+    letters: texts.reduce((sum, text) => sum + text.all, 0),
+    credited: texts.reduce((sum, text) => sum + creditedLetters(text), 0),
     readingTime: 0,
     lastSettle: now,
     stoppedBy: texts.length ? 'zone-empty' : 'no-text',
@@ -94,6 +107,33 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
     scrollDepth: 0,
   }
 }
+
+/**
+ * Sets the rendered letters of an element whose parts were shown or hidden
+ * (ADR-0016), and keeps every letter it has credited. A part that opens
+ * starts uncredited, and the credit is placed at the top of the element, in
+ * the right amount if not always on the right lines. While the element has
+ * fewer rendered letters than it has credited, it is credited in full, and
+ * the rest waits until its part is shown again. So no letter is credited
+ * twice.
+ *
+ * @param text - The element, updated in place.
+ * @param letters - Its rendered letters now.
+ */
+export function setLetters(text: ClockText, letters: number): void {
+  const before = creditedLetters(text)
+  // Text taken out of an element that rescan() finds again takes its credit
+  // along, so that no element has more letters credited than it has.
+  const credited = Math.min(before, text.all)
+  if (letters === text.letters && credited === before) return
+  const shown = Math.min(credited, letters)
+  text.letters = letters
+  text.waiting = credited - shown
+  text.credited = shown ? [[0, shown / letters]] : []
+}
+
+/** The letters an element has credited, shown or waiting. */
+const creditedLetters = (text: ClockText) => length(text.credited) * text.letters + text.waiting
 
 /**
  * Brings the clock up to `moment.now`. Every event handler calls it first, so

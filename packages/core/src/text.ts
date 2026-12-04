@@ -6,6 +6,12 @@ import { warn } from './warn.js'
 /** A text element with its letters, cached geometry and credit. */
 export interface Text extends ClockText {
   readonly node: Element
+  /**
+   * The element's parts: each element inside it, itself included, that holds
+   * its text directly, with the letters of that text. Parts that match
+   * `exclude` are left out. The geometry batch adds up the rendered ones.
+   */
+  readonly parts: ReadonlyMap<Element, number>
   /** The horizontal centre in window coordinates, for the covered-text check. */
   centerX: number
 }
@@ -18,12 +24,12 @@ export interface FoundText {
 
 /**
  * Finds the text root and the text in it (`docs/algorithm.md`, *Start*,
- * steps 1–4), and counts the letters of each element once.
+ * steps 1–4), and counts the letters of each part of each element once.
  *
- * Elements of height 0, or that are not rendered, such as closed
- * accordions, are kept: they never overlap the zone until they open, and
- * the size observer notices when they do. The geometry batch gives text
- * that is not rendered its height of 0.
+ * Elements of height 0, or whose letters are none of them rendered, such as
+ * closed accordions, are kept: they never overlap the zone until they open,
+ * and the size observer notices when they do. The geometry batch counts
+ * their rendered letters, and gives text without any its height of 0.
  *
  * @param config - The settings, of which `root`, `text` and `exclude` are used.
  * @returns No text, with one warning, if a selector is invalid or nothing
@@ -46,10 +52,23 @@ export function findText({ root, text, exclude }: Config): FoundText {
       // it or after its other descendants, so only the last kept element
       // needs checking. The outer element counts the inner one's letters.
       if (outer?.contains(node)) continue
-      const letters = countLetters(node.textContent ?? '')
-      if (!letters) continue
+      const parts = partsOf(node, exclude)
+      let all = 0
+      for (const letters of parts.values()) all += letters
+      if (!all) continue
       outer = node
-      texts.push({ node, letters, top: 0, height: 0, centerX: 0, credited: [], available: [] })
+      texts.push({
+        node,
+        parts,
+        all,
+        letters: 0,
+        waiting: 0,
+        top: 0,
+        height: 0,
+        centerX: 0,
+        credited: [],
+        available: [],
+      })
     }
   } catch {
     warn('invalid selector; measuring nothing')
@@ -57,6 +76,25 @@ export function findText({ root, text, exclude }: Config): FoundText {
   }
   if (!texts.length) warn('no text found; measuring nothing')
   return { root: scope, texts }
+}
+
+/**
+ * The parts of a text element: each element that holds some of its text
+ * directly, with the letters of that text. A part that matches `exclude`, or
+ * lies inside an element that does, is left out (ADR-0016), as a text
+ * element would be. Parts are kept by the element that holds the text
+ * rather than by the text node, because rendering is decided by elements.
+ */
+function partsOf(node: Element, exclude: string): Map<Element, number> {
+  const parts = new Map<Element, number>()
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const { parentElement: part, nodeValue } = walker.currentNode
+    if (!part || (exclude && part.closest(exclude))) continue
+    const letters = countLetters(nodeValue ?? '')
+    if (letters) parts.set(part, (parts.get(part) ?? 0) + letters)
+  }
+  return parts
 }
 
 /** The body, with a warning that the configured root matched nothing. */

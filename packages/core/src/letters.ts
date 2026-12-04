@@ -25,9 +25,9 @@ let segmenter: Intl.Segmenter | undefined
  *
  * Most text on Latin, Greek and Cyrillic pages takes a shortcut that counts
  * code points, which gives the same result as segmenting and is much cheaper
- * at start, where every element is counted once.
+ * when the text is found, where every part of every element is counted once.
  *
- * @param text - An element's `textContent`.
+ * @param text - The text of a part of an element (`text.ts`).
  * @returns The number of letters.
  */
 export function countLetters(text: string): number {

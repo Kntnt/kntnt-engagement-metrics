@@ -19,9 +19,9 @@ const page = (html: string) => {
 
 const find = (config: Partial<typeof defaults> = {}) => findText({ ...defaults, ...config })
 
-/** The id of each text element found, with its letters. */
+/** The id of each text element found, with all its letters, rendered or not. */
 const found = (config: Partial<typeof defaults> = {}) =>
-  find(config).texts.map((text) => [text.node.id, text.letters])
+  find(config).texts.map((text) => [text.node.id, text.all])
 
 describe('the text root', () => {
   it('is the first article', () => {
@@ -80,6 +80,24 @@ describe('the text', () => {
         <aside class="related"><p id="inside">Related</p></aside>
       </article>`)
     expect(found({ exclude: '.ad, .related' })).toEqual([['keep', 4]])
+  })
+
+  it('leaves out the letters of parts that match config.exclude', () => {
+    page(`
+      <article>
+        <ul><li id="item">Question? <span class="ad">Advert</span><div><b>Answer</b> here.</div></li></ul>
+        <p id="ad"><span class="ad">Advert</span> — </p>
+      </article>`)
+    // An element whose letters all match exclude is not text.
+    expect(found({ exclude: '.ad' })).toEqual([['item', 18]])
+  })
+
+  it('keeps an element whose letters are all in parts that are not rendered', () => {
+    // Whether a part is rendered is decided when the geometry is measured,
+    // where the element starts with none of its letters rendered.
+    page('<article><ul><li id="faq"><div hidden>The answer.</div></li></ul></article>')
+    const [faq] = find().texts
+    expect([faq?.node.id, faq?.all, faq?.letters]).toEqual(['faq', 9, 0])
   })
 
   it('keeps only the outermost of elements that contain one another', () => {

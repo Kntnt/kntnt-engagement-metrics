@@ -1,15 +1,26 @@
 import { describe, expect, it } from 'bun:test'
-import { type ClockText, createClock, type Moment, metrics, nextEvent, settle } from './clock.js'
+import {
+  type ClockText,
+  createClock,
+  type Moment,
+  metrics,
+  nextEvent,
+  setLetters,
+  settle,
+} from './clock.js'
 
 // 600 letters per minute is 10 letters per second, which keeps the arithmetic
 // in these tests readable. The window is 1000 px high and the zone is all of
 // it, unless a test says otherwise.
 const speed = 600
 
-const text = (top: number, height: number, letters: number): ClockText => ({
+/** An element whose letters are all rendered, unless `all` says it has more. */
+const text = (top: number, height: number, letters: number, all = letters): ClockText => ({
   top,
   height,
   letters,
+  all,
+  waiting: 0,
   credited: [],
   available: [],
 })
@@ -312,7 +323,117 @@ describe('scroll depth', () => {
     expect(metrics(started(texts)).scrollDepth).toBe(0.5)
   })
 
+  it('counts the rendered letters of each element, not all its letters', () => {
+    // The first element, above the lowest point at 1000, renders 50 of its
+    // 150 letters; the second, below it, all of its 100.
+    const texts = [text(0, 500, 50, 150), text(1500, 100, 100)]
+    expect(metrics(started(texts)).scrollDepth).toBe(1 / 3)
+  })
+
   it('is 0 while no text is rendered', () => {
     expect(metrics(started([text(0, 0, 100), text(2000, 0, 100)])).scrollDepth).toBe(0)
+  })
+})
+
+describe('setLetters', () => {
+  // A list item with a question of 21 letters and an answer of 516 that
+  // opens below it, from the example in #34.
+  const item = (letters: number) => text(0, 100, letters, 537)
+
+  /** The letters an element has credited, shown or waiting. */
+  const creditedLetters = (text: ClockText) =>
+    text.credited.reduce((sum, [s, e]) => sum + (e - s), 0) * text.letters + text.waiting
+
+  it('keeps the credit when a part opens, at the top, and the part starts uncredited', () => {
+    const question = item(21)
+    question.credited = [[0, 1]]
+    setLetters(question, 537)
+    expect(question.letters).toBe(537)
+    expect(question.credited).toEqual([[0, 21 / 537]])
+    expect(question.waiting).toBe(0)
+  })
+
+  it('places credit from anywhere in the element at its top', () => {
+    const paragraph = text(0, 100, 100, 200)
+    paragraph.credited = [[0.5, 1]]
+    setLetters(paragraph, 200)
+    expect(paragraph.credited).toEqual([[0, 0.25]])
+  })
+
+  it('keeps the credit of a part that is hidden waiting, and shows it again when the part opens', () => {
+    const read = item(537)
+    read.credited = [[0, 1]]
+    setLetters(read, 21)
+    expect(read.credited).toEqual([[0, 1]])
+    expect(read.waiting).toBe(516)
+    setLetters(read, 537)
+    expect(read.credited).toEqual([[0, 1]])
+    expect(read.waiting).toBe(0)
+  })
+
+  it('keeps the credit waiting while no letter is rendered', () => {
+    const hidden = item(21)
+    hidden.credited = [[0, 1]]
+    setLetters(hidden, 0)
+    expect(hidden.credited).toEqual([])
+    expect(hidden.waiting).toBe(21)
+    setLetters(hidden, 21)
+    expect(hidden.credited).toEqual([[0, 1]])
+    expect(hidden.waiting).toBe(0)
+  })
+
+  it('changes nothing while the letters stay the same', () => {
+    const paragraph = text(0, 100, 100)
+    paragraph.credited = [[0.5, 1]]
+    setLetters(paragraph, 100)
+    expect(paragraph.credited).toEqual([[0.5, 1]])
+  })
+
+  it('never credits an element more letters than it has', () => {
+    // Found again by rescan() after text was taken out of it, an element can
+    // carry more credit than it has letters.
+    const shrunk = text(0, 100, 20, 30)
+    shrunk.credited = [[0, 1]]
+    shrunk.waiting = 25
+    setLetters(shrunk, 20)
+    expect(shrunk.credited).toEqual([[0, 1]])
+    expect(shrunk.waiting).toBe(10)
+  })
+
+  it('never credits a letter twice as parts open, close and open again', () => {
+    // The question is read, the answer opened and partly read, closed, and
+    // opened again.
+    const clock = started([item(21)])
+    const [question] = clock.texts as [ClockText]
+    settle(clock, at(60))
+    expect(creditedLetters(question)).toBe(21)
+    setLetters(question, 537)
+    settle(clock, at(60))
+    settle(clock, at(70))
+    expect(round(creditedLetters(question))).toBe(121)
+    setLetters(question, 21)
+    settle(clock, at(70))
+    expect(clock.stoppedBy).toBe('zone-empty')
+    settle(clock, at(80))
+    expect(round(creditedLetters(question))).toBe(121)
+    setLetters(question, 537)
+    expect(question.credited.map(([s, e]) => [s, round(e)])).toEqual([[0, round(121 / 537)]])
+    settle(clock, at(80))
+    settle(clock, at(600))
+    expect(round(creditedLetters(question))).toBe(537)
+    expect(round(clock.credited)).toBe(537)
+    expect(round(metrics(clock).readingTime)).toBe(53.7)
+  })
+})
+
+describe('the reading ratio', () => {
+  it('is the letters credited, waiting or not, of all letters, rendered or not', () => {
+    // An element of 100 letters, of which 50 are rendered, read and hidden.
+    const clock = started([text(0, 100, 50, 100), text(100, 100, 100)])
+    settle(clock, at(5))
+    const [first] = clock.texts as [ClockText]
+    setLetters(first, 0)
+    settle(clock, at(5))
+    expect(metrics(clock).readingRatio).toBe(0.25)
   })
 })

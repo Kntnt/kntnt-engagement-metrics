@@ -77,22 +77,35 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const update = (flags = 0) => {
     if (!controller) return
     const visible = document.visibilityState === 'visible'
-    // No layout is read while the page is hidden. Showing it again calls
-    // this with remeasure, which catches up on any change in between.
-    if (visible && flags & remeasure) view = measure(clock.texts)
     const now = performance.now()
     const { readingSpeed, readingZone, coverageInterval } = settings
     const present = presence?.present ?? true
     const { fastScrollUntil } = scroll
-    const moment = { ...view, now, visible, present, fastScrollUntil, readingSpeed, readingZone }
-    settle(clock, { ...moment, covered })
-    // The check comes after the settle, so the time until now is credited
-    // with the strips as they were. The second settle credits nothing more,
-    // and applies the new strips from now on.
+    const moment = () => ({
+      ...view,
+      now,
+      visible,
+      present,
+      fastScrollUntil,
+      readingSpeed,
+      readingZone,
+      covered,
+    })
+    settle(clock, moment())
+    // The measurement and the check come after the settle, so the time until
+    // now is credited to the text as it was laid out and covered: a part
+    // shown or hidden moves the credit of its element (ADR-0016). Each later
+    // settle credits nothing more, and applies what changed from now on. No
+    // layout is read while the page is hidden. Showing it again calls this
+    // with remeasure, which catches up on any change in between.
+    if (visible && flags & remeasure) {
+      view = measure(clock.texts)
+      settle(clock, moment())
+    }
     if (visible && checkNow(flags, now)) {
       checked = now
       covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
-      settle(clock, { ...moment, covered })
+      settle(clock, moment())
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
@@ -276,14 +289,21 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Credit the time so far to the text as it was.
     update()
     const { root, texts } = findText(settings)
-    const old = new Map(clock.texts.map((text) => [text.node, text.credited]))
-    for (const text of texts) text.credited = old.get(text.node) ?? []
+    // Text still on the page keeps its credit, also credit waiting for a
+    // part to be shown again (ADR-0016).
+    const old = new Map(clock.texts.map((text) => [text.node, text]))
+    for (const text of texts) {
+      const { letters = 0, credited = [], waiting = 0 } = old.get(text.node) ?? {}
+      Object.assign(text, { letters, credited, waiting })
+    }
+    // Measured at once, also while the page is hidden, as at start: until
+    // then, the new text would count as above the lowest point seen. It is
+    // measured before the clock counts the credit, which the measurement
+    // keeps within the letters of text that has lost some.
+    view = measure(texts)
     const { readingTime, lowest } = clock
     clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
     watch(root)
-    // Measured at once, also while the page is hidden, as at start: until
-    // then, the new text would count as above the lowest point seen.
-    view = measure(texts)
     update()
   }
 
@@ -321,7 +341,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
           }),
         ),
       ),
-      letters: freeze({ total: clock.letters, credited: clock.credited }),
+      letters: freeze({
+        total: clock.texts.reduce((sum, { letters }) => sum + letters, 0),
+        credited: clock.credited,
+      }),
       config: settings,
     } as const)
   }
