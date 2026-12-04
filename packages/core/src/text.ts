@@ -52,23 +52,10 @@ export function findText({ root, text, exclude }: Config): FoundText {
       // it or after its other descendants, so only the last kept element
       // needs checking. The outer element counts the inner one's letters.
       if (outer?.contains(node)) continue
-      const parts = partsOf(node, exclude)
-      let allLetters = 0
-      for (const letters of parts.values()) allLetters += letters
-      if (!allLetters) continue
+      const found = textOf(node, exclude)
+      if (!found) continue
       outer = node
-      texts.push({
-        node,
-        parts,
-        allLetters,
-        letters: 0,
-        waiting: 0,
-        top: 0,
-        height: 0,
-        centerX: 0,
-        credited: [],
-        available: [],
-      })
+      texts.push(found)
     }
   } catch {
     warn('invalid selector; measuring nothing')
@@ -76,6 +63,30 @@ export function findText({ root, text, exclude }: Config): FoundText {
   }
   if (!texts.length) warn('no text found; measuring nothing')
   return { root: scope, texts }
+}
+
+/**
+ * A text element with the letters of its parts counted, uncredited and not
+ * yet measured, or nothing if it has no letters, as when `exclude` takes
+ * out all its parts.
+ */
+function textOf(node: Element, exclude: string): Text | undefined {
+  const parts = partsOf(node, exclude)
+  let allLetters = 0
+  for (const letters of parts.values()) allLetters += letters
+  if (!allLetters) return
+  return {
+    node,
+    parts,
+    allLetters,
+    letters: 0,
+    waiting: 0,
+    top: 0,
+    height: 0,
+    centerX: 0,
+    credited: [],
+    available: [],
+  }
 }
 
 /**
