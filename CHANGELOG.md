@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CONTRIBUTING.md`, on how to set up the project and contribute a change.
+
+### Changed
+
+- The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin.
+
 ## [2.0.0] – 2026-12-04
 
 2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is no longer maintained. The README has a guide to migrating from 1.x.

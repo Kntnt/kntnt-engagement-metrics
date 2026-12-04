@@ -1,56 +1,52 @@
 # Kntnt Engagement Metrics
 
-A small browser library that estimates how long a visitor actually read a page's text, and how much of it. It reports what it finds to Matomo, to Google Analytics 4, or to any tool you connect with a few lines of script.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics)](https://www.npmjs.com/package/@kntnt/engagement-metrics)
+[![Size](https://img.shields.io/badge/gzipped-under%205%20KB-brightgreen.svg)](docs/adr/0015-budgets-are-alarms.md)
+[![Release](https://img.shields.io/github/v/release/Kntnt/kntnt-engagement-metrics?sort=semver)](https://github.com/Kntnt/kntnt-engagement-metrics/releases/latest)
 
-Your analytics tool counts page views and time on page. A visitor who flicks to the bottom of an article in three seconds and one who reads every word for five minutes look much the same there. This library tells them apart. It runs in the visitor's browser, is under 5 KB compressed, has no dependencies, and sends nothing anywhere by itself.
+A small browser library that estimates how long a visitor actually read a page's text, and how much of it. It reports what it finds to Matomo, to Google Analytics 4, or to any tool you connect with a few lines of script. Where your analytics tool sees two page views of the same length, it tells the visitor who read every word from the one who flicked to the bottom and left. It is under 5 KB compressed, has no dependencies, sets no cookie and sends nothing anywhere by itself.
 
-## Live demo
+## Description
+
+Kntnt Engagement Metrics runs in the visitor's browser and measures one page view at a time: how long the visitor spent reading the text, how much of it they read, and how far down the text they scrolled. It consists of a core that measures and emits reports, add-ons that pass the reports on to Matomo and GA4, and an overlay that shows the measurement to a developer.
 
 **[Try the live demo](https://kntnt.github.io/kntnt-engagement-metrics/).** It is a long article with the library and its overlay running on it. The overlay shows the reading zone as a blue band, colours the text green as it is credited, and shows the metrics and the latest reports in a panel. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> to hide or show it.
 
-To run the demo locally, build the project and open `demo.html` in your browser:
+### Key features
 
-```bash
-git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
-cd kntnt-engagement-metrics
-bun install && bun run build
-open demo.html  # or double-click the file
-```
+- **Reading, not page views.** For each page view, the library measures the reading time, the share of the text that was read, and how far down the text the visitor scrolled. It measures the text alone, so a long header, a comment section or a large footer changes nothing.
+- **Never more than could have been read.** Only text in the middle of the window earns reading time, each letter only once, and only while the visitor is present and not scrolling fast. A tab left open earns at most one window of text, and text under a cookie notice or a fixed header earns nothing.
+- **Reports, not a stream of data.** Milestones such as `read 50%` and `scroll 75%` are reported once per page view, and the reading time each time the page is hidden. Nothing is reported before 10 seconds of reading, so a bounce still means that the visitor did not read.
+- **Matomo and GA4 out of the box.** The add-ons use the analytics tool already on the page. A few lines of script connect any other tool.
+- **Installed without code.** Script tags with `data-` attributes, in any order and without an inline script, or npm packages for a bundler.
+- **Small and cheap.** Under 5 KB compressed, no dependencies, no loop, and almost no CPU on a page where nobody does anything. Both budgets are checked in CI on every push to `main`.
+- **Private by design.** The core makes no network requests, sets no cookies and stores nothing in the browser. Consent stays with the analytics tool.
+- **Open to inspection.** The overlay draws the reading zone and the credited text on the page, and its check mode lets you time your own reading against the measurement.
+- **Traceable releases.** The packages are published from GitHub Actions with npm provenance, and each release lists the hashes of its files.
 
-## What it measures
+### The problem
 
-The library measures three things for each page view:
+Analytics tools count page views, and time on page measures how long a page was open, not whether anyone read it. A visitor who flicks to the bottom of an article in three seconds and one who reads every word for five minutes look much the same. An article left open in a background tab looks like a long read, and in some tools the last page of a visit gets no time at all. Scroll tracking, such as GA4's own `scroll` event, says how far down the page someone got, header, comments and footer included, not how much of the text they read. A site that wants to know which texts work, and how far readers get in them, needs a measure of the reading itself.
 
-- **Reading time:** the time the visitor is estimated to have spent reading the text, in seconds.
-- **Reading ratio:** the share of the text's letters that have earned their reading time.
-- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. Text that is not rendered, such as a closed accordion, is left out until it is.
+### How this library helps
 
-All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them.
+The library treats the middle of the window as where reading happens. Text there earns reading time at a set reading speed, letter by letter, while the page is visible, the visitor is present and the visitor is not scrolling fast. Text that has earned its time does not earn it again, so a visitor who walks away is credited with at most one window of text, and covered text earns nothing. From this the library reports milestones of reading time, reading ratio and scroll depth, and a summary of the reading time each time the page is hidden. The add-ons pass the reports on to Matomo or GA4 under fixed, machine-readable names. [What it measures](#what-it-measures) explains the model in full.
 
-### The reading zone
+### Limitations
 
-Nobody knows where on the screen a visitor is looking. So the library does not try to say which paragraphs were read. It estimates how much reading time the visitor could have spent, and never counts more than that.
+- **An estimate.** Nobody knows where on the screen a visitor is looking, so the library estimates how much reading time the visitor could have spent, and never counts more than that. The reading speed is an assumption, 1100 letters per minute by default. Below your readers' pace it keeps the reading time about right but gives too low a reading ratio; above it, it gives too low a reading time. [Reading speed per script](#reading-speed-per-script) explains how to choose it.
+- **One reading speed per page.** A page that mixes scripts, such as English and Chinese, gets one rate.
+- **The text it is told about.** By default it measures paragraphs, list items, headings, quotes and captions in the article. Text in other elements, such as table cells or code blocks, is not measured unless you add it with the `text` setting.
+- **One document.** Text in an iframe is not measured, only the document the library runs in.
+- **Recent browsers only.** In a browser older than about two years, the library measures nothing and raises no error.
+- **Checked, not studied.** The defaults come from the reading literature and from a rough check with one reader, described under [The rough check](#the-rough-check). They have not been validated in a study.
 
-Only text in the **reading zone** can earn reading time. The zone runs from 10 % to 80 % of the window's height, where the reader in the [rough check](#the-rough-check) started and stopped reading. At the top of the page it reaches the top of the window, and at the bottom of the page it reaches the bottom, so that a title at the very top and the last lines at the very bottom can be read too.
+## Requirements
 
-Text is measured in **letters**: letters and digits, but not spaces or punctuation. Each letter earns its reading time once, at the **reading speed**, which is 1100 letters per minute by default. Within the zone, the time goes to the text that has not yet earned it, from the top down. Text that has earned its time is **credited**.
-
-### When the clock runs
-
-Reading time is the time a **clock** has run. The clock runs only while all of these hold:
-
-- the page is visible;
-- the visitor is present: the window has focus, or the visitor has used the page since it lost focus;
-- the visitor is not scrolling fast, that is at 400 pixels per second or more. The clock starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly, and neither do most of the short flicks with which people move the text up on a phone;
-- the zone holds text that has not yet been credited.
-
-The last rule is the cap. When all the text in the zone has been credited, the clock stops until new text enters the zone. A visitor who opens an article and walks away is credited with at most one zone of text, about 20 to 50 seconds depending on the screen, not with the whole article. There is no idle timeout: a visitor who sits still is not assumed to be gone.
-
-The cap is cautious on purpose. A reader who is slower than the reading speed is under-counted, which is better than an inflated number.
-
-### Covered text
-
-Text under something else on the page cannot be read, so it earns nothing. Examples are a fixed header the text slides under, a banner at the bottom of the window, a cookie notice and a pop-up. The library asks the browser what is on top at points down the middle of the text in the zone. It checks when a scroll ends, when the window changes size, and every three seconds while the clock runs or while covered text is all that stops it.
+- **A browser from about the last two years.** The script-tag file checks for `Intl.Segmenter`, `ResizeObserver` and `Element.prototype.checkVisibility` before it starts. In an older browser it measures nothing and raises no error. The analytics tool still counts the visit; only the reading data is missing.
+- **An analytics tool for the reports:** Matomo, from its tracking code or a Tag Manager container; Google Analytics 4, from gtag.js or Google Tag Manager; or a few lines of script of your own for any other tool (see [Extending](#extending)).
+- **For the npm packages,** a bundler that reads ES modules. The packages include their TypeScript declarations.
 
 ## Installation
 
@@ -91,6 +87,8 @@ Load the files as classic scripts, with or without `defer` or `async`, not with 
 - from each npm package's `dist/` directory;
 - by building them yourself, as under [Development](#development).
 
+The packages are published only from GitHub Actions, with npm provenance, so that each can be traced to its source.
+
 If you load the files from unpkg or jsDelivr instead, pin an exact version, so that a new release cannot change what runs on your site without your choosing it, and give the hash from the release's `SRI.txt` in `integrity`:
 
 ```html
@@ -126,11 +124,107 @@ registerMatomo(measurer)
 measurer.start()
 ```
 
-### Browsers
+### Packages
 
-The library supports browsers released in about the last two years. In an older browser it measures nothing and raises no error. The analytics tool still counts the visit; only the reading data is missing.
+| Package | npm | What it is |
+|---|---|---|
+| [`@kntnt/engagement-metrics`](packages/core) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics)](https://www.npmjs.com/package/@kntnt/engagement-metrics) | The core: measures and emits reports. No dependencies. |
+| [`@kntnt/engagement-metrics-matomo`](packages/matomo) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-matomo)](https://www.npmjs.com/package/@kntnt/engagement-metrics-matomo) | The add-on for Matomo. |
+| [`@kntnt/engagement-metrics-gtag`](packages/gtag) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-gtag)](https://www.npmjs.com/package/@kntnt/engagement-metrics-gtag) | The add-on for Google Analytics 4. |
+| [`@kntnt/engagement-metrics-overlay`](packages/overlay) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-overlay)](https://www.npmjs.com/package/@kntnt/engagement-metrics-overlay) | The overlay, a developer tool. |
 
-## Settings
+Each package also ships its script-tag file, `kntnt-engagement-metrics[-<name>].min.js`, in its `dist/` directory.
+
+### WordPress
+
+On a WordPress site with Matomo, the [Kntnt Engagement Metrics plugin for WordPress](https://github.com/Kntnt/kntnt-engagement-metrics-wp) installs the library for you. It bundles the core and the Matomo add-on, adds their script tags to the post types you choose, has a settings page for the text root, the text to exclude and the reading speed, and keeps both scripts out of the way of LiteSpeed Cache, WP Rocket and Perfmatters.
+
+### Migrating from 1.x
+
+2.0.0 is a rewrite, and 1.x is no longer maintained. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
+
+#### The script tags start by themselves
+
+1.x needed an inline script that called `KntntEngagementMetrics.start()` and each add-on's `register()`. In 2.0.0 the script tags do everything: remove the inline script, and move its settings to `data-` attributes on the core's tag, as under [Script tags](#script-tags). The add-ons take no settings of their own, except the GA4 add-on's `data-measurement-id`.
+
+#### Settings in 1.x and 2.0.0
+
+| 1.x | 2.0.0 |
+|---|---|
+| `selector`, default `'p'` | `text`, matched inside the text root, `root` |
+| `exclude` | `exclude`, unchanged |
+| `readingSpeed`, 1380 characters per minute, spaces included | `readingSpeed`, 1100 letters per minute, which is the same pace |
+| `tickInterval` | Gone: the library runs no loop. |
+| `observerThresholds` | Gone: positions are measured directly. |
+| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 400 px/s, averaged over `scrollAverage` |
+| `scrollCooldown`, 50 ms | `scrollRelease`, 500 ms |
+| The add-ons' `readingThresholds` and `scanningThresholds` | The core's `readingRatioMilestones` and `scrollDepthMilestones`, joined by `readingTimeMilestones` |
+| The Matomo add-on's custom dimensions, `bounceThreshold` and `trackerMode` | Gone. The milestones and summaries carry every value. |
+| The GA4 add-on's `readingEventName`, `scanningEventName` and `trackerMode` | Gone. The names are fixed. |
+
+#### Metrics in 1.x and 2.0.0
+
+| 1.x | 2.0.0 |
+|---|---|
+| `readingTime` | `readingTime`: the time the clock has run |
+| `readingRatio` | `readingRatio`: the share of the letters that have been credited |
+| `scanningRatio` | `scrollDepth`: the share of the letters above the lowest point seen |
+| `contentTime`, `readingLength`, `contentLength`, `scanningDepth`, `contentDepth` | Gone |
+| `isActive` | The measurer's `isRunning` |
+
+#### The API in 1.x and 2.0.0
+
+| 1.x | 2.0.0 |
+|---|---|
+| `KntntEngagementMetrics.start(config)` | The script tag with `data-` attributes, or `createMeasurer(config).start()` |
+| `addListener({ update(metrics) })`, called on every tick, and `removeListener()` | `subscribe(receiver)`, called with each report, which returns a function that stops it; or the DOM events |
+| `getElements()` | `inspect()`, for the overlay only |
+| `setReadingSpeed()`, `setScrollCooldown()`, `setScrollSpeedThreshold()` | `configure(settings)` |
+
+#### The events in 1.x and 2.0.0
+
+- **Matomo:** 1.x sent the category `Engagement`, the action `Reading` or `Scanning`, the percentage as the name, and the reading time or the scanned pixels as the value. 2.0.0 sends the category `Reading`, an action such as `read 50%`, `scroll 75%`, `read 30s` or `read time`, and the page title as the name.
+- **GA4:** 1.x sent `engagement_reading` and `engagement_scanning`, with the parameters `percentage`, `reading_time`, `reading_ratio`, `scanning_depth` and `scanning_ratio`. 2.0.0 sends one event name per milestone, such as `read_50pct`, `scroll_75pct` and `read_30s`, plus `read_time`. Custom definitions for the 1.x parameters stop filling.
+- **Both:** 2.0.0 reports nothing before 10 seconds of reading time, and adds reading time milestones and summaries.
+
+## Usage
+
+### What it measures
+
+The library measures three things for each page view:
+
+- **Reading time:** the time the visitor is estimated to have spent reading the text, in seconds.
+- **Reading ratio:** the share of the text's letters that have earned their reading time.
+- **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window. Text that is not rendered, such as a closed accordion, is left out until it is.
+
+All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them.
+
+#### The reading zone
+
+Nobody knows where on the screen a visitor is looking. So the library does not try to say which paragraphs were read. It estimates how much reading time the visitor could have spent, and never counts more than that.
+
+Only text in the **reading zone** can earn reading time. The zone runs from 10 % to 80 % of the window's height, where the reader in the [rough check](#the-rough-check) started and stopped reading. At the top of the page it reaches the top of the window, and at the bottom of the page it reaches the bottom, so that a title at the very top and the last lines at the very bottom can be read too.
+
+Text is measured in **letters**: letters and digits, but not spaces or punctuation. Each letter earns its reading time once, at the **reading speed**, which is 1100 letters per minute by default. Within the zone, the time goes to the text that has not yet earned it, from the top down. Text that has earned its time is **credited**.
+
+#### When the clock runs
+
+Reading time is the time a **clock** has run. The clock runs only while all of these hold:
+
+- the page is visible;
+- the visitor is present: the window has focus, or the visitor has used the page since it lost focus;
+- the visitor is not scrolling fast, that is at 400 pixels per second or more. The clock starts again half a second after the last fast scroll. Slow scrolling does not stop it, because many people read while they scroll slowly, and neither do most of the short flicks with which people move the text up on a phone;
+- the zone holds text that has not yet been credited.
+
+The last rule is the cap. When all the text in the zone has been credited, the clock stops until new text enters the zone. A visitor who opens an article and walks away is credited with at most one zone of text, about 20 to 50 seconds depending on the screen, not with the whole article. There is no idle timeout: a visitor who sits still is not assumed to be gone.
+
+The cap is cautious on purpose. A reader who is slower than the reading speed is under-counted, which is better than an inflated number.
+
+#### Covered text
+
+Text under something else on the page cannot be read, so it earns nothing. Examples are a fixed header the text slides under, a banner at the bottom of the window, a cookie notice and a pop-up. The library asks the browser what is on top at points down the middle of the text in the zone. It checks when a scroll ends, when the window changes size, and every three seconds while the clock runs or while covered text is all that stops it.
+
+### Settings
 
 | Setting | Data attribute | Default | Meaning |
 |---|---|---|---|
@@ -159,7 +253,7 @@ How to write the attributes:
 
 An invalid value logs one warning in the console and keeps the default. Nothing throws, because values often come from CMS settings.
 
-## Reading speed per script
+### Reading speed per script
 
 The default, 1100 letters per minute, is the rate for English: Brysbaert (2019) found that adults read English non-fiction silently at 238 words per minute, with 4.6 letters per word. It also fits other languages in Latin, Cyrillic and Greek script within about 20 %, which is no more than the difference between readers.
 
@@ -191,7 +285,7 @@ You can also estimate your readers' pace from the reports you already collect. A
 - **In GA4,** take the page views that reached `scroll_100pct`, and the `reading_ratio` of the last `read_time` event in each. The parameter must first be registered, as the [GA4 add-on's README](packages/gtag/README.md) describes. Look at the median or the most common value, not the average: visitors who skimmed to the end have low ratios, which make your readers seem faster than they are. Visitors slower than the reading speed end near 100 % and show only that the rate is not too high.
 - **In Matomo,** only the reading ratio milestones are reported, so the estimate is coarser. If most page views with `scroll 100%` reach `read 75%` but not `read 90%`, your readers' pace is about 1.1 to 1.3 times the reading speed.
 
-## Reports
+### Reports
 
 The library reports what it measures as **reports**, of two kinds: milestones and summaries.
 
@@ -207,7 +301,7 @@ Reading ratio stops at 90 %, because a reader who is faster than the reading spe
 
 **A summary** is reported each time the page is hidden, for example when the visitor switches tabs or leaves, if at least one whole second of reading time has been added since the previous summary. It carries those whole seconds. Summed, the summaries of a page view give its reading time, even when the visitor leaves and comes back.
 
-### Names in Matomo and GA4
+#### Names in Matomo and GA4
 
 The add-ons send each report as one event, named after one pattern: a word for the metric, then the value, then the unit. The default milestones give these names:
 
@@ -219,6 +313,63 @@ The add-ons send each report as one event, named after one pattern: a word for t
 | Summary | `read time`, with the added seconds as the event value | `read_time`, with the added seconds in the parameter `read_seconds` |
 
 In Matomo the event name is the page's title, so the events can be broken down by article. In GA4 every event also carries `reading_time` in seconds, and `reading_ratio` and `scroll_depth` in percent, as whole numbers rounded down. One regular expression parses every milestone: `^(read|scroll) (\d+)(s|%)$` in Matomo and `^(read|scroll)_(\d+)(s|pct)$` in GA4.
+
+How to read the events in each tool, such as the average reading time per page view, is in the [Matomo add-on's README](packages/matomo/README.md#reading-the-reports) and the [GA4 add-on's README](packages/gtag/README.md#reading-time-in-ga4).
+
+### Privacy
+
+- **The core sends nothing.** It makes no network requests, sets no cookies and stores nothing in the browser. What it observes, the page's visibility, focus and scrolling, stays in the page as a handful of numbers. It counts the letters of the text, and no text leaves the page.
+- **Only numbers and the page title reach the analytics tool.** The add-ons send the names and numbers above, and Matomo gets the page title as the event name. The analytics tool adds what it adds to any event, such as the page's address, under its own settings.
+- **Consent is left to the analytics tool.** The add-ons never load the tool and never call a consent function. The Matomo add-on waits until Matomo has applied its settings, consent among them. The GA4 add-on sends only to measurement IDs that are already on the page, so it never makes Google load GA for a visitor who has not consented, unless you give it an ID that the page does not load, which its README warns against.
+
+### The overlay
+
+The overlay is a developer tool that shows the measurement on the page. Never load it in production. It has two modes:
+
+- **Inspect mode** draws the reading zone, covered text and credited text over the page, and shows the metrics, the clock and the latest reports in a panel, with sliders for the reading speed, the zone's top and bottom, and the scroll speed. The [live demo](https://kntnt.github.io/kntnt-engagement-metrics/) uses it.
+- **Check mode** shows only a start and stop button, for timing your own reading against the measurement.
+
+How to load it and choose the mode is in [its README](packages/overlay/README.md).
+
+## Frequently asked questions (FAQ)
+
+#### Why does my own visit report nothing?
+
+Nothing is reported before 10 seconds of reading time, and the clock runs only while the page is visible, the visitor is present and text in the reading zone is still uncredited. Read for a while without scrolling fast, then switch tabs to send a summary. To watch the measurement as it happens, load the [overlay](#the-overlay).
+
+#### I read the whole text. Why is the reading ratio only 70 %?
+
+You read faster than the reading speed. Letters are credited only at the reading speed, so a fast reader moves on before the text in the zone has earned its time. [Reading speed per script](#reading-speed-per-script) explains how to choose a rate that fits your readers, and how to estimate their pace from the reports.
+
+#### Does the library need the visitor's consent?
+
+The library sets no cookies, stores nothing in the browser and sends nothing by itself, so it adds nothing for a consent tool to manage. What reaches your analytics tool goes through that tool, under its consent settings: the add-ons never load the tool and never call a consent function. Whether your setup needs consent is for you to judge.
+
+#### Will it slow my pages down?
+
+The core is under 5 KB compressed. It runs no loop, keeps at most one timer, and does nothing while the page is hidden. On a test article where nobody does anything for 30 seconds, it may use at most 10 ms more CPU than the same page without it. Both limits are checked in CI on every push to `main`, as described in [ADR-0015](docs/adr/0015-budgets-are-alarms.md).
+
+#### Does it work in a single-page app?
+
+Yes. Call `measurer.reset()` when the app shows a new view. It reports a summary for the old view and starts a new page view, with every milestone re-armed.
+
+#### What about text that appears later, such as an accordion or more articles?
+
+Text in a closed accordion counts once it is opened, without any setting. Text added to the page later is found by `measurer.rescan()`, or by itself with the `observe` setting.
+
+#### Can I send the reports to Plausible or another tool?
+
+Yes, with a few lines of script. See [Listening for the reports yourself](#listening-for-the-reports-yourself).
+
+#### Can I compare the numbers with those from 1.x?
+
+No. The model, the unit of text and the event names have all changed. See [Migrating from 1.x](#migrating-from-1x).
+
+## Questions, bugs, and feature requests
+
+Found a bug, have a question, or want to request a feature? Please [open an issue](https://github.com/Kntnt/kntnt-engagement-metrics/issues), and search the existing issues first to avoid duplicates. A question about the WordPress plugin belongs in [its issues](https://github.com/Kntnt/kntnt-engagement-metrics-wp/issues).
+
+## Extending
 
 ### Listening for the reports yourself
 
@@ -253,7 +404,7 @@ With the DOM events, a few lines send the reports to any tool. This example send
 
 On a site with a strict Content Security Policy, put the same code in a file of its own. [The add-on development guide](docs/addon-development.md) covers the rules every add-on follows.
 
-## The measurer
+### The measurer
 
 The script tag puts one global on the page, `window.KntntEngagementMetrics`. It holds `version`, `createMeasurer` and the `measurer` the script tag created. With a bundler, `createMeasurer()` returns a measurer that you start yourself.
 
@@ -279,22 +430,50 @@ measurer.subscribe((report) => console.log(report))
 | `inspect()` | Returns a detailed snapshot for the overlay. Its shape may change in any release. |
 | `isRunning` | True while a page view is running. |
 
-## Privacy
+The full contracts are in [`docs/api-contracts.md`](docs/api-contracts.md).
 
-- **The core sends nothing.** It makes no network requests, sets no cookies and stores nothing in the browser. What it observes, the page's visibility, focus and scrolling, stays in the page as a handful of numbers. It counts the letters of the text, and no text leaves the page.
-- **Only numbers and the page title reach the analytics tool.** The add-ons send the names and numbers above, and Matomo gets the page title as the event name. The analytics tool adds what it adds to any event, such as the page's address, under its own settings.
-- **Consent is left to the analytics tool.** The add-ons never load the tool and never call a consent function. The Matomo add-on waits until Matomo has applied its settings, consent among them. The GA4 add-on sends only to measurement IDs that are already on the page, so it never makes Google load GA for a visitor who has not consented, unless you give it an ID that the page does not load, which its README warns against.
+## Development
 
-## The overlay
+The project uses [Bun](https://bun.sh/), in the version in `.bun-version`, for packages, building, tests and scripts.
 
-The overlay is a developer tool that shows the measurement on the page. Never load it in production. It has two modes:
+### Build from source
 
-- **Inspect mode** draws the reading zone, covered text and credited text over the page, and shows the metrics, the clock and the latest reports in a panel, with sliders for the reading speed, the zone's top and bottom, and the scroll speed. The [demo](#live-demo) uses it.
-- **Check mode** shows only a start and stop button, for timing your own reading against the measurement.
+```bash
+git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
+cd kntnt-engagement-metrics
+bun install
+bun run build
+```
 
-How to load it and choose the mode is in [its README](packages/overlay/README.md).
+The built script-tag files are:
 
-## The rough check
+- `packages/core/dist/kntnt-engagement-metrics.min.js`
+- `packages/matomo/dist/kntnt-engagement-metrics-matomo.min.js`
+- `packages/gtag/dist/kntnt-engagement-metrics-gtag.min.js`
+- `packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js`
+
+### Run tests
+
+```bash
+bun test             # Unit and component tests
+bun run test:e2e     # End-to-end tests in Chromium (Playwright)
+bun run lint         # Lint with Biome
+bun run typecheck    # Type-check with TypeScript
+bun run budget       # The size and CPU budgets
+```
+
+CI runs all of them on every push to `main` and every pull request. [`docs/testing-strategy.md`](docs/testing-strategy.md) describes the tests and the budgets.
+
+### Run the demo locally
+
+Build the project, then open `demo.html` in your browser:
+
+```bash
+bun run build
+open demo.html  # or double-click the file
+```
+
+### The rough check
 
 The reading speed, the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 was released they got a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). It is not a study: one reader, the maintainer, read six texts.
 
@@ -320,103 +499,22 @@ The reading speed, the reading zone and the scroll thresholds are starting value
 
 - **The reading speed.** He read at about 1400 letters per minute, although he considers himself a slow reader and found the texts hard, with many scientific names. At 1000 letters per minute the reading ratio was therefore 55–76 % although he read everything. A reader faster than the rate is under-counted by design ([ADR-0002](docs/adr/0002-reading-zone-caps-reading-time.md)), and one reader does not outweigh the averages in the table, so the rates stay. [Reading speed per script](#reading-speed-per-script) says how to find one for your readers.
 
-## Migrating from 1.x
+### Technical documentation
 
-2.0.0 is a rewrite, and 1.x is no longer maintained. The model, the unit of text and the event names have all changed, so numbers from 1.x and 2.0.0 cannot be compared. Note the date you switch, and build your reports anew from it.
+The specification is in [`docs/`](docs): the [architecture](docs/architecture.md), the [algorithm](docs/algorithm.md) and the [API contracts](docs/api-contracts.md), with the decisions behind them in [`docs/adr/`](docs/adr) and the terms in [`GLOSSARY.md`](GLOSSARY.md). The [add-on development guide](docs/addon-development.md) explains how to write an add-on for another tool. The guide for AI coding agents is [`AGENTS.md`](AGENTS.md).
 
-### The script tags start by themselves
+## How you can contribute
 
-1.x needed an inline script that called `KntntEngagementMetrics.start()` and each add-on's `register()`. In 2.0.0 the script tags do everything: remove the inline script, and move its settings to `data-` attributes on the core's tag, as under [Script tags](#script-tags). The add-ons take no settings of their own, except the GA4 add-on's `data-measurement-id`.
-
-### Settings
-
-| 1.x | 2.0.0 |
-|---|---|
-| `selector`, default `'p'` | `text`, matched inside the text root, `root` |
-| `exclude` | `exclude`, unchanged |
-| `readingSpeed`, 1380 characters per minute, spaces included | `readingSpeed`, 1100 letters per minute, which is the same pace |
-| `tickInterval` | Gone: the library runs no loop. |
-| `observerThresholds` | Gone: positions are measured directly. |
-| `scrollSpeedThreshold`, 200 px/s | `scrollSpeed`, 400 px/s, averaged over `scrollAverage` |
-| `scrollCooldown`, 50 ms | `scrollRelease`, 500 ms |
-| The add-ons' `readingThresholds` and `scanningThresholds` | The core's `readingRatioMilestones` and `scrollDepthMilestones`, joined by `readingTimeMilestones` |
-| The Matomo add-on's custom dimensions, `bounceThreshold` and `trackerMode` | Gone. The milestones and summaries carry every value. |
-| The GA4 add-on's `readingEventName`, `scanningEventName` and `trackerMode` | Gone. The names are fixed. |
-
-### Metrics
-
-| 1.x | 2.0.0 |
-|---|---|
-| `readingTime` | `readingTime`: the time the clock has run |
-| `readingRatio` | `readingRatio`: the share of the letters that have been credited |
-| `scanningRatio` | `scrollDepth`: the share of the letters above the lowest point seen |
-| `contentTime`, `readingLength`, `contentLength`, `scanningDepth`, `contentDepth` | Gone |
-| `isActive` | The measurer's `isRunning` |
-
-### API
-
-| 1.x | 2.0.0 |
-|---|---|
-| `KntntEngagementMetrics.start(config)` | The script tag with `data-` attributes, or `createMeasurer(config).start()` |
-| `addListener({ update(metrics) })`, called on every tick, and `removeListener()` | `subscribe(receiver)`, called with each report, which returns a function that stops it; or the DOM events |
-| `getElements()` | `inspect()`, for the overlay only |
-| `setReadingSpeed()`, `setScrollCooldown()`, `setScrollSpeedThreshold()` | `configure(settings)` |
-
-### Events
-
-- **Matomo:** 1.x sent the category `Engagement`, the action `Reading` or `Scanning`, the percentage as the name, and the reading time or the scanned pixels as the value. 2.0.0 sends the category `Reading`, an action such as `read 50%`, `scroll 75%`, `read 30s` or `read time`, and the page title as the name.
-- **GA4:** 1.x sent `engagement_reading` and `engagement_scanning`, with the parameters `percentage`, `reading_time`, `reading_ratio`, `scanning_depth` and `scanning_ratio`. 2.0.0 sends one event name per milestone, such as `read_50pct`, `scroll_75pct` and `read_30s`, plus `read_time`. Custom definitions for the 1.x parameters stop filling.
-- **Both:** 2.0.0 reports nothing before 10 seconds of reading time, and adds reading time milestones and summaries.
-
-## Packages
-
-| Package | npm | What it is |
-|---|---|---|
-| [`@kntnt/engagement-metrics`](packages/core) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics)](https://www.npmjs.com/package/@kntnt/engagement-metrics) | The core: measures and emits reports. No dependencies. |
-| [`@kntnt/engagement-metrics-matomo`](packages/matomo) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-matomo)](https://www.npmjs.com/package/@kntnt/engagement-metrics-matomo) | The add-on for Matomo. |
-| [`@kntnt/engagement-metrics-gtag`](packages/gtag) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-gtag)](https://www.npmjs.com/package/@kntnt/engagement-metrics-gtag) | The add-on for Google Analytics 4. |
-| [`@kntnt/engagement-metrics-overlay`](packages/overlay) | [![npm](https://img.shields.io/npm/v/@kntnt/engagement-metrics-overlay)](https://www.npmjs.com/package/@kntnt/engagement-metrics-overlay) | The overlay, a developer tool. |
-
-Each package also ships its script-tag file, `kntnt-engagement-metrics[-<name>].min.js`, in its `dist/` directory.
-
-The library is open source under the MIT licence and is used at your own risk, with no promise of support. The packages are published only from GitHub Actions, with npm provenance, so that each can be traced to its source.
-
-## Development
-
-The project uses [Bun](https://bun.sh/), in the version in `.bun-version`, for packages, building, tests and scripts.
-
-```bash
-git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
-cd kntnt-engagement-metrics
-bun install
-```
-
-The commands you need most:
-
-```bash
-bun run build        # Build all packages
-bun test             # Unit and component tests
-bun run test:e2e     # End-to-end tests in Chromium (Playwright)
-bun run lint         # Lint with Biome
-bun run typecheck    # Type-check with TypeScript
-bun run budget       # The size and CPU budgets
-```
-
-The built script-tag files are:
-
-- `packages/core/dist/kntnt-engagement-metrics.min.js`
-- `packages/matomo/dist/kntnt-engagement-metrics-matomo.min.js`
-- `packages/gtag/dist/kntnt-engagement-metrics-gtag.min.js`
-- `packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js`
-
-The specification is in [`docs/`](docs): the [architecture](docs/architecture.md), the [algorithm](docs/algorithm.md) and the [API contracts](docs/api-contracts.md), with the decisions behind them in [`docs/adr/`](docs/adr) and the terms in [`GLOSSARY.md`](GLOSSARY.md).
-
-## Contributing
-
-Contributions are welcome. Before you open a pull request, read the [coding conventions](docs/coding-conventions.md), the [testing strategy](docs/testing-strategy.md) and the [CI and hooks setup](docs/ci-and-hooks.md).
+Contributions are welcome, large or small: report a bug, suggest an improvement, or send a pull request with a fix, an add-on or better documentation. [`CONTRIBUTING.md`](CONTRIBUTING.md) describes the setup, the quality gates a change must pass, and how to open a pull request.
 
 ## License
 
 [MIT](LICENSE) — Copyright (c) 2026 Kntnt Sweden AB
 
+The library is used at your own risk, with no promise of support.
+
 The texts on the rough check's pages, in `rough-check/`, are not covered by the MIT licence. The Swedish ones come from Wikipedia and may be used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The English ones were written by journalists at Voice of America and are in the public domain. Each page names its source, its authors and how the text was changed.
+
+## Changelog
+
+All notable changes are recorded in [`CHANGELOG.md`](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/). Each release is also on the [GitHub releases page](https://github.com/Kntnt/kntnt-engagement-metrics/releases).

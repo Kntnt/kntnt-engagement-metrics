@@ -27,6 +27,7 @@ kntnt-engagement-metrics/
 │   └── ci-and-hooks.md       → Git hooks (lefthook) and GitHub Actions CI
 ├── CLAUDE.md       → Claude Code config (imports this file + docs refs)
 ├── AGENTS.md       → This file
+├── CONTRIBUTING.md → How humans contribute: setup, gates, pull requests
 └── README.md       → Human-facing documentation
 ```
 
