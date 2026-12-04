@@ -1,0 +1,36 @@
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --text: #2c2825; --muted: #8a8178; --bg: #faf8f4; --rule: #e2dcd2; --accent: #9e4a3c;
+  /* Fonts already on the device: the pages load nothing from other sites. */
+  --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1.125rem/1.65 var(--serif); }
+a { color: var(--accent); }
+header.site {
+  position: fixed; inset: 0 0 auto; z-index: 1; height: 3rem; padding: 0 1.25rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  background: rgb(250 248 244 / 96%); border-bottom: 1px solid var(--rule);
+  font: 0.875rem/1 var(--sans); color: var(--muted);
+}
+header.site a { color: var(--text); font-weight: 600; text-decoration: none; }
+main { max-width: 38rem; margin: 0 auto; padding: 5rem 1.25rem 3rem; }
+h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 1.5rem; }
+h2 { font-size: 1.4rem; line-height: 1.25; margin: 2.25rem 0 0.75rem; }
+h3, h4 { font-size: 1.15rem; line-height: 1.3; margin: 1.75rem 0 0.5rem; }
+article { counter-reset: p; }
+/* Each paragraph's number, so that a reader who stops early can say where.
+   Generated content is not part of textContent, so it adds no letters. */
+article p { counter-increment: p; position: relative; margin: 0 0 1.1rem; }
+article p::before {
+  content: counter(p); position: absolute; left: -2.75rem; width: 2rem; text-align: right;
+  font: 0.75rem/2.2 var(--sans); color: var(--muted);
+}
+footer.site { max-width: 38rem; margin: 0 auto; padding: 1.5rem 1.25rem 6rem; border-top: 1px solid var(--rule); font: 0.875rem/1.5 var(--sans); color: var(--muted); }
+footer.site .next { font-size: 1rem; margin-top: 1.5rem; }
+@media (max-width: 46rem) {
+  body { font-size: 1.0625rem; }
+  h1 { font-size: 1.75rem; }
+  article p::before { position: static; display: inline-block; width: auto; margin-right: 0.4rem; line-height: 1; }
+}

@@ -36,12 +36,14 @@ jobs:
       - name: Build
         run: bun run build
 
-      # The script-tag files at the relative paths demo.html loads them
-      # from, as in the repository, where tests/e2e/demo.spec.ts opens it.
+      # The script-tag files at the relative paths demo.html and the rough
+      # check's pages (#31) load them from, as in the repository, where
+      # tests/e2e/demo.spec.ts and rough-check.spec.ts open them.
       - name: Assemble Pages artifact
         run: |
           mkdir _site
           cp demo.html _site/index.html
+          cp -R rough-check _site/rough-check
           mkdir -p _site/packages/core/dist
           mkdir -p _site/packages/overlay/dist
           cp packages/core/dist/kntnt-engagement-metrics.min.js _site/packages/core/dist/
