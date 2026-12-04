@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The night ferry</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="story">
+      <h1 id="title">The night ferry</h1>
+      <p id="lead">The ferry leaves the harbour at eleven in the evening and arrives a little after seven the next morning. Most of the passengers are lorry drivers, students going home for the holidays and families who would rather sleep than drive.</p>
+      <p id="deck">On the top deck the wind is cold even in July, and only a few people stay outside to watch the lights of the town grow smaller.</p>
+      <!-- "Read more": the rest of the story is on the page from the start,
+           but under display: none until the visitor asks for it. The page
+           fits in the window also with it shown. -->
+      <div id="more" style="display: none">
+        <p id="rest">The first ship on the route was a converted cargo vessel with room for two hundred passengers and forty cars. It had no cabins at all, and those who wanted to sleep rented a blanket from the purser and found a bench in the saloon or a corner of the deck. The present ferry was built twelve years later in a yard on the other side of the sea. She was the first on the route with cabins for everyone, a restaurant that served hot food all night, and a car deck high enough for the lorries that had begun to replace the railway.</p>
+      </div>
+    </article>
+  </main>
+  <script>
+    // The page's own script, as a site would have it: window.more(open)
+    // shows or hides the rest of the story, as a "Read more" button would.
+    window.more = (open) => {
+      document.getElementById('more').style.display = open ? '' : 'none'
+    }
+  </script>
+</body>
+</html>

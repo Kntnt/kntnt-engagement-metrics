@@ -40,7 +40,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - never credits a letter twice;
   - credits nothing while not present, while hidden, or before `fastScrollUntil`;
   - the next-event time is the earliest of text running out, a milestone and the covered-text check;
-  - with a time jump larger than the available text, only the available text is credited.
+  - with a time jump larger than the available text, only the available text is credited;
+  - the reading ratio counts only rendered text on both sides, never exceeds 1 when credited text is hidden, and falls when text opens.
 - **`scroll`:**
   - the 2018 averaging: no decision before `scrollAverage`;
   - a speed at or above the threshold sets `fastScrollUntil`, and every later fast sample extends it;
@@ -70,7 +71,8 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
-- finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text.
+- finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text;
+- the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio.
 
 ## End-to-end tests (Playwright)
 
@@ -81,7 +83,8 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`overlays.html`:** a variant of the article with a cookie banner, a bottom banner and a pop-up that can be opened and closed;
 - **`tall.html`:** one paragraph taller than the window;
 - **`dynamic.html`:** text appended after load, an accordion, and a fake single-page-app view change that calls `reset()`;
-- **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text.
+- **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text;
+- **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it. It fits in the window, also with the rest shown.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -102,6 +105,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | FAQ answer not rendered, in each way | It earns nothing; opened, it starts uncredited below its question and is read, and no more |
 | FAQ answer read, closed, rescanned and opened again | Its credit stays; the clock does not start for it |
 | `display: contents`, `<noscript>`, `<style>`, `<script>` and `exclude` inside text | Only the letters that are rendered and not excluded count |
+| "Read more" not opened | The reading ratio reaches 1 once the shown text is read, with every reading ratio milestone |
+| "Read more" opened, read, closed and opened again | The ratio falls when it opens and returns to 1 as it is read; no milestone twice; closed, the ratio stays 1; opened again, nothing more is credited |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
