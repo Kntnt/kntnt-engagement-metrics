@@ -78,7 +78,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (!controller) return
     const visible = document.visibilityState === 'visible'
     const now = performance.now()
-    const { readingSpeed, readingZone, coverageInterval } = settings
+    const { readingSpeed, readingZone } = settings
     const present = presence?.present ?? true
     const { fastScrollUntil } = scroll
     const moment = () => ({
@@ -109,22 +109,28 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
-    // The next milestone comes after some time of running clock, and the
-    // next check after coverageInterval. Where the browser lacks scrollend,
-    // the timer also ends a scroll. It finds text added to the page, but not
-    // while the page is hidden, where the core does no work: showing the
-    // page sets it again.
-    const next = nextEvent(
-      clock,
-      readingSpeed,
-      nextMilestone(reporting, current, clock.letters, settings),
-      checked + coverageInterval - now,
-    )
-    const added = visible ? rescanAt : Number.POSITIVE_INFINITY
-    schedule(now, Math.min(now + next, scroll.ends, added))
+    schedule(now, dueAt(now, visible, current))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)
+  }
+
+  /**
+   * When the timer is next due, as of a settle at `now`. The next milestone
+   * comes after some time of running clock, and the next check after
+   * coverageInterval. Where the browser lacks scrollend, the timer also ends
+   * a scroll. It finds text added to the page, but not while the page is
+   * hidden, where the core does no work: showing the page sets it again.
+   */
+  const dueAt = (now: number, visible: boolean, current: Metrics): number => {
+    const next = nextEvent(
+      clock,
+      settings.readingSpeed,
+      nextMilestone(reporting, current, clock.letters, settings),
+      checked + settings.coverageInterval - now,
+    )
+    const added = visible ? rescanAt : Number.POSITIVE_INFINITY
+    return Math.min(now + next, scroll.ends, added)
   }
 
   /**
