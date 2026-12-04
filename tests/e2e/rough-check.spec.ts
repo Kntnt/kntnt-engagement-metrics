@@ -113,7 +113,7 @@ test('the ruler appears only with ?ruler, and its lines are dragged to shares of
   await page.setViewportSize({ width: 1000, height: 800 })
   await page.goto(`${at('dator-kort.html')}?ruler`)
   const handles = page.locator('.ruler-handle')
-  await expect(handles).toHaveText(['Börjar 17 %', 'Slutar 83 %'])
+  await expect(handles).toHaveText(['Börjar 10 %', 'Slutar 80 %'])
 
   // Drag each handle by its middle to a new height.
   const drag = async (index: number, y: number) => {
@@ -124,11 +124,11 @@ test('the ruler appears only with ?ruler, and its lines are dragged to shares of
     await page.mouse.move(box.x + box.width / 2, y, { steps: 5 })
     await page.mouse.up()
   }
-  await drag(0, 80)
+  await drag(0, 160)
   await drag(1, 440)
-  await expect(handles).toHaveText(['Börjar 10 %', 'Slutar 55 %'])
+  await expect(handles).toHaveText(['Börjar 20 %', 'Slutar 55 %'])
 
   await page.getByRole('button', { name: 'Kopiera', exact: true }).click()
   const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
-  expect(copied).toEqual({ page: 'dator-kort.html', window: [1000, 800], top: 0.1, bottom: 0.55 })
+  expect(copied).toEqual({ page: 'dator-kort.html', window: [1000, 800], top: 0.2, bottom: 0.55 })
 })

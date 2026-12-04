@@ -18,9 +18,9 @@
   }
   const t = document.documentElement.lang === 'sv' ? words.sv : words.en
 
-  // Start from the default zone, the middle two thirds, so the reader sees
-  // where it lies before moving the lines.
-  const at = { top: 1 / 6, bottom: 5 / 6 }
+  // Start from the default zone, from 10 % to 80 % of the window's height,
+  // so the reader sees where it lies before moving the lines.
+  const at = { top: 0.1, bottom: 0.8 }
   const percent = (share) => `${Math.round(share * 100)} %`
   const make = (tag, className, text) => {
     const node = document.createElement(tag)
