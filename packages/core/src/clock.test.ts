@@ -14,12 +14,12 @@ import {
 // it, unless a test says otherwise.
 const speed = 600
 
-/** An element whose letters are all rendered, unless `all` says it has more. */
-const text = (top: number, height: number, letters: number, all = letters): ClockText => ({
+/** An element whose letters are all rendered, unless `allLetters` says it has more. */
+const text = (top: number, height: number, letters: number, allLetters = letters): ClockText => ({
   top,
   height,
   letters,
-  all,
+  allLetters,
   waiting: 0,
   credited: [],
   available: [],

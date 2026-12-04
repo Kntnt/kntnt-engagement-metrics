@@ -10,7 +10,7 @@ export interface ClockText {
    */
   letters: number
   /** All letters of the element, rendered or not. */
-  readonly all: number
+  readonly allLetters: number
   /**
    * Letters credited in parts that are not rendered now, more than the
    * element's rendered letters can hold. They wait to be shown again.
@@ -131,7 +131,7 @@ export function setLetters(text: ClockText, letters: number): void {
   const before = length(text.credited) * text.letters + text.waiting
   // Text taken out of an element that rescan() finds again takes its credit
   // along, so that no element has more letters credited than it has.
-  const credited = Math.min(before, text.all)
+  const credited = Math.min(before, text.allLetters)
   if (letters === text.letters && credited === before) return
   const shown = Math.min(credited, letters)
   text.letters = letters

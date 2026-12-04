@@ -53,14 +53,14 @@ export function findText({ root, text, exclude }: Config): FoundText {
       // needs checking. The outer element counts the inner one's letters.
       if (outer?.contains(node)) continue
       const parts = partsOf(node, exclude)
-      let all = 0
-      for (const letters of parts.values()) all += letters
-      if (!all) continue
+      let allLetters = 0
+      for (const letters of parts.values()) allLetters += letters
+      if (!allLetters) continue
       outer = node
       texts.push({
         node,
         parts,
-        all,
+        allLetters,
         letters: 0,
         waiting: 0,
         top: 0,

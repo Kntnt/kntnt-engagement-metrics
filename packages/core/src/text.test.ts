@@ -21,7 +21,7 @@ const find = (config: Partial<typeof defaults> = {}) => findText({ ...defaults, 
 
 /** The id of each text element found, with all its letters, rendered or not. */
 const found = (config: Partial<typeof defaults> = {}) =>
-  find(config).texts.map((text) => [text.node.id, text.all])
+  find(config).texts.map((text) => [text.node.id, text.allLetters])
 
 describe('the text root', () => {
   it('is the first article', () => {
@@ -97,7 +97,7 @@ describe('the text', () => {
     // where the element starts with none of its letters rendered.
     page('<article><ul><li id="faq"><div hidden>The answer.</div></li></ul></article>')
     const [faq] = find().texts
-    expect([faq?.node.id, faq?.all, faq?.letters]).toEqual(['faq', 9, 0])
+    expect([faq?.node.id, faq?.allLetters, faq?.letters]).toEqual(['faq', 9, 0])
   })
 
   it('keeps only the outermost of elements that contain one another', () => {
