@@ -1,6 +1,6 @@
 # Add-on development guide
 
-> **Status:** this document specifies 2.0.0. Until the 2.0.0 tickets land, the code on `main` is 1.x and does not match it. Terms are defined in `GLOSSARY.md`.
+> **Status:** this document specifies 2.0.0. Terms are defined in `GLOSSARY.md`.
 
 ## What an add-on is
 

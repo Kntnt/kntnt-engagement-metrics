@@ -6,7 +6,7 @@ This file is the single source of truth for AI coding agents working on this pro
 
 A lightweight TypeScript library that estimates how long, and how much of a page's text, a visitor actually read. The core reports milestones and summaries, and add-ons pass them on to Matomo and GA4.
 
-**2.0.0 is a rewrite from scratch (ADR-0001).** `docs/` specifies 2.0.0. The code on `main` is 1.x until the 2.0.0 tickets land, so implement the specification, not the 1.x code. Use the terms in `GLOSSARY.md`. Before working in an area, read the ADRs in `docs/adr/` that touch it, and raise any conflict with an ADR instead of silently departing from it.
+**2.0.0 is a rewrite from scratch (ADR-0001),** and `docs/` specifies it. Use the terms in `GLOSSARY.md`. Before working in an area, read the ADRs in `docs/adr/` that touch it, and raise any conflict with the specification or an ADR instead of silently departing from it.
 
 ## Repository structure
 
