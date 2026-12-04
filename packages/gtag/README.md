@@ -124,7 +124,7 @@ GA4's enhanced measurement has a `scroll` event of its own. It differs from the 
 
 - **What it measures:** GA4 measures the whole page, header, comments and footer included. Scroll depth here is measured on the text only: the share of the text's letters above the lowest point that has been inside the window. A long footer or comment section does not change it.
 - **When it is sent:** GA4 sends one event, when the bottom of the window first reaches 90 % of the page's height. The add-on sends `scroll_25pct` to `scroll_100pct`, from the reporting threshold on.
-- **What it says about reading:** neither says the text was read. Reading ratio (`read_25pct` and on) does: it counts only text that has been in the middle of the window long enough to be read.
+- **What it says about reading:** neither says the text was read. Reading ratio (`read_25pct` and on) does: it counts only text that has been in the reading zone long enough to be read.
 
 The names differ, so both can be used side by side.
 

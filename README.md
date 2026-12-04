@@ -31,7 +31,7 @@ All three are measured on the text alone: by default the paragraphs, list items,
 
 Nobody knows where on the screen a visitor is looking. So the library does not try to say which paragraphs were read. It estimates how much reading time the visitor could have spent, and never counts more than that.
 
-Only text in the **reading zone** can earn reading time. The zone is the middle two thirds of the window. At the top of the page it reaches the top of the window, and at the bottom of the page it reaches the bottom, so that a title at the very top and the last lines at the very bottom can be read too.
+Only text in the **reading zone** can earn reading time. The zone runs from 10 % to 80 % of the window's height, where the reader in the [rough check](#the-rough-check) started and stopped reading. At the top of the page it reaches the top of the window, and at the bottom of the page it reaches the bottom, so that a title at the very top and the last lines at the very bottom can be read too.
 
 Text is measured in **letters**: letters and digits, but not spaces or punctuation. Each letter earns its reading time once, at the **reading speed**, which is 1100 letters per minute by default. Within the zone, the time goes to the text that has not yet earned it, from the top down. Text that has earned its time is **credited**.
 
@@ -138,7 +138,7 @@ The library supports browsers released in about the last two years. In an older 
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
 | `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
-| `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred. From 0.1 to 1. |
+| `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom. The zone must be at least 0.1 high. |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
@@ -153,6 +153,7 @@ How to write the attributes:
 
 - **Numbers** are decimal numbers, such as `1000` or `0.5`.
 - **Milestones** are whole numbers separated by spaces, such as `data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"`. Percentages are at most 100.
+- **The reading zone** is its top and bottom separated by a space, such as `data-reading-zone="0.1 0.8"`.
 - **A boolean** is true when the attribute is present with no value or the value `true`.
 - **`data-start="manual"`** creates the measurer without starting it, so that a script of your own can start it with `KntntEngagementMetrics.measurer.start()`.
 
@@ -283,14 +284,14 @@ measurer.subscribe((report) => console.log(report))
 
 The overlay is a developer tool that shows the measurement on the page. Never load it in production. It has two modes:
 
-- **Inspect mode** draws the reading zone, covered text and credited text over the page, and shows the metrics, the clock and the latest reports in a panel, with sliders for the reading speed, the zone and the scroll speed. The [demo](#live-demo) uses it.
+- **Inspect mode** draws the reading zone, covered text and credited text over the page, and shows the metrics, the clock and the latest reports in a panel, with sliders for the reading speed, the zone's top and bottom, and the scroll speed. The [demo](#live-demo) uses it.
 - **Check mode** shows only a start and stop button, for timing your own reading against the measurement.
 
 How to load it and choose the mode is in [its README](packages/overlay/README.md).
 
 ## The rough check
 
-The reading speed, the size of the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 was released they got a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). It is not a study: one reader, the maintainer, read six texts.
+The reading speed, the reading zone and the scroll thresholds are starting values, taken from the literature and from the library's first version in 2018. Before 2.0.0 was released they got a rough check ([ADR-0014](docs/adr/0014-rough-check-not-a-study.md)). It is not a study: one reader, the maintainer, read six texts.
 
 **Method.** He read six Swedish Wikipedia articles of 1900 to 8800 letters, three on a desktop computer and three others on a phone. They were measured at 1000 letters per minute, the rate for Swedish in the table above. Only the overlay's start and stop button was in view: he pressed start, read as he normally would, and pressed stop. He read every text to the end. On the phone, a log of his scrolling made it possible to replay the last reading with other settings. The pages are on the demo site, under [rough-check](https://kntnt.github.io/kntnt-engagement-metrics/rough-check/), and anyone can use them the same way.
 
@@ -305,12 +306,14 @@ The reading speed, the size of the reading zone and the scroll thresholds are st
 | Krakatau | phone | 217 s | 204 s (94 %) | 67 % | 1400 |
 | Europeisk ål | phone | 381 s | 349 s (92 %) | 76 % | 1200 |
 
-**What changed.** On the phone he read for 10 to 27 seconds at a time, then flicked a third to half a screen up, at several hundred pixels per second. The scroll speed from the 2018 code, 50 px/s, stopped the clock on every flick: replaying the log, that accounted for 31 of the 32 seconds the measurement missed. The default `scrollSpeed` was raised to 400 px/s, at which the same log leaves the clock running 98 % of the time instead of 92 %. Skimming, at 1000 px/s and more, still stops it.
+**What changed.**
+
+- **The scroll speed.** On the phone he read for 10 to 27 seconds at a time, then flicked a third to half a screen up, at several hundred pixels per second. The scroll speed from the 2018 code, 50 px/s, stopped the clock on every flick: replaying the log, that accounted for 31 of the 32 seconds the measurement missed. The default `scrollSpeed` was raised to 400 px/s, at which the same log leaves the clock running 98 % of the time instead of 92 %. Skimming, at 1000 px/s and more, still stops it.
+- **The reading zone.** He noted that he starts reading near the top of the window, above where the zone began. To find out where, the test pages got a ruler: two lines across the window that the reader drags to where he starts and stops reading before he scrolls. Add `?ruler` to a page's address to use it. He marked 9.8 % and 80.2 % of the window's height on the desktop (1280×1297 pixels), and 9.6 % and 79.7 % on the phone (402×798). The default zone was therefore moved from the middle two thirds of the window, from 1/6 to 5/6 of its height, to the band from 10 % to 80 %, and `readingZone` became the zone's top and bottom instead of its centred share. Because he read faster than the rate, the zone always held text that had not been credited, so its position made no difference to the results in the table.
 
 **What did not change.**
 
 - **The reading speed.** He read at about 1400 letters per minute, although he considers himself a slow reader and found the texts hard, with many scientific names. At 1000 letters per minute the reading ratio was therefore 55–76 % although he read everything. A reader faster than the rate is under-counted by design ([ADR-0002](docs/adr/0002-reading-zone-caps-reading-time.md)), and one reader does not outweigh the averages in the table, so the rates stay. [Reading speed per script](#reading-speed-per-script) says how to find one for your readers.
-- **The reading zone.** Because he read faster than the rate, the zone always held text that had not been credited, so its size and position made no difference to these results. He noted that he reads from near the top of the window to about its middle before he scrolls, which suggests that where the zone starts matters more than where it ends. That is left open for a check with slower readers.
 
 ## Migrating from 1.x
 

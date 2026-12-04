@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Only text in the reading zone, the middle two thirds of the window, earns reading time, and each letter earns it once. A visitor who leaves a tab open is credited with at most one zone of text.
+- Only text in the reading zone, from 10 % to 80 % of the window's height, earns reading time, and each letter earns it once. A visitor who leaves a tab open is credited with at most one zone of text.
 - Text is measured in letters, without spaces and punctuation, from paragraphs, list items, headings, quotes and captions in the article. The default reading speed is 1100 letters per minute, the same pace as 1.x's 1380 characters.
 - The clock also stops while the window has lost focus and the visitor has not used the page since. Scrolling counts as fast, and stops the clock, from 400 px/s averaged over 200 ms, instead of 200 px/s. The value comes from the rough check, described in the README.
 - `scanningRatio` became `scrollDepth`: the share of the text's letters above the lowest point that has been inside the window.

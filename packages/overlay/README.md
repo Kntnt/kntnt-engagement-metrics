@@ -47,7 +47,7 @@ Inspect mode is the default. It draws over the page:
 - covered text, as red hatching;
 - each piece of text with an orange outline, and the parts of it that have been credited in green.
 
-A panel in the top right corner shows the reading time, the reading ratio, the scroll depth, whether the clock is running and why it is stopped, and the five latest reports. Its sliders change the reading speed, the size of the reading zone and the scroll speed at which scrolling counts as fast, while the page is measured.
+A panel in the top right corner shows the reading time, the reading ratio, the scroll depth, whether the clock is running and why it is stopped, and the five latest reports. Its sliders change the reading speed, the top and bottom of the reading zone, and the scroll speed at which scrolling counts as fast, while the page is measured.
 
 The overlay updates four times a second while it is shown, and costs nothing while it is hidden. It never changes the page's own elements, and its drawing lets the pointer through, so the core's check for covered text sees the text under it. The panel does cover what lies under it: on a narrow window it may cover text, which then earns no reading time.
 

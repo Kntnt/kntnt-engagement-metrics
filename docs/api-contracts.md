@@ -99,7 +99,7 @@ interface Measurer {
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
 | `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
-| `readingZone` | `data-reading-zone` | `0.667` | The reading zone's share of the window's height, centred (ADR-0002). From 0.1 to 1. |
+| `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom (ADR-0002). |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
@@ -110,11 +110,12 @@ interface Measurer {
 | `scrollDepthMilestones` | `data-scroll-depth-milestones` | `[25, 50, 75, 100]` | Percent. |
 | `observe` | `data-observe` | `false` | Rescan automatically when text is added inside the text root. |
 
-**Data attributes.** Numbers are written as decimal numbers. Milestone lists are numbers separated by spaces, for example `data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"`. A boolean is true when the attribute is present with an empty value or the value `true`. The IIFE also reads `data-start`: with the value `manual` it creates the measurer without starting it.
+**Data attributes.** Numbers are written as decimal numbers. Milestone lists, and the reading zone's top and bottom, are numbers separated by spaces, for example `data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"` and `data-reading-zone="0.1 0.8"`. A boolean is true when the attribute is present with an empty value or the value `true`. The IIFE also reads `data-start`: with the value `manual` it creates the measurer without starting it.
 
 **Validation.** Every field is checked when given, whether at creation or in `configure()`:
 
-- Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0, and `readingZone` must be from 0.1 to 1.
+- Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0.
+- `readingZone` must be exactly two numbers, its top and bottom, with 0 ≤ top < bottom ≤ 1 and bottom − top ≥ 0.1.
 - Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
 - Selectors must parse.
 
@@ -289,7 +290,7 @@ The IIFE reads `data-mode` and `data-hotkey`. It finds the measurer through the 
 
 - **Inspect mode** shows two things:
   - **The page layer:** the reading zone as a band, covered strips, and the credited and uncredited parts of each text element. It is drawn in its own layer from `inspect()` and never touches the page's elements.
-  - **The HUD:** the metrics, the clock's state and why it is stopped, the latest reports, and sliders for reading speed, zone size and scroll speed, which call `configure()`.
+  - **The HUD:** the metrics, the clock's state and why it is stopped, the latest reports, and sliders for reading speed, the zone's top and bottom, and scroll speed, which call `configure()`. The zone's sliders keep its top at least 10 % of the window above its bottom.
 - **Check mode** is for the rough check (ADR-0014) and shows only a small start and stop button:
   - **Start** records the time and the current metrics.
   - **Stop** shows the time that has passed, together with the reading time, reading ratio and scroll depth added between start and stop. It also offers the result as JSON to copy, with the URL, the title and the settings. Nothing is sent anywhere.

@@ -21,7 +21,7 @@ The number of letters per minute the visitor is assumed to read.
 _Avoid_: reading rate, words per minute, cpm
 
 **Reading zone**:
-The part of the window where text can earn reading time. By default it is the middle two thirds of the window, and it reaches an edge where the page cannot scroll further. Covered text is not in it.
+The part of the window where text can earn reading time. By default it runs from 10 % to 80 % of the window's height, and it reaches an edge where the page cannot scroll further. Covered text is not in it.
 _Avoid_: viewport, reading area, attention zone
 
 **Covered text**:

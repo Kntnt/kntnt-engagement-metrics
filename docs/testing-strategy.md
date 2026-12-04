@@ -29,7 +29,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - combining marks, emoji and Korean syllable blocks count as one grapheme each;
   - any shortcut gives the same count as the exact count.
 - **`zone`:**
-  - the middle share for several window heights;
+  - the band from its top to its bottom share for several window heights and zones;
   - the top edge at `scrollY = 0`, the bottom edge at `maxScroll`, and both on a page that cannot scroll;
   - zone intervals of elements above, inside, across and below the zone;
   - covered strips subtracted;

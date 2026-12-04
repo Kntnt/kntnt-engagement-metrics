@@ -77,11 +77,11 @@ These are the only layout reads outside the covered-text check. Nothing else rea
 
 ## The reading zone
 
-In window coordinates, with window height `H` and zone share `z`:
+In window coordinates, with window height `H` and `config.readingZone` as `[top, bottom]`, shares of the window's height:
 
 ```
-zoneTop    = H × (1 − z) / 2
-zoneBottom = H × (1 + z) / 2
+zoneTop    = H × top
+zoneBottom = H × bottom
 if scrollY ≤ 0:             zoneTop    = 0    // cannot scroll further up
 if scrollY ≥ maxScroll − 1: zoneBottom = H    // cannot scroll further down
 ```
