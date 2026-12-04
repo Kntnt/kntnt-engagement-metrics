@@ -16,7 +16,7 @@ const at = (name: string) => pathToFileURL(join(process.cwd(), 'rough-check', 'e
 const articles = [
   { page: 'desktop-short.html', letters: 2221 },
   { page: 'desktop-medium.html', letters: 4106 },
-  { page: 'desktop-long.html', letters: 7594 },
+  { page: 'desktop-long.html', letters: 7519 },
   { page: 'phone-short.html', letters: 1741 },
   { page: 'phone-medium.html', letters: 4414 },
   { page: 'phone-long.html', letters: 6928 },
