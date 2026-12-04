@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] – 2026-12-04
+
 2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is no longer maintained. The README has a guide to migrating from 1.x.
 
 ### Changed
@@ -19,14 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Matomo and GA4 add-ons send machine-readable names, such as `read 50%` in the category `Reading` in Matomo and `read_50pct` in GA4.
 - The script tags are configured with `data-` attributes and start by themselves, without an inline script.
 - The core runs no loop and keeps at most one timer, and does nothing while the page is hidden.
+- The library supports browsers released in about the last two years. In an older browser it measures nothing and raises no error.
+- The add-ons and the overlay require version 2 of the core.
 
 ### Added
 
-- Text under a fixed header, a banner or a pop-up earns no reading time.
+- Text under a fixed header, a banner or a pop-up earns no reading time, and neither does text in a closed accordion until it opens.
 - Reports are dispatched as the DOM events `kntnt-engagement-metrics:milestone` and `kntnt-engagement-metrics:summary`, so a few lines of script can send them to any tool.
 - `reset()` for single-page apps, `rescan()` and the `observe` setting for text added later, and `configure()` for changing settings while running.
 - The Matomo add-on waits until Matomo has loaded and applied its settings. The GA4 add-on adds `send_to` with the measurement IDs already on the page, so its events reach GA4 under Google Tag Manager.
 - The overlay has an inspect mode, which draws the reading zone, covered text and credited text, and a check mode with only a start and stop button.
+- The packages are published from GitHub Actions with npm provenance, and each GitHub release carries the four script-tag files and `SRI.txt` with their hashes.
 - A table of typical reading speeds per script, with sources, in the README, and a way to estimate a site's own readers' pace from the reports it already collects.
 
 ### Removed
