@@ -11,15 +11,22 @@
 export type Interval = [start: number, end: number]
 
 /**
- * Shares computed from positions at different scroll offsets differ in their
- * last bits. A piece shorter than this is rounding noise, not text, and is
- * dropped so that it cannot keep the clock running or set a timer for it.
+ * Shares computed from positions at different scroll offsets, or from a time
+ * budget, differ in their last bits. A piece shorter than this is rounding
+ * noise, not text. `subtract()` drops it, so that it cannot keep the clock
+ * running or set a timer for it, and `add()` closes it, so that it cannot
+ * stay uncredited for good.
  */
 const sliver = 1e-9
 
 /**
  * Adds `[start, end]` to a set, clamped to 0–1 and merged with any interval
- * it overlaps or touches.
+ * it overlaps or touches. It closes whatever `subtract()` would drop as a
+ * sliver: an interval that starts within a sliver of 0 starts at 0, one that
+ * ends within a sliver of 1 ends at 1, and intervals with at most a sliver
+ * between them merge. A credit that rounding leaves a hair short of an
+ * element's end, or of the credit beside it, would otherwise leave a hair
+ * that is never available, and the element could never be credited in full.
  *
  * @param set - The set to add to. It is not changed.
  * @param start - The share where the interval starts.
@@ -29,11 +36,14 @@ const sliver = 1e-9
 export function add(set: readonly Interval[], start: number, end: number): Interval[] {
   let s = Math.max(0, start)
   let e = Math.min(1, end)
-  // Also false for NaN, so a NaN interval is ignored.
+  // Also false for NaN, so a NaN interval is ignored. Checked before the
+  // edges are closed, which would widen a degenerate interval beside one.
   if (!(s < e)) return [...set]
+  if (s < sliver) s = 0
+  if (e > 1 - sliver) e = 1
   const out: Interval[] = []
   for (const [a, b] of set) {
-    if (b < s || a > e) out.push([a, b])
+    if (s - b > sliver || a - e > sliver) out.push([a, b])
     else {
       s = Math.min(s, a)
       e = Math.max(e, b)

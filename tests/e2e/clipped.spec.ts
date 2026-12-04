@@ -73,13 +73,6 @@ const shownText = (page: Page) => letters(page, '#title, #lead, #after')
 const item = (inspection: PageInspection, id: string) =>
   inspection.text.find((text) => text.id === id)
 
-/**
- * The credited share of the text element with `id`, from 0 to 1. Crediting
- * can stop a rounding error short of an element's end.
- */
-const creditedShare = (inspection: PageInspection, id: string) =>
-  item(inspection, id)?.credited.reduce((sum, [start, end]) => sum + end - start, 0)
-
 /** Opens clipped.html with the case `name` in place. */
 const openCase = (page: Page, name: string) => open(page, 'clipped', { query: { case: name } })
 
@@ -123,10 +116,10 @@ for (const { name, how, shown: question } of folded) {
     expect(credited.stoppedBy).toBe('zone-empty')
     expect(credited.covered).toEqual([])
     expect(item(credited, 'clipped')?.letters).toBe(question)
-    expect(creditedShare(credited, 'after')).toBeCloseTo(1, 9)
+    expect(item(credited, 'after')?.credited).toEqual([[0, 1]])
     expect(credited.letters.total).toBe(shown)
     expect(credited.letters.credited).toBeCloseTo(shown, 6)
-    expect(credited.metrics.readingRatio).toBeCloseTo(1, 9)
+    expect(credited.metrics.readingRatio).toBe(1)
     // Only the visible text earned reading time.
     expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown), 6)
     expect(await ratioReports(page)).toEqual(ratioMilestones)
@@ -153,10 +146,10 @@ test('a "Read more" preview counts the lines it shows, and once opened the rest 
   expect(Math.abs(preview - lines)).toBeLessThan(lines * 0.15)
   expect(credited.stoppedBy).toBe('zone-empty')
   expect(credited.covered).toEqual([])
-  expect(creditedShare(credited, 'clipped')).toBeCloseTo(1, 9)
-  expect(creditedShare(credited, 'after')).toBeCloseTo(1, 9)
+  expect(item(credited, 'clipped')?.credited).toEqual([[0, 1]])
+  expect(item(credited, 'after')?.credited).toEqual([[0, 1]])
   expect(credited.letters.total).toBe(shown + preview)
-  expect(credited.metrics.readingRatio).toBeCloseTo(1, 9)
+  expect(credited.metrics.readingRatio).toBe(1)
   expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown + preview), 6)
 
   // Opened, the paragraph's credit stays, the rest starts uncredited, and
@@ -175,7 +168,7 @@ test('a "Read more" preview counts the lines it shows, and once opened the rest 
   expect(read.stoppedBy).toBe('zone-empty')
   expect(read.covered).toEqual([])
   expect(read.letters.credited).toBeCloseTo(shown + all, 6)
-  expect(read.metrics.readingRatio).toBeCloseTo(1, 9)
+  expect(read.metrics.readingRatio).toBe(1)
   expect(read.metrics.readingTime).toBeCloseTo(seconds(shown + all), 6)
   expect(await ratioReports(page)).toEqual(ratioMilestones)
 })
@@ -202,7 +195,7 @@ for (const { name, how, clip } of [
     expect(credited.stoppedBy).toBe('zone-empty')
     expect(credited.covered).toEqual([])
     expect(credited.letters.total).toBe(shown + teaser)
-    expect(credited.metrics.readingRatio).toBeCloseTo(1, 9)
+    expect(credited.metrics.readingRatio).toBe(1)
     expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown + teaser), 6)
   })
 }
@@ -223,7 +216,7 @@ for (const { name, how } of folded) {
     const credited = await inspect(page)
     expect(credited.stoppedBy).toBe('zone-empty')
     expect(credited.covered).toEqual([])
-    expect(creditedShare(credited, 'clipped')).toBeCloseTo(1, 9)
+    expect(item(credited, 'clipped')?.credited).toEqual([[0, 1]])
     expect(credited.letters.credited).toBeCloseTo(shown + all, 6)
     expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown + all), 6)
 
@@ -233,7 +226,7 @@ for (const { name, how } of folded) {
     await rendered(page, closed)
     const refolded = await inspect(page)
     expect(refolded.letters.credited).toBeCloseTo(closed, 6)
-    expect(refolded.metrics.readingRatio).toBeCloseTo(1, 9)
+    expect(refolded.metrics.readingRatio).toBe(1)
 
     // Opened again, it is still credited, and the clock does not start for it.
     await fold(page, true)
@@ -244,7 +237,7 @@ for (const { name, how } of folded) {
     await page.clock.runFor(minutes(1))
     const after = await inspect(page)
     expect(after.metrics.readingTime).toBeCloseTo(credited.metrics.readingTime, 6)
-    expect(after.metrics.readingRatio).toBeCloseTo(1, 9)
+    expect(after.metrics.readingRatio).toBe(1)
     expect(await ratioReports(page)).toEqual(ratioMilestones)
   })
 }

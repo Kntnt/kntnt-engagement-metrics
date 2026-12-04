@@ -145,7 +145,9 @@ export function setLetters(text: ClockText, letters: number): void {
   const shown = Math.min(credited, letters)
   text.letters = letters
   text.waiting = credited - shown
-  text.credited = shown ? [[0, shown / letters]] : []
+  // Through add(), which closes a hair that rounding leaves: 15 credited
+  // letters of 22 come back as 14.999999999999998 when 15 are left.
+  text.credited = add([], 0, shown / letters)
 }
 
 /**
@@ -189,8 +191,9 @@ function credit(texts: ClockText[], budget: number): number {
       if (left <= 0) return budget
       const letters = (end - start) * text.letters
       const take = Math.min(left, letters)
-      // Credit a whole interval to its exact end, so that rounding cannot
-      // leave a sliver of it available.
+      // Credit a whole interval to its exact end. A budget a float hair short
+      // of the interval's letters still ends a hair short of it, and add()
+      // closes that hair against the element's end or the credit below it.
       text.credited = add(text.credited, start, take < letters ? start + take / text.letters : end)
       left -= take
     }

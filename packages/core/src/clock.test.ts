@@ -400,6 +400,16 @@ describe('setLetters', () => {
     expect(shrunk.waiting).toBe(10)
   })
 
+  it('credits an element in full when its credit comes back a float hair short of its letters', () => {
+    // 15 credited letters of 22 are 15 / 22 × 22 = 14.999999999999998 letters
+    // when a part of 7 opens and closes again.
+    const paragraph = text(0, 100, 15, 22)
+    paragraph.credited = [[0, 1]]
+    setLetters(paragraph, 22)
+    setLetters(paragraph, 15)
+    expect(paragraph.credited).toEqual([[0, 1]])
+  })
+
   it('never credits a letter twice as parts open, close and open again', () => {
     // The question is credited, the answer opened and partly credited,
     // closed, and opened again.
@@ -457,6 +467,20 @@ describe('the reading ratio', () => {
     settle(clock, at(60))
     expect(metrics(clock).readingRatio).toBe(21 / 537)
     settle(clock, at(600))
+    expect(metrics(clock).readingRatio).toBe(1)
+  })
+
+  it('reaches exactly 1 when a budget a float hair short of the text credits it', () => {
+    // The timer is set for when the 55 letters run out, at 5500 ms, and at
+    // 600 letters per minute those 5500 ms credit 54.99999999999999 letters.
+    const clock = started([text(0, 100, 55)])
+    settle(clock, at(5.5))
+    settle(clock, at(600))
+    const [paragraph] = clock.texts as [ClockText]
+    expect(paragraph.credited).toEqual([[0, 1]])
+    expect(paragraph.available).toEqual([])
+    expect(clock.available).toBe(0)
+    expect(clock.stoppedBy).toBe('zone-empty')
     expect(metrics(clock).readingRatio).toBe(1)
   })
 

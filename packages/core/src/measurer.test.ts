@@ -473,6 +473,38 @@ describe('reports', () => {
       measurer.stop()
     })
 
+    it('credits all the text, and emits a reading ratio milestone of 100, when rounding leaves a hair', () => {
+      // At 600 letters per minute the threshold at 2 s credits 20 of the 117
+      // letters. The timer is then set for the other 97, at 9700 ms, which
+      // credit 96.99999999999999 letters.
+      document.body.innerHTML = `<article><p>${'a'.repeat(117)}</p></article>`
+      const measurer = createMeasurer({
+        ...config,
+        readingSpeed: 600,
+        readingTimeMilestones: [],
+        readingRatioMilestones: [100],
+        scrollDepthMilestones: [],
+      })
+      measurer.subscribe((report) => {
+        if (report.type === 'milestone') reports.push(`${report.metric} ${report.value}`)
+      })
+      /** Lets the time pass until the timer is due, and fires it. */
+      const wait = () => {
+        now += timers.at(-1)?.delay ?? 0
+        fire()
+      }
+      measurer.start()
+      wait()
+      expect(timers.at(-1)?.delay).toBe(9700)
+      wait()
+      const inspection = measurer.inspect()
+      expect(inspection.text[0]?.credited).toEqual([[0, 1]])
+      expect(inspection.stoppedBy).toBe('zone-empty')
+      expect(inspection.metrics.readingRatio).toBe(1)
+      expect(reports).toEqual(['readingRatio 100'])
+      measurer.stop()
+    })
+
     it('is never set for less than 1 ms, even when rounding leaves a milestone a hair away', () => {
       // At 1100 letters per minute, 29 s of real time credits 28.999999999999996 s,
       // which performance.now() near 2^30 cannot tell apart from 29 s.

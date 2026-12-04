@@ -45,6 +45,41 @@ describe('add', () => {
     add(set, 0.3, 0.7)
     expect(set).toEqual([[0, 0.4]])
   })
+
+  // Crediting a budget a float hair short of an interval's letters ends a
+  // hair short of its end. subtract() drops the rest as a sliver, so add()
+  // must close it, or the element can never be credited in full.
+  it('ends an interval that ends within a sliver of 1 at 1', () => {
+    expect(add([], 0, 0.9999999999999999)).toEqual([[0, 1]])
+    expect(add([], 0.5, 1 - 5e-10)).toEqual([[0.5, 1]])
+    expect(subtract([[0, 1]], add([], 0, 54.99999999999999 / 55))).toEqual([])
+  })
+
+  it('starts an interval that starts within a sliver of 0 at 0', () => {
+    expect(add([], 1e-16, 0.5)).toEqual([[0, 0.5]])
+    expect(add([], 5e-10, 0.5)).toEqual([[0, 0.5]])
+  })
+
+  it('merges intervals whose gap is at most a sliver', () => {
+    // Shares computed at different scroll offsets differ in the last bits.
+    expect(add([[0, 0.3]], 0.30000000000000004, 0.6)).toEqual([[0, 0.6]])
+    expect(add([[0.5, 0.8]], 0.2, 0.5 - 5e-10)).toEqual([[0.2, 0.8]])
+    const set = add(add([], 0, 0.3), 0.6 + 5e-10, 0.9)
+    expect(add(set, 0.3 + 5e-10, 0.6)).toEqual([[0, 0.9]])
+  })
+
+  it('keeps intervals apart whose gap is more than a sliver', () => {
+    expect(add([[0, 0.3]], 0.3 + 1e-8, 0.6)).toEqual([
+      [0, 0.3],
+      [0.3 + 1e-8, 0.6],
+    ])
+    expect(add([], 1e-8, 1 - 1e-8)).toEqual([[1e-8, 1 - 1e-8]])
+  })
+
+  it('ignores a degenerate interval also within a sliver of an edge', () => {
+    expect(add([], 1 - 1e-12, 1 - 1e-12)).toEqual([])
+    expect(add([], 1e-12, 1e-12)).toEqual([])
+  })
 })
 
 describe('subtract', () => {
