@@ -102,11 +102,11 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Window loses focus, no activity | The clock stops; a scroll in the unfocused window starts it again |
 | Tall element | Credit grows line by line while scrolling through it |
 | Accordion opened | Its text becomes available |
-| FAQ answer not rendered, in each way | It earns nothing; opened, it starts uncredited below its question and is read, and no more |
-| FAQ answer read, closed, rescanned and opened again | Its credit stays; the clock does not start for it |
+| FAQ answer not rendered, in each way | It earns nothing; opened, it starts uncredited below its question and is credited, and no more |
+| FAQ answer credited, closed, rescanned and opened again | Its credit stays; the clock does not start for it |
 | `display: contents`, `<noscript>`, `<style>`, `<script>` and `exclude` inside text | Only the letters that are rendered and not excluded count |
-| "Read more" not opened | The reading ratio reaches 1 once the shown text is read, with every reading ratio milestone |
-| "Read more" opened, read, closed and opened again | The ratio falls when it opens and returns to 1 as it is read; no milestone twice; closed, the ratio stays 1; opened again, nothing more is credited |
+| "Read more" not opened | The reading ratio reaches 1 once the shown text is credited, with every reading ratio milestone |
+| "Read more" opened, credited, closed and opened again | The ratio falls when it opens and returns to 1 as it is credited; no milestone twice; closed, the ratio stays 1; opened again, nothing more is credited |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |

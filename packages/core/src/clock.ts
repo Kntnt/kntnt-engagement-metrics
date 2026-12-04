@@ -204,8 +204,8 @@ function refresh(clock: Clock, moment: Moment): void {
   clock.zone = readingZone(windowHeight, moment.readingZone, scrollY, moment.maxScroll)
   clock.available = 0
   // Both sides of the reading ratio count the same text, as rendered now
-  // (ADR-0016), so it never exceeds 1. Text hidden after it was read leaves
-  // both, and its credit, which waits, returns with it.
+  // (ADR-0016), so it never exceeds 1. Text hidden after it was credited
+  // leaves both, and its credit, which waits, returns with it.
   clock.letters = 0
   clock.credited = 0
   // Whether the zone holds uncredited text, covered or not.

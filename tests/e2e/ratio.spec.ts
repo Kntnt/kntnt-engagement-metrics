@@ -3,8 +3,8 @@ import { inspect, open, record, reports, seconds, viewport } from './helpers.js'
 
 // The reading ratio counts the rendered text on both sides, as rendered now
 // (ADR-0016). more.html fits in the window, also with the rest of its story
-// shown, so its zone is the whole window and all its rendered text is read
-// within a minute.
+// shown, so its zone is the whole window and all its rendered text is
+// credited within a minute.
 
 /** more.html's own script, as a site's would be. */
 interface Fixture {
@@ -30,7 +30,7 @@ const more = (page: Page, open: boolean) =>
 const rendered = (page: Page, total: number) =>
   expect.poll(async () => (await inspect(page)).letters.total).toBe(total)
 
-/** Stops the page's clock, so that nothing is read while the test looks. */
+/** Stops the page's clock, so that nothing is credited while the test looks. */
 const pause = async (page: Page) => page.clock.pauseAt(await page.evaluate(() => Date.now()))
 
 /** The reading ratio milestones reported so far. */
@@ -44,19 +44,19 @@ test('text not shown is out of the reading ratio, which reaches 1 with every mil
   await record(page)
   expect((await viewport(page)).maxScroll).toBe(0)
   const shown = await letters(page, '#title, #lead, #deck')
-  // The shown text takes longer to read than the reporting threshold, so
-  // the milestones are reached as it is read, not all at once.
+  // The shown text takes longer to credit than the reporting threshold, so
+  // the milestones are reached as it is credited, not all at once.
   expect(seconds(shown)).toBeGreaterThan(10)
 
   await page.clock.runFor(minutes(1))
-  const read = await inspect(page)
-  expect(read.stoppedBy).toBe('zone-empty')
-  expect(read.letters).toEqual({ total: shown, credited: shown })
-  expect(read.metrics.readingRatio).toBe(1)
+  const credited = await inspect(page)
+  expect(credited.stoppedBy).toBe('zone-empty')
+  expect(credited.letters).toEqual({ total: shown, credited: shown })
+  expect(credited.metrics.readingRatio).toBe(1)
   expect(await ratioReports(page)).toEqual(ratioMilestones.map((value) => `readingRatio ${value}`))
 })
 
-test('text that opens lowers the reading ratio, and read it brings it back to 1', async ({
+test('text that opens lowers the reading ratio, and crediting it brings it back to 1', async ({
   page,
 }) => {
   await open(page, 'more')
@@ -75,15 +75,15 @@ test('text that opens lowers the reading ratio, and read it brings it back to 1'
   expect(opened.metrics.readingRatio).toBeCloseTo(shown / (shown + rest), 9)
 
   await page.clock.runFor(minutes(1))
-  const read = await inspect(page)
-  expect(read.stoppedBy).toBe('zone-empty')
-  expect(read.metrics.readingRatio).toBe(1)
+  const credited = await inspect(page)
+  expect(credited.stoppedBy).toBe('zone-empty')
+  expect(credited.metrics.readingRatio).toBe(1)
   // Each milestone once, although the ratio fell below all but the first
   // and rose past them again.
   expect(await ratioReports(page)).toEqual(ratioMilestones.map((value) => `readingRatio ${value}`))
 })
 
-test('read text closed keeps the ratio at 1, and opened again credits nothing more', async ({
+test('credited text closed keeps the ratio at 1, and opened again credits nothing more', async ({
   page,
 }) => {
   await open(page, 'more')
@@ -92,8 +92,8 @@ test('read text closed keeps the ratio at 1, and opened again credits nothing mo
   await more(page, true)
   await rendered(page, shown + rest)
   await page.clock.runFor(minutes(2))
-  const read = await inspect(page)
-  expect(read.letters).toEqual({ total: shown + rest, credited: shown + rest })
+  const credited = await inspect(page)
+  expect(credited.letters).toEqual({ total: shown + rest, credited: shown + rest })
 
   // Closed, the rest leaves both sides of the ratio, and its credit waits.
   await more(page, false)
@@ -102,13 +102,13 @@ test('read text closed keeps the ratio at 1, and opened again credits nothing mo
   expect(closed.letters).toEqual({ total: shown, credited: shown })
   expect(closed.metrics.readingRatio).toBe(1)
 
-  // Opened again, it is still read, and the clock does not start for it.
+  // Opened again, it is still credited, and the clock does not start for it.
   await more(page, true)
   await rendered(page, shown + rest)
   await page.clock.runFor(minutes(1))
   const reopened = await inspect(page)
   expect(reopened.stoppedBy).toBe('zone-empty')
-  expect(reopened.letters).toEqual(read.letters)
+  expect(reopened.letters).toEqual(credited.letters)
   expect(reopened.metrics.readingRatio).toBe(1)
-  expect(reopened.metrics.readingTime).toBeCloseTo(read.metrics.readingTime, 6)
+  expect(reopened.metrics.readingTime).toBeCloseTo(credited.metrics.readingTime, 6)
 })

@@ -99,8 +99,8 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
   const all = letters(await page.locator('details').first().textContent())
   expect(all).toBeGreaterThan(question)
 
-  // The first question near the top of the reading zone, read with its
-  // answer closed. One zone of the demo takes about a minute to read, and
+  // The first question near the top of the reading zone, credited with its
+  // answer closed. One zone of the demo takes about a minute to credit, and
   // the overlay redraws every 250 ms, so the clock runs no longer than
   // needed.
   await page.evaluate(() => {
@@ -117,8 +117,8 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
 
   // Opened, the answer starts uncredited below its question, and the
   // reading ratio falls, because the text has grown by letters not yet
-  // read. It rises again as the answer is read. The clock is paused, so
-  // that nothing is read while the test looks.
+  // credited. It rises again as the answer is credited. The clock is
+  // paused, so that nothing is credited while the test looks.
   await page.clock.pauseAt(await page.evaluate(() => Date.now()))
   await summary.click()
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
@@ -128,11 +128,11 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
   expect(end).toBeLessThan(0.9)
   expect(opened.readingRatio).toBeLessThan(closed.readingRatio)
   await page.clock.runFor(minutes(1))
-  const read = await firstAnswer(page)
-  expect(read).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
-  expect(read.readingRatio).toBeGreaterThan(opened.readingRatio)
+  const credited = await firstAnswer(page)
+  expect(credited).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
+  expect(credited.readingRatio).toBeGreaterThan(opened.readingRatio)
 
-  // Closed and opened again, it is still read, and the clock does not start.
+  // Closed and opened again, it is still credited, and the clock does not start.
   await summary.click()
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(question)
   await summary.click()
@@ -140,8 +140,8 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
   await page.clock.runFor(30_000)
   const reopened = await firstAnswer(page)
   expect(reopened).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
-  expect(reopened.credited).toBeCloseTo(read.credited, 6)
-  expect(reopened.readingTime).toBeCloseTo(read.readingTime, 6)
+  expect(reopened.credited).toBeCloseTo(credited.credited, 6)
+  expect(reopened.readingTime).toBeCloseTo(credited.readingTime, 6)
 
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])

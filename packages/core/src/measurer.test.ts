@@ -432,7 +432,7 @@ describe('reports', () => {
       measurer.start()
       at(2)
       fire()
-      // 2 of 13 rendered letters are read, and 50 % is 4.5 letters away.
+      // 2 of 13 rendered letters are credited, and 50 % is 4.5 letters away.
       expect(timers.at(-1)?.delay).toBe(4500)
       opened = true
       window.dispatchEvent(new Event('resize'))
@@ -488,7 +488,7 @@ describe('reports', () => {
   })
 
   it('counts the same rendered text on both sides of the ratio and in inspect()', () => {
-    // The body's part of 13 letters is read, then closed: its credit waits.
+    // The body's part of 13 letters is credited, then closed: its credit waits.
     document.body.innerHTML =
       '<article id="story"><h1 id="title">Title</h1>' +
       '<p id="body">Some text.<span class="answer"> Thirteen words.</span></p></article>'

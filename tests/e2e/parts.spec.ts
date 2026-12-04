@@ -3,7 +3,7 @@ import { inspect, open, type PageInspection } from './helpers.js'
 
 // A text element counts and credits only the letters of its rendered parts
 // (ADR-0016). faq.html fits in the window, so its zone is the whole window
-// and all its rendered text is read within the first minute.
+// and all its rendered text is credited within the first minute.
 
 /** faq.html's own script, as a site's would be. */
 interface Fixture {
@@ -53,15 +53,15 @@ const hidden = [
 ]
 
 for (const { id, how, ...text } of hidden) {
-  test(`an answer under ${how} earns nothing, and once opened is read after its question`, async ({
+  test(`an answer under ${how} earns nothing, and once opened is credited after its question`, async ({
     page,
   }) => {
     await open(page, 'faq')
     const question = count(text.question)
     const answered = await all(page, id)
 
-    // Everything rendered is read, and the clock stops without crediting
-    // any answer.
+    // Everything rendered is credited, and the clock stops without
+    // crediting any answer.
     await page.clock.runFor(minutes(5))
     const closed = await inspect(page)
     expect(closed.stoppedBy).toBe('zone-empty')
@@ -71,7 +71,7 @@ for (const { id, how, ...text } of hidden) {
     expect(closed.letters.credited).toBeCloseTo(total, 6)
 
     // Opened, the answer starts uncredited below the question's credit. The
-    // clock is paused, so that nothing is read while the test looks.
+    // clock is paused, so that nothing is credited while the test looks.
     await page.clock.pauseAt(await page.evaluate(() => Date.now()))
     await answer(page, id, true)
     await rendered(page, id, answered)
@@ -79,8 +79,8 @@ for (const { id, how, ...text } of hidden) {
     expect(start).toBe(0)
     expect(end).toBeCloseTo(question / answered, 9)
 
-    // It is read, and the item ends credited with its question and answer,
-    // no more.
+    // The answer earns its credit, and the item ends credited with its
+    // question and answer, no more.
     await page.clock.runFor(minutes(1))
     const opened = await inspect(page)
     expect(opened.stoppedBy).toBe('zone-empty')
@@ -89,15 +89,17 @@ for (const { id, how, ...text } of hidden) {
   })
 }
 
-test('a read answer closed, found again and opened again earns nothing more', async ({ page }) => {
+test('a credited answer closed, found again and opened again earns nothing more', async ({
+  page,
+}) => {
   await open(page, 'faq')
   const question = count('How long is the crossing?')
   const answered = await all(page, 'none')
   await answer(page, 'none', true)
   await rendered(page, 'none', answered)
   await page.clock.runFor(minutes(5))
-  const read = await inspect(page)
-  expect(item(read, 'none')?.credited).toEqual([[0, 1]])
+  const credited = await inspect(page)
+  expect(item(credited, 'none')?.credited).toEqual([[0, 1]])
 
   // Closed, the item is credited in full with the question alone, and the
   // answer's credit waits, also when rescan() finds the text again.
@@ -110,7 +112,7 @@ test('a read answer closed, found again and opened again earns nothing more', as
     credited: [[0, 1]],
   })
 
-  // Opened again, it is still read, and the clock does not start for it.
+  // Opened again, it is still credited, and the clock does not start for it.
   await answer(page, 'none', true)
   await rendered(page, 'none', answered)
   const reopened = await inspect(page)
@@ -118,8 +120,8 @@ test('a read answer closed, found again and opened again earns nothing more', as
   expect(item(reopened, 'none')?.credited).toEqual([[0, 1]])
   await page.clock.runFor(minutes(1))
   const after = await inspect(page)
-  expect(after.letters.credited).toBeCloseTo(read.letters.credited, 6)
-  expect(after.metrics.readingTime).toBeCloseTo(read.metrics.readingTime, 6)
+  expect(after.letters.credited).toBeCloseTo(credited.letters.credited, 6)
+  expect(after.metrics.readingTime).toBeCloseTo(credited.metrics.readingTime, 6)
 })
 
 test('text in a part with display: contents counts', async ({ page }) => {

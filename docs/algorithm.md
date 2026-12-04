@@ -73,9 +73,9 @@ For every text element the core caches, in one batch of `getBoundingClientRect()
 
 An element without rendered letters is cached with height 0, whether the element itself is not rendered or only its parts are not. In Chromium text that is not rendered may still have a box, which overlaps the text after it. Without this rule it could earn credit while unseen, and the covered-text check would find the visible text on top of it and mark that strip covered for all text.
 
-**Credit when letters change.** When an element's rendered letters change, the letters it has credited stay credited and are placed at the top of the element, and the part that opened starts uncredited. If the element now has fewer rendered letters than it has credited, it is credited in full, and the rest of its credit waits until its part is shown again. So a part that is hidden and shown again keeps its credit, and no letter is credited twice. A part that opens above text already read gets the credit on the wrong lines, though in the right amount. No element is credited with more letters than it has, rendered or not.
+**Credit when letters change.** When an element's rendered letters change, the letters it has credited stay credited and are placed at the top of the element, and the part that opened starts uncredited. If the element now has fewer rendered letters than it has credited, it is credited in full, and the rest of its credit waits until its part is shown again. So a part that is hidden and shown again keeps its credit, and no letter is credited twice. A part that opens above text already credited gets the credit on the wrong lines, though in the right amount. No element is credited with more letters than it has, rendered or not.
 
-> Example: an `<li>` holds a question of 21 letters, credited `[[0, 1]]`, and an answer of 516 letters under `display: none`. When the answer opens, the element has 537 letters and its credit is `[[0, 21/537]]`. If the visitor reads all 537 and the answer is closed, the element has 21 letters, credited `[[0, 1]]`, and 516 credited letters wait. When it opens again, all 537 are credited, and the clock does not run for it.
+> Example: an `<li>` holds a question of 21 letters, credited `[[0, 1]]`, and an answer of 516 letters under `display: none`. When the answer opens, the element has 537 letters and its credit is `[[0, 21/537]]`. If all 537 are credited and the answer is closed, the element has 21 letters, credited `[[0, 1]]`, and 516 credited letters wait. When it opens again, all 537 are credited, and the clock does not run for it.
 
 It also caches `maxScroll = document.documentElement.scrollHeight − innerHeight`, floored at 0.
 
@@ -256,9 +256,9 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Page hidden at load | The clock starts when the page becomes visible. |
 | Page that cannot scroll | The zone is the whole window, and scroll depth is 1 at once. |
 | Element taller than the window | Its credited interval set grows line by line, because geometry is cached and the zone is computed from `scrollY`, not from observer thresholds. |
-| Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. Its letters enter both sides of the reading ratio, which falls until they are read. |
+| Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. Its letters enter both sides of the reading ratio, which falls until they are credited. |
 | Part of a text element not rendered, such as the answer in an FAQ item | Its letters are left out of the element until it is shown, and earn nothing. When it opens, the element's credit stays at its top and the part starts uncredited (ADR-0016). |
-| Part read, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
+| Part credited, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
 | Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |
 | `<noscript>`, `<style>` or `<script>` inside a text element | Not rendered, so it adds no letters. |
 | `config.exclude` matches a part inside a text element | The part's letters are left out. An element whose letters all match is not text. |

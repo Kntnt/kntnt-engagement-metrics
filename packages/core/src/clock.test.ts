@@ -361,14 +361,14 @@ describe('setLetters', () => {
   })
 
   it('keeps the credit of a part that is hidden waiting, and shows it again when the part opens', () => {
-    const read = item(537)
-    read.credited = [[0, 1]]
-    setLetters(read, 21)
-    expect(read.credited).toEqual([[0, 1]])
-    expect(read.waiting).toBe(516)
-    setLetters(read, 537)
-    expect(read.credited).toEqual([[0, 1]])
-    expect(read.waiting).toBe(0)
+    const answered = item(537)
+    answered.credited = [[0, 1]]
+    setLetters(answered, 21)
+    expect(answered.credited).toEqual([[0, 1]])
+    expect(answered.waiting).toBe(516)
+    setLetters(answered, 537)
+    expect(answered.credited).toEqual([[0, 1]])
+    expect(answered.waiting).toBe(0)
   })
 
   it('keeps the credit waiting while no letter is rendered', () => {
@@ -401,8 +401,8 @@ describe('setLetters', () => {
   })
 
   it('never credits a letter twice as parts open, close and open again', () => {
-    // The question is read, the answer opened and partly read, closed, and
-    // opened again.
+    // The question is credited, the answer opened and partly credited,
+    // closed, and opened again.
     const clock = started([item(21)])
     const [question] = clock.texts as [ClockText]
     settle(clock, at(60))
@@ -428,15 +428,15 @@ describe('setLetters', () => {
 
 describe('the reading ratio', () => {
   it('is the credited letters of rendered text of the rendered letters', () => {
-    // 50 of the first element's 100 letters are rendered, and are read. The
-    // other 50 count on neither side.
+    // 50 of the first element's 100 letters are rendered, and are credited.
+    // The other 50 count on neither side.
     const clock = started([text(0, 100, 50, 100), text(100, 100, 100)])
     settle(clock, at(10))
     expect(metrics(clock).readingRatio).toBe(100 / 150)
   })
 
   it('never exceeds 1 when credited text is hidden', () => {
-    // A list item of 537 letters, all read, whose answer of 516 is closed:
+    // A list item of 537 letters, all credited, whose answer of 516 is closed:
     // its 21 rendered letters are credited, and the rest of its credit waits.
     const clock = started([text(0, 100, 537), text(100, 100, 100)])
     settle(clock, at(53.7))
@@ -448,7 +448,7 @@ describe('the reading ratio', () => {
     expect(metrics(clock).readingRatio).toBe(1)
   })
 
-  it('falls when text opens, and comes back to 1 as it is read', () => {
+  it('falls when text opens, and comes back to 1 as it is credited', () => {
     const clock = started([text(0, 100, 21, 537)])
     settle(clock, at(60))
     expect(metrics(clock).readingRatio).toBe(1)
