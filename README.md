@@ -413,3 +413,5 @@ Contributions are welcome. Before you open a pull request, read the [coding conv
 ## License
 
 [MIT](LICENSE) — Copyright (c) 2026 Kntnt Sweden AB
+
+The texts on the rough check's pages, in `rough-check/`, are not covered by the MIT licence. The Swedish ones come from Wikipedia and may be used under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The English ones were written by journalists at Voice of America and are in the public domain. Each page names its source, its authors and how the text was changed.
