@@ -19,7 +19,7 @@ describe('defaults', () => {
       text: 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption',
       exclude: '',
       readingSpeed: 1100,
-      readingZone: 0.667,
+      readingZone: [0.1, 0.8],
       scrollSpeed: 400,
       scrollAverage: 200,
       scrollRelease: 500,
@@ -51,7 +51,7 @@ describe('valid values', () => {
       text: 'p',
       exclude: '.ad',
       readingSpeed: 900,
-      readingZone: 1,
+      readingZone: [0, 1],
       scrollSpeed: 80,
       scrollAverage: 100,
       scrollRelease: 1000,
@@ -67,7 +67,7 @@ describe('valid values', () => {
       text: 'p',
       exclude: '.ad',
       readingSpeed: 900,
-      readingZone: 1,
+      readingZone: [0, 1],
       scrollSpeed: 80,
       scrollAverage: 100,
       scrollRelease: 1000,
@@ -81,9 +81,20 @@ describe('valid values', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('include the ends of the reading zone range', () => {
-    expect(resolveConfig({ readingZone: 0.1 }).readingZone).toBe(0.1)
-    expect(resolveConfig({ readingZone: 1 }).readingZone).toBe(1)
+  it('include a reading zone at either edge of the window, and the smallest one', () => {
+    expect(resolveConfig({ readingZone: [0, 0.1] }).readingZone).toEqual([0, 0.1])
+    expect(resolveConfig({ readingZone: [0.9, 1] }).readingZone).toEqual([0.9, 1])
+    // 0.3 − 0.2 is a hair under 0.1 in floating point, and still allowed.
+    expect(resolveConfig({ readingZone: [0.2, 0.3] }).readingZone).toEqual([0.2, 0.3])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('do not share a reading zone with the caller', () => {
+    const zone: [number, number] = [0.2, 0.7]
+    const config = resolveConfig({ readingZone: zone })
+    zone[0] = 0.5
+    expect(config.readingZone).toEqual([0.2, 0.7])
+    expect(Object.isFrozen(config.readingZone)).toBe(true)
   })
 
   it('sort and de-duplicate milestone lists', () => {
@@ -118,8 +129,18 @@ describe('an invalid value', () => {
     ['readingSpeed', Number.NaN],
     ['readingSpeed', Number.POSITIVE_INFINITY],
     ['readingSpeed', '1000'],
-    ['readingZone', 0.09],
-    ['readingZone', 1.01],
+    ['readingZone', 0.5],
+    ['readingZone', [0.5]],
+    ['readingZone', [0.1, 0.5, 0.8]],
+    ['readingZone', [0.8, 0.1]],
+    ['readingZone', [0.5, 0.5]],
+    ['readingZone', [0.4, 0.49]],
+    ['readingZone', [-0.01, 0.5]],
+    ['readingZone', [0.5, 1.01]],
+    ['readingZone', [Number.NaN, 0.5]],
+    ['readingZone', [0, Number.POSITIVE_INFINITY]],
+    ['readingZone', ['0.1', '0.8']],
+    ['readingZone', '0.1 0.8'],
     ['scrollSpeed', 0],
     ['scrollAverage', -1],
     ['scrollRelease', Number.NaN],
@@ -153,6 +174,12 @@ describe('an invalid value', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('in configure() keeps the current reading zone when the new one is too small', () => {
+    const current = resolveConfig({ readingZone: [0.2, 0.9] })
+    expect(resolveConfig({ readingZone: [0.2, 0.25] }, current).readingZone).toEqual([0.2, 0.9])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
   it('in configure() keeps the current milestones when one is fractional', () => {
     const current = resolveConfig({ readingRatioMilestones: [20, 40] })
     expect(
@@ -162,9 +189,9 @@ describe('an invalid value', () => {
   })
 
   it('warns once per invalid field and keeps the valid ones', () => {
-    const config = resolveConfig({ readingSpeed: -1, readingZone: 2, scrollSpeed: 70 })
+    const config = resolveConfig({ readingSpeed: -1, readingZone: [0.5, 2], scrollSpeed: 70 })
     expect(config.readingSpeed).toBe(1100)
-    expect(config.readingZone).toBe(0.667)
+    expect(config.readingZone).toEqual([0.1, 0.8])
     expect(config.scrollSpeed).toBe(70)
     expect(warn).toHaveBeenCalledTimes(2)
   })
@@ -212,13 +239,12 @@ describe('parseDataset', () => {
 
   it('reads decimal numbers', () => {
     const config = parsed(
-      'data-reading-speed="900" data-reading-zone="0.5" data-scroll-speed="80" ' +
+      'data-reading-speed="900" data-scroll-speed="80" ' +
         'data-scroll-average="150" data-scroll-release="750" ' +
         'data-coverage-interval="5000" data-reporting-threshold="2.5"',
     )
     expect(config).toMatchObject({
       readingSpeed: 900,
-      readingZone: 0.5,
       scrollSpeed: 80,
       scrollAverage: 150,
       scrollRelease: 750,
@@ -236,6 +262,12 @@ describe('parseDataset', () => {
     expect(config.scrollDepthMilestones).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
     expect(config.readingTimeMilestones).toEqual([15, 30, 60])
     expect(config.readingRatioMilestones).toEqual([33])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads the reading zone as its top and bottom separated by spaces', () => {
+    expect(parsed('data-reading-zone="0.1 0.8"').readingZone).toEqual([0.1, 0.8])
+    expect(parsed('data-reading-zone=" 0  0.5 "').readingZone).toEqual([0, 0.5])
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -267,7 +299,12 @@ describe('parseDataset', () => {
   const invalid: [string, keyof Config][] = [
     ['data-reading-speed="fast"', 'readingSpeed'],
     ['data-reading-speed=""', 'readingSpeed'],
-    ['data-reading-zone="0,5"', 'readingZone'],
+    ['data-reading-zone="0.5"', 'readingZone'],
+    ['data-reading-zone="0.1,0.8"', 'readingZone'],
+    ['data-reading-zone="0.8 0.1"', 'readingZone'],
+    ['data-reading-zone="0.1 0.8 1"', 'readingZone'],
+    ['data-reading-zone="top bottom"', 'readingZone'],
+    ['data-reading-zone=""', 'readingZone'],
     ['data-scroll-depth-milestones="25,50"', 'scrollDepthMilestones'],
     ['data-reading-time-milestones="10 30 soon"', 'readingTimeMilestones'],
     ['data-reading-time-milestones="10 2.5"', 'readingTimeMilestones'],

@@ -48,10 +48,10 @@ test.describe('data attributes', () => {
     expect(letters.credited).toBeLessThan((6.5 * 550) / 60)
   })
 
-  test('data-reading-zone sets the share of the window that earns reading time', async ({
+  test('data-reading-zone sets the band of the window that earns reading time', async ({
     page,
   }) => {
-    await open(page, 'article', { attributes: { 'data-reading-zone': '0.5' } })
+    await open(page, 'article', { attributes: { 'data-reading-zone': '0.25 0.75' } })
     const { height } = await viewport(page)
     // At the top of the page the zone reaches the window's top edge.
     const zone: [number, number] = [0, height * 0.75]

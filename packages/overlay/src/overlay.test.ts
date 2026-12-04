@@ -58,7 +58,7 @@ const config: Config = {
   text: 'p, li',
   exclude: '.ad',
   readingSpeed: 900,
-  readingZone: 0.5,
+  readingZone: [0.2, 0.7],
   scrollSpeed: 50,
   scrollAverage: 200,
   scrollRelease: 500,
@@ -306,11 +306,12 @@ describe('inspect mode', () => {
     input.dispatchEvent(new window.Event('input', { bubbles: true }))
   }
 
-  it('has sliders for reading speed, zone size and scroll speed, set from the settings', () => {
+  it("has sliders for reading speed, the zone's top and bottom, and scroll speed", () => {
     destroy = registerOverlay(fakeMeasurer().measurer).destroy
     expect(sliders()).toEqual([
       ['Reading speed', '900 letters/min', '900'],
-      ['Reading zone', '50 %', '0.5'],
+      ['Zone top', '20 %', '20'],
+      ['Zone bottom', '70 %', '70'],
       ['Scroll speed', '50 px/s', '50'],
     ])
     for (const input of shadow().querySelectorAll('input')) expect(input.type).toBe('range')
@@ -320,24 +321,51 @@ describe('inspect mode', () => {
     const { measurer, state } = fakeMeasurer()
     destroy = registerOverlay(measurer).destroy
     move('Reading speed', 1500)
-    move('Reading zone', 0.8)
+    move('Zone top', 10)
+    move('Zone bottom', 80)
     move('Scroll speed', 200)
     expect(state.configured).toEqual([
       { readingSpeed: 1500 },
-      { readingZone: 0.8 },
+      { readingZone: [0.1, 0.7] },
+      { readingZone: [0.1, 0.8] },
       { scrollSpeed: 200 },
     ])
-    expect(sliders().map(([, shown]) => shown)).toEqual(['1500 letters/min', '80 %', '200 px/s'])
+    expect(sliders().map(([, shown]) => shown)).toEqual([
+      '1500 letters/min',
+      '10 %',
+      '80 %',
+      '200 px/s',
+    ])
+  })
+
+  it("the zone's sliders keep its top at least 10 % above its bottom", () => {
+    const { measurer, state } = fakeMeasurer()
+    destroy = registerOverlay(measurer).destroy
+    move('Zone top', 90)
+    move('Zone bottom', 10)
+    // Rounded, because 0.7 − 0.1 is not exactly 0.6 in floating point.
+    const zones = state.configured.map(({ readingZone }) =>
+      readingZone?.map((edge) => Math.round(edge * 100)),
+    )
+    expect(zones).toEqual([
+      [60, 70],
+      [60, 70],
+    ])
+    expect(sliders().slice(1, 3)).toEqual([
+      ['Zone top', '60 %', '60'],
+      ['Zone bottom', '70 %', '70'],
+    ])
   })
 
   it('the sliders follow settings changed elsewhere', () => {
     const { measurer } = fakeMeasurer()
     destroy = registerOverlay(measurer).destroy
-    measurer.configure({ readingSpeed: 600, readingZone: 1 })
+    measurer.configure({ readingSpeed: 600, readingZone: [0, 1] })
     jest.advanceTimersByTime(250)
-    expect(sliders().slice(0, 2)).toEqual([
+    expect(sliders().slice(0, 3)).toEqual([
       ['Reading speed', '600 letters/min', '600'],
-      ['Reading zone', '100 %', '1'],
+      ['Zone top', '0 %', '0'],
+      ['Zone bottom', '100 %', '100'],
     ])
   })
 

@@ -22,8 +22,8 @@ export interface Moment {
   readonly now: number
   /** Letters per minute. */
   readonly readingSpeed: number
-  /** The zone's share of the window's height. */
-  readonly readingZone: number
+  /** The zone's top and bottom as shares of the window's height. */
+  readonly readingZone: readonly [number, number]
   readonly visible: boolean
   /**
    * The window has focus, or the visitor has used the page since it lost

@@ -12,8 +12,11 @@ export interface Config {
   readonly exclude: string
   /** Letters per minute (ADR-0004). */
   readonly readingSpeed: number
-  /** The reading zone's share of the window's height, centred, from 0.1 to 1 (ADR-0002). */
-  readonly readingZone: number
+  /**
+   * The reading zone's top and bottom as shares of the window's height, from
+   * 0 at the top to 1 at the bottom, at least 0.1 apart (ADR-0002).
+   */
+  readonly readingZone: readonly [top: number, bottom: number]
   /** Pixels per second at or above which scrolling is fast. */
   readonly scrollSpeed: number
   /** Milliseconds over which the scroll speed is averaged. */

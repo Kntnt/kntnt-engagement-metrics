@@ -3,7 +3,7 @@ import type { Config, Inspection, Metrics, Report } from '../../packages/core/sr
 
 /** The defaults the scenarios rely on, from docs/api-contracts.md. */
 export const readingSpeed = 1100
-export const readingZone = 0.667
+export const readingZone = [0.1, 0.8] as const
 
 interface Global {
   KntntEngagementMetrics: {

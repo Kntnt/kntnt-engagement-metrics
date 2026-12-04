@@ -10,8 +10,8 @@ import { type Interval, subtract } from './interval-set.js'
 export type Strip = [top: number, bottom: number]
 
 /**
- * The reading zone (ADR-0002): the middle share of the window, in window
- * coordinates, as `[top, bottom]`.
+ * The reading zone (ADR-0002): the band of the window between its top and
+ * bottom shares, in window coordinates, as `[top, bottom]`.
  *
  * It reaches the window's top edge when the page cannot scroll further up,
  * and its bottom edge when the page cannot scroll further down. Otherwise a
@@ -19,22 +19,21 @@ export type Strip = [top: number, bottom: number]
  * enter the zone and be read.
  *
  * @param windowHeight - `innerHeight`.
- * @param share - `config.readingZone`.
+ * @param shares - `config.readingZone`: the zone's top and bottom as shares of the window's height.
  * @param scrollY - The current scroll position.
  * @param maxScroll - The largest scroll position the page allows.
  * @returns The zone in window coordinates.
  */
 export function readingZone(
   windowHeight: number,
-  share: number,
+  [top, bottom]: readonly [number, number],
   scrollY: number,
   maxScroll: number,
 ): Strip {
-  const margin = (windowHeight * (1 - share)) / 2
   return [
-    scrollY <= 0 ? 0 : margin,
+    scrollY <= 0 ? 0 : windowHeight * top,
     // Scroll positions can be fractional and stop just short of maxScroll.
-    scrollY >= maxScroll - 1 ? windowHeight : windowHeight - margin,
+    scrollY >= maxScroll - 1 ? windowHeight : windowHeight * bottom,
   ]
 }
 

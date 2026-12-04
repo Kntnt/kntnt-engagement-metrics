@@ -17,7 +17,7 @@ test('abandoned tab: reading time is at most what one zone holds', async ({ page
   await open(page, 'article')
   const { height } = await viewport(page)
   // At the top of the page the zone reaches the window's top edge.
-  const zone: [number, number] = [0, (height * (1 + readingZone)) / 2]
+  const zone: [number, number] = [0, height * readingZone[1]]
   const cap = seconds(await lettersIn(page, zone))
 
   await page.clock.runFor(minutes(10))
@@ -90,7 +90,7 @@ test('tall element: credit grows line by line while scrolling through it', async
     return { top: (rect?.top ?? 0) + window.scrollY, size: rect?.height ?? 0 }
   })
   expect(size).toBeGreaterThan(2 * height)
-  const zoneBottom = (height * (1 + readingZone)) / 2
+  const zoneBottom = height * readingZone[1]
   const credited = async () =>
     (await inspect(page)).text.find((text) => text.id === 'tall')?.credited
 

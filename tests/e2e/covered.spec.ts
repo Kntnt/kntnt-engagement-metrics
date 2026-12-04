@@ -79,7 +79,7 @@ async function expectAllCredited(page: Page, band: [number, number]) {
 test('fixed header: the text under it is never credited', async ({ page }) => {
   // The zone is the whole window, so that it reaches under the header. With
   // the default zone the header lies above the zone once the page scrolls.
-  await open(page, 'article', { config: { readingZone: 1 } })
+  await open(page, 'article', { config: { readingZone: [0, 1] } })
   const { height } = await viewport(page)
   await scrollTo(page, 500)
   const [, headerBottom] = await box(page, '.site-header')
@@ -134,7 +134,7 @@ test('bottom banner left open: the text under it earns nothing until it closes',
 }) => {
   // The zone is the whole window, so that it reaches down to the banner,
   // as the default zone does only at the end of the page.
-  await bannerLeftOpen(page, 'bottom-banner', { readingZone: 1 })
+  await bannerLeftOpen(page, 'bottom-banner', { readingZone: [0, 1] })
 })
 
 test('pop-up opened while reading: its text earns nothing from the next check until it closes', async ({

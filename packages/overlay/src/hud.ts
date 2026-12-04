@@ -84,32 +84,65 @@ const metricNames = {
 
 /** A setting that a slider changes. */
 interface Setting {
-  readonly key: 'readingSpeed' | 'readingZone' | 'scrollSpeed'
   readonly name: string
   readonly min: number
   readonly max: number
   readonly step: number
-  /** The value as the HUD shows it. */
+  /** The slider's value for `config`. */
+  readonly value: (config: Config) => number
+  /** The settings to configure when the slider moves to `value`, from those in `config`. */
+  readonly change: (value: number, config: Config) => Partial<Config>
+  /** The slider's value as the HUD shows it. */
   readonly format: (value: number) => string
 }
+
+/** How a slider reads and changes a setting that is one number. */
+const number = (key: 'readingSpeed' | 'scrollSpeed') => ({
+  value: (config: Config) => config[key],
+  change: (value: number) => ({ [key]: value }),
+})
+
+/** What the zone's sliders share: whole percent of the window's height. */
+const zone = { min: 0, max: 100, step: 1, format: (value: number) => `${value} %` }
 
 /**
  * The settings that the sliders change (`docs/api-contracts.md`,
  * *Overlay*). Each range holds the default with room on both sides; a value
  * outside it can still be set with configure().
+ *
+ * The reading zone is one setting, its top and bottom, so each of its two
+ * sliders sends both. Each stops 0.1 of the window short of the other end,
+ * the smallest zone configure() accepts, so the top never reaches the bottom.
  */
 const settings: readonly Setting[] = [
   {
-    key: 'readingSpeed',
+    ...number('readingSpeed'),
     name: 'Reading speed',
     min: 200,
     max: 3000,
     step: 50,
     format: (value) => `${value} letters/min`,
   },
-  { key: 'readingZone', name: 'Reading zone', min: 0.1, max: 1, step: 0.01, format: percent },
   {
-    key: 'scrollSpeed',
+    ...zone,
+    name: 'Zone top',
+    max: 90,
+    value: ({ readingZone: [top] }) => Math.round(top * 100),
+    change: (value, { readingZone: [, bottom] }) => ({
+      readingZone: [Math.min(value / 100, bottom - 0.1), bottom],
+    }),
+  },
+  {
+    ...zone,
+    name: 'Zone bottom',
+    min: 10,
+    value: ({ readingZone: [, bottom] }) => Math.round(bottom * 100),
+    change: (value, { readingZone: [top] }) => ({
+      readingZone: [top, Math.max(value / 100, top + 0.1)],
+    }),
+  },
+  {
+    ...number('scrollSpeed'),
     name: 'Scroll speed',
     min: 10,
     max: 1000,
@@ -130,7 +163,7 @@ interface Slider {
  * configure() validates the value, as it does any other.
  */
 function slider(setting: Setting, measurer: Measurer, changed: () => void): Slider {
-  const { key, name, min, max, step, format } = setting
+  const { name, min, max, step, value, change, format } = setting
   const output = element('output')
   // The range is set before any value, which it would otherwise clamp.
   const input = element('input', {
@@ -139,15 +172,20 @@ function slider(setting: Setting, measurer: Measurer, changed: () => void): Slid
     max: String(max),
     step: String(step),
   })
+  // The settings last shown, which a change starts from, such as the
+  // zone's other end. The HUD shows them before a slider can be moved.
+  let shown: Config | undefined
   input.addEventListener('input', () => {
-    measurer.configure({ [key]: Number(input.value) })
+    if (!shown) return
+    measurer.configure(change(Number(input.value), shown))
     changed()
   })
   return {
     label: element('label', {}, name, output, input),
     show(config) {
-      output.textContent = format(config[key])
-      input.value = String(config[key])
+      shown = config
+      output.textContent = format(value(config))
+      input.value = String(value(config))
     },
   }
 }

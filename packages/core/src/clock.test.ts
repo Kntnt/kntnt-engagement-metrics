@@ -17,7 +17,7 @@ const text = (top: number, height: number, letters: number): ClockText => ({
 const at = (seconds: number, moment: Partial<Moment> = {}): Moment => ({
   now: seconds * 1000,
   readingSpeed: speed,
-  readingZone: 1,
+  readingZone: [0, 1],
   visible: true,
   present: true,
   fastScrollUntil: 0,
@@ -168,8 +168,8 @@ describe('settle', () => {
   })
 
   it('keeps the zone of the latest settle in window coordinates', () => {
-    const clock = started([text(0, 100, 100)], { readingZone: 0.5, scrollY: 500 })
-    expect(clock.zone).toEqual([250, 750])
+    const clock = started([text(0, 100, 100)], { readingZone: [0.1, 0.8], scrollY: 500 })
+    expect(clock.zone).toEqual([100, 800])
   })
 
   it('credits nothing under a covered strip, and the text there once uncovered', () => {

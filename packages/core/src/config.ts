@@ -7,7 +7,10 @@ export const defaults: Config = Object.freeze({
   text: 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption',
   exclude: '',
   readingSpeed: 1100,
-  readingZone: 0.667,
+  // From the rough check (#31, ADR-0002): with a ruler on the window, the
+  // reader marked where he starts and stops reading before he scrolls, at
+  // 10 % and 80 % of the window's height on both a desktop and a phone.
+  readingZone: Object.freeze([0.1, 0.8] as const),
   // From the rough check (#31, ADR-0002): on a phone a reader flicks a third
   // to half a screen at a time, at several hundred px/s, and 50 px/s from the
   // 2018 code stopped the clock on every flick. Skimming is faster still.
@@ -46,13 +49,30 @@ const isSelector = (value: unknown): boolean => {
   }
 }
 
+/**
+ * A reading zone: its top and bottom as shares of the window's height, in
+ * order and at least 0.1 apart, the smallest zone the old single share
+ * allowed. The margin lets 0.2 and 0.3 count as 0.1 apart in floating point.
+ */
+const isZone = (value: unknown): boolean => {
+  if (!Array.isArray(value) || value.length !== 2) return false
+  const [top, bottom] = value
+  return (
+    typeof top === 'number' &&
+    typeof bottom === 'number' &&
+    top >= 0 &&
+    bottom <= 1 &&
+    bottom - top > 0.1 - 1e-9
+  )
+}
+
 const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   root: (value) => value === null || isSelector(value),
   text: isSelector,
   // The empty string is the default and means that nothing is excluded.
   exclude: (value) => value === '' || isSelector(value),
   readingSpeed: isPositive,
-  readingZone: (value) => typeof value === 'number' && value >= 0.1 && value <= 1,
+  readingZone: isZone,
   scrollSpeed: isPositive,
   scrollAverage: isPositive,
   scrollRelease: isPositive,
@@ -70,7 +90,8 @@ const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
  * Nothing throws, because values often come from CMS settings: an invalid
  * field logs one warning and keeps its value in `base`, and a missing or
  * `undefined` field keeps it silently. Milestone lists are sorted and
- * de-duplicated.
+ * de-duplicated; a reading zone already is, since its top must lie above
+ * its bottom.
  *
  * @param input - The fields to change.
  * @param base - The defaults at creation, the current config in `configure()`.
@@ -115,7 +136,8 @@ export function parseDataset(dataset: DOMStringMap): { config: Partial<Config>; 
 /** An attribute's value, in the type of the setting's default. */
 function parseValue(base: Config[keyof Config], value: string): unknown {
   if (typeof base === 'number') return Number(value)
-  // Milestones are numbers separated by spaces. An empty list is no milestones.
+  // Milestones and the reading zone are numbers separated by spaces. An
+  // empty list is no milestones, and no reading zone.
   if (Array.isArray(base)) return value.split(/\s+/).filter(Boolean).map(Number)
   if (typeof base !== 'boolean') return value
   // A boolean is true when present and empty, as in HTML, or `true`. Any

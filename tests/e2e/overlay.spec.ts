@@ -407,7 +407,7 @@ test("the page's own elements keep their attributes and inline styles", async ({
   await page.clock.runFor(30_000)
   await scrollTo(page, 900)
   await page.clock.runFor(30_000)
-  await slide(page, 'Reading zone', 'End')
+  await slide(page, 'Zone bottom', 'End')
   await page.keyboard.press('Control+Shift+KeyD')
   await page.keyboard.press('Control+Shift+KeyD')
   await page.clock.runFor(30_000)
@@ -428,21 +428,29 @@ test('the sliders change the configuration', async ({ page }) => {
     const { readingSpeed, readingZone, scrollSpeed } = (await inspect(page)).config
     return { readingSpeed, readingZone, scrollSpeed }
   }
-  expect(await settings()).toEqual({ readingSpeed: 1100, readingZone: 0.667, scrollSpeed: 400 })
+  expect(await settings()).toEqual({
+    readingSpeed: 1100,
+    readingZone: [0.1, 0.8],
+    scrollSpeed: 400,
+  })
 
   await slide(page, 'Reading speed', 'End')
-  await slide(page, 'Reading zone', 'Home')
+  await slide(page, 'Zone top', 'Home')
   await slide(page, 'Scroll speed', 'End')
-  expect(await settings()).toEqual({ readingSpeed: 3000, readingZone: 0.1, scrollSpeed: 1000 })
+  expect(await settings()).toEqual({ readingSpeed: 3000, readingZone: [0, 0.8], scrollSpeed: 1000 })
   expect(await shown(page)).toEqual(
-    expect.arrayContaining(['3000 letters/min', '10 %', '1000 px/s']),
+    expect.arrayContaining(['3000 letters/min', '0 %', '80 %', '1000 px/s']),
   )
 
   // The layer shows the new zone at once: the whole window.
-  await slide(page, 'Reading zone', 'End')
-  expect((await inspect(page)).config.readingZone).toBe(1)
+  await slide(page, 'Zone bottom', 'End')
+  expect((await inspect(page)).config.readingZone).toEqual([0, 1])
   const { height } = page.viewportSize() ?? { height: 0 }
   expectSame((await drawn(page)).zone, [0, height])
+
+  // The top stops 10 % above the bottom.
+  await slide(page, 'Zone top', 'End')
+  expect((await inspect(page)).config.readingZone).toEqual([0.9, 1])
 })
 
 test('closing the overlay with the hotkey stops its updates', async ({ page }) => {

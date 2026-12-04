@@ -58,9 +58,9 @@ describe('createMeasurer', () => {
   })
 
   it('validates its config', () => {
-    const measurer = createMeasurer({ readingSpeed: -1, readingZone: 0.5 })
+    const measurer = createMeasurer({ readingSpeed: -1, readingZone: [0.2, 0.9] })
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(measurer.inspect().config).toMatchObject({ readingSpeed: 1100, readingZone: 0.5 })
+    expect(measurer.inspect().config).toMatchObject({ readingSpeed: 1100, readingZone: [0.2, 0.9] })
   })
 })
 
@@ -203,9 +203,9 @@ describe('configure', () => {
   it('changes settings, and an invalid one keeps its current value with a warning', () => {
     const measurer = createMeasurer({ readingSpeed: 900 })
     measurer.start()
-    measurer.configure({ readingSpeed: 0, readingZone: 0.5 })
+    measurer.configure({ readingSpeed: 0, readingZone: [0.2, 0.9] })
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(measurer.inspect().config).toMatchObject({ readingSpeed: 900, readingZone: 0.5 })
+    expect(measurer.inspect().config).toMatchObject({ readingSpeed: 900, readingZone: [0.2, 0.9] })
     measurer.stop()
   })
 })

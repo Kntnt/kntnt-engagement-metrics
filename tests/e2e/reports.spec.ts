@@ -128,7 +128,7 @@ test('abandoned tab: no reading ratio milestone beyond what one zone holds', asy
   await open(page, 'article')
   await record(page)
   const { height } = await viewport(page)
-  const zone: [number, number] = [0, (height * (1 + readingZone)) / 2]
+  const zone: [number, number] = [0, height * readingZone[1]]
   const share = (await lettersIn(page, zone)) / (await lettersIn(page))
 
   await page.clock.runFor(10 * 60_000)
