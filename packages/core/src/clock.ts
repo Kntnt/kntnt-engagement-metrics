@@ -56,9 +56,15 @@ export interface Moment {
 export interface Clock<T extends ClockText = ClockText> {
   /** The text, in document order, which is the order letters are credited in. */
   readonly texts: T[]
-  /** All letters of the text, rendered or not. */
-  readonly letters: number
-  /** Letters credited so far, including those waiting to be shown again. */
+  /**
+   * Rendered letters of the text, as of the latest settle: the reading
+   * ratio's denominator (ADR-0016).
+   */
+  letters: number
+  /**
+   * Credited letters of the rendered text, as of the latest settle. Credit
+   * waiting for its part to be shown again counts once it is.
+   */
   credited: number
   /** Seconds the clock has run. */
   readingTime: number
@@ -84,8 +90,8 @@ export interface Clock<T extends ClockText = ClockText> {
 }
 
 /**
- * Creates a stopped clock for the given text, counting the credit it already
- * carries, as text found again by `rescan()` does.
+ * Creates a stopped clock for the given text. The text may carry credit, as
+ * text found again by `rescan()` does, which the first settle counts.
  *
  * @param texts - The text, in document order.
  * @param now - `performance.now()`.
@@ -94,8 +100,8 @@ export interface Clock<T extends ClockText = ClockText> {
 export function createClock<T extends ClockText>(texts: T[], now: number): Clock<T> {
   return {
     texts,
-    letters: texts.reduce((sum, text) => sum + text.all, 0),
-    credited: texts.reduce((sum, text) => sum + creditedLetters(text), 0),
+    letters: 0,
+    credited: 0,
     readingTime: 0,
     lastSettle: now,
     stoppedBy: texts.length ? 'zone-empty' : 'no-text',
@@ -121,7 +127,8 @@ export function createClock<T extends ClockText>(texts: T[], now: number): Clock
  * @param letters - Its rendered letters now.
  */
 export function setLetters(text: ClockText, letters: number): void {
-  const before = creditedLetters(text)
+  // The letters the element has credited, shown or waiting.
+  const before = length(text.credited) * text.letters + text.waiting
   // Text taken out of an element that rescan() finds again takes its credit
   // along, so that no element has more letters credited than it has.
   const credited = Math.min(before, text.all)
@@ -131,9 +138,6 @@ export function setLetters(text: ClockText, letters: number): void {
   text.waiting = credited - shown
   text.credited = shown ? [[0, shown / letters]] : []
 }
-
-/** The letters an element has credited, shown or waiting. */
-const creditedLetters = (text: ClockText) => length(text.credited) * text.letters + text.waiting
 
 /**
  * Brings the clock up to `moment.now`. Every event handler calls it first, so
@@ -155,7 +159,6 @@ export function settle(clock: Clock, moment: Moment): void {
     // clock "ran" only as long as it had text.
     const budget = ((moment.now - clock.lastSettle) / 60_000) * moment.readingSpeed
     const credited = credit(clock.texts, budget)
-    clock.credited += credited
     clock.readingTime += (credited / moment.readingSpeed) * 60
   }
   clock.lastSettle = moment.now
@@ -191,10 +194,17 @@ function refresh(clock: Clock, moment: Moment): void {
   const { scrollY, windowHeight } = moment
   clock.zone = readingZone(windowHeight, moment.readingZone, scrollY, moment.maxScroll)
   clock.available = 0
+  // Both sides of the reading ratio count the same text, as rendered now
+  // (ADR-0016), so it never exceeds 1. Text hidden after it was read leaves
+  // both, and its credit, which waits, returns with it.
+  clock.letters = 0
+  clock.credited = 0
   // Whether the zone holds uncredited text, covered or not.
   let uncredited = false
   for (const text of clock.texts) {
     const { top, height } = text
+    clock.letters += text.letters
+    clock.credited += length(text.credited) * text.letters
     const open = subtract(zoneIntervals(top, height, scrollY, clock.zone), text.credited)
     uncredited ||= open.length > 0
     text.available = uncovered(open, top, height, scrollY, moment.covered)

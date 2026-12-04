@@ -341,10 +341,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
           }),
         ),
       ),
-      letters: freeze({
-        total: clock.texts.reduce((sum, { letters }) => sum + letters, 0),
-        credited: clock.credited,
-      }),
+      letters: freeze({ total: clock.letters, credited: clock.credited }),
       config: settings,
     } as const)
   }

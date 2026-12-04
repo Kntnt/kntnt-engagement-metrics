@@ -114,7 +114,9 @@ export function milestones(
  * in size, which settle anyway.
  *
  * @param metrics - The metrics as of the latest settle.
- * @param letters - All letters of the text.
+ * @param letters - The rendered letters of the text, the reading ratio's
+ *   denominator. Text that opens or closes changes it, and the next settle
+ *   asks again.
  * @param config - The current settings, with the reading speed and milestones.
  * @returns Milliseconds of running clock, or Infinity if none is left.
  */

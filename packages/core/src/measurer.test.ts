@@ -416,6 +416,34 @@ describe('reports', () => {
       measurer.stop()
     })
 
+    it('follows the reading ratio milestone when text opens or closes', () => {
+      // The body holds a part of 13 letters that is rendered only while it is
+      // open. Without reading time milestones, 50 % comes next.
+      document.body.innerHTML =
+        '<article id="story"><h1 id="title">Title</h1>' +
+        '<p id="body">Some text.<span class="answer"> Thirteen words.</span></p></article>'
+      let opened = false
+      stubs.push(
+        spyOn(Element.prototype, 'checkVisibility').mockImplementation(function (this: Element) {
+          return opened || !this.matches('.answer')
+        }),
+      )
+      const measurer = createMeasurer({ ...config, readingTimeMilestones: [] })
+      measurer.start()
+      at(2)
+      fire()
+      // 2 of 13 rendered letters are read, and 50 % is 4.5 letters away.
+      expect(timers.at(-1)?.delay).toBe(4500)
+      opened = true
+      window.dispatchEvent(new Event('resize'))
+      // Now 50 % of 26 letters is 11 letters away.
+      expect(timers.at(-1)?.delay).toBe(11_000)
+      opened = false
+      window.dispatchEvent(new Event('resize'))
+      expect(timers.at(-1)?.delay).toBe(4500)
+      measurer.stop()
+    })
+
     it('is never set for less than 1 ms, even when rounding leaves a milestone a hair away', () => {
       // At 1100 letters per minute, 29 s of real time credits 28.999999999999996 s,
       // which performance.now() near 2^30 cannot tell apart from 29 s.
@@ -428,6 +456,27 @@ describe('reports', () => {
       expect(timers.at(-1)?.delay).toBeGreaterThanOrEqual(1)
       measurer.stop()
     })
+  })
+
+  it('counts the same rendered text on both sides of the ratio and in inspect()', () => {
+    // The body's part of 13 letters is read, then closed: its credit waits.
+    document.body.innerHTML =
+      '<article id="story"><h1 id="title">Title</h1>' +
+      '<p id="body">Some text.<span class="answer"> Thirteen words.</span></p></article>'
+    let opened = true
+    stubs.push(
+      spyOn(Element.prototype, 'checkVisibility').mockImplementation(function (this: Element) {
+        return opened || !this.matches('.answer')
+      }),
+    )
+    const measurer = measuring()
+    at(60)
+    expect(measurer.inspect().letters).toEqual({ total: 26, credited: 26 })
+    opened = false
+    window.dispatchEvent(new Event('resize'))
+    expect(measurer.inspect().letters).toEqual({ total: 13, credited: 13 })
+    expect(measurer.getMetrics().readingRatio).toBe(1)
+    measurer.stop()
   })
 
   it('re-arms every milestone in a new page view', () => {

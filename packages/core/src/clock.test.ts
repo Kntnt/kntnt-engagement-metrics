@@ -167,7 +167,7 @@ describe('settle', () => {
     const clock = started([text(0, 100, 1000)])
     settle(clock, at(10))
     settle(clock, at(20, { readingSpeed: 1200 }))
-    expect(clock.credited).toBe(300)
+    expect(clock.credited).toBeCloseTo(300, 9)
     expect(metrics(clock).readingTime).toBe(20)
   })
 
@@ -427,13 +427,45 @@ describe('setLetters', () => {
 })
 
 describe('the reading ratio', () => {
-  it('is the letters credited, waiting or not, of all letters, rendered or not', () => {
-    // An element of 100 letters, of which 50 are rendered, read and hidden.
+  it('is the credited letters of rendered text of the rendered letters', () => {
+    // 50 of the first element's 100 letters are rendered, and are read. The
+    // other 50 count on neither side.
     const clock = started([text(0, 100, 50, 100), text(100, 100, 100)])
-    settle(clock, at(5))
-    const [first] = clock.texts as [ClockText]
-    setLetters(first, 0)
-    settle(clock, at(5))
-    expect(metrics(clock).readingRatio).toBe(0.25)
+    settle(clock, at(10))
+    expect(metrics(clock).readingRatio).toBe(100 / 150)
+  })
+
+  it('never exceeds 1 when credited text is hidden', () => {
+    // A list item of 537 letters, all read, whose answer of 516 is closed:
+    // its 21 rendered letters are credited, and the rest of its credit waits.
+    const clock = started([text(0, 100, 537), text(100, 100, 100)])
+    settle(clock, at(53.7))
+    const [item] = clock.texts as [ClockText]
+    setLetters(item, 21)
+    settle(clock, at(53.7))
+    expect(metrics(clock).readingRatio).toBe(21 / 121)
+    settle(clock, at(600))
+    expect(metrics(clock).readingRatio).toBe(1)
+  })
+
+  it('falls when text opens, and comes back to 1 as it is read', () => {
+    const clock = started([text(0, 100, 21, 537)])
+    settle(clock, at(60))
+    expect(metrics(clock).readingRatio).toBe(1)
+    const [item] = clock.texts as [ClockText]
+    setLetters(item, 537)
+    settle(clock, at(60))
+    expect(metrics(clock).readingRatio).toBe(21 / 537)
+    settle(clock, at(600))
+    expect(metrics(clock).readingRatio).toBe(1)
+  })
+
+  it('is 0 while no letter is rendered, also with credit waiting', () => {
+    const clock = started([text(0, 100, 21, 537)])
+    settle(clock, at(60))
+    const [item] = clock.texts as [ClockText]
+    setLetters(item, 0)
+    settle(clock, at(60))
+    expect(metrics(clock).readingRatio).toBe(0)
   })
 })
