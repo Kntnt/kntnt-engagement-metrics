@@ -72,3 +72,26 @@ for (const { page: name, letters } of articles) {
     expect(problems).toEqual([])
   })
 }
+
+test('the scroll log records scrolling and the clicks on the overlay, and copies them', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(at('mobil-mellan.html'))
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.querySelector('kntnt-engagement-metrics-overlay') !== null),
+    )
+    .toBe(true)
+  // The start button sits in the bottom right corner, inside a closed shadow root.
+  const size = page.viewportSize() ?? { width: 0, height: 0 }
+  await page.mouse.click(size.width - 40, size.height - 24)
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Kopiera scrolloggen' }).click()
+  const log = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))
+  expect(log.page).toBe('mobil-mellan.html')
+  expect(log.clicks).toHaveLength(1)
+  expect(log.scroll.length).toBeGreaterThan(0)
+})

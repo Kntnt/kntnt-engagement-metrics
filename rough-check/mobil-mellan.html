@@ -8,6 +8,8 @@
   <!-- The core at the README's rate for Swedish, and the overlay in check mode (issue #31, ADR-0014). -->
   <script src="../packages/core/dist/kntnt-engagement-metrics.min.js" data-reading-speed="1000" defer></script>
   <script src="../packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js" data-mode="check" defer></script>
+  <!-- Records scrolling for replaying the reading afterwards; it does not touch the measurer. -->
+  <script src="log.js" defer></script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
