@@ -131,25 +131,35 @@ describe('nextMilestone', () => {
   const slow = config({ readingSpeed: 600 })
 
   it('is the reporting threshold while it has not been reached', () => {
-    expect(nextMilestone(at(4), 1000, slow)).toBe(6000)
+    expect(nextMilestone(createReporting(), at(4), 1000, slow)).toBe(6000)
   })
 
   it('is the next reading time milestone', () => {
     // So much text that 25 % of it takes longer than either.
-    expect(nextMilestone(at(12), 100_000, slow)).toBe(18_000)
-    expect(nextMilestone(at(30), 100_000, slow)).toBe(30_000)
+    expect(nextMilestone(createReporting(), at(12), 100_000, slow)).toBe(18_000)
+    expect(nextMilestone(createReporting(), at(30), 100_000, slow)).toBe(30_000)
   })
 
   it('is the next reading ratio milestone, at the reading speed', () => {
     // 50 more letters reach 25 % of 1000.
-    expect(nextMilestone(at(12, 0.2), 1000, slow)).toBeCloseTo(5000, 6)
+    expect(nextMilestone(createReporting(), at(12, 0.2), 1000, slow)).toBeCloseTo(5000, 6)
     // 25 % is reached, and 50 % of 10,000 is 2,500 letters away.
-    expect(nextMilestone(at(12, 0.25), 10_000, slow)).toBe(18_000)
-    expect(nextMilestone(at(29.5, 0.25), 10_000, slow)).toBe(500)
+    expect(nextMilestone(createReporting(), at(12, 0.25), 10_000, slow)).toBe(18_000)
+    expect(nextMilestone(createReporting(), at(29.5, 0.25), 10_000, slow)).toBe(500)
+  })
+
+  it('is the first reading ratio milestone not yet emitted, after the ratio falls', () => {
+    // 25 % and 50 % were emitted at 60 %, then text opened and the ratio fell
+    // to 20 %. 75 % of 1000 letters is 550 letters away.
+    const reporting = createReporting()
+    milestones(reporting, at(300, 0.6), slow)
+    expect(nextMilestone(reporting, at(300, 0.2), 1000, slow)).toBeCloseTo(55_000, 6)
   })
 
   it('never comes when every milestone has been reached', () => {
-    expect(nextMilestone(at(300, 0.95, 0.5), 1000, slow)).toBe(Number.POSITIVE_INFINITY)
+    expect(nextMilestone(createReporting(), at(300, 0.95, 0.5), 1000, slow)).toBe(
+      Number.POSITIVE_INFINITY,
+    )
   })
 })
 

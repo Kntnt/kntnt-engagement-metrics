@@ -117,7 +117,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const next = nextEvent(
       clock,
       readingSpeed,
-      nextMilestone(current, clock.letters, settings),
+      nextMilestone(reporting, current, clock.letters, settings),
       checked + coverageInterval - now,
     )
     const added = visible ? rescanAt : Number.POSITIVE_INFINITY

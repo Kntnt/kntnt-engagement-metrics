@@ -198,7 +198,7 @@ At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it 
 
 While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
-Text that opens or closes changes the reading ratio's denominator (see *Metrics*). It is measured in the geometry batch, and the settle after it reschedules with the letters still needed for the next reading ratio milestone of the new denominator.
+Text that opens or closes changes the reading ratio's denominator (see *Metrics*). It is measured in the geometry batch, and the settle after it reschedules with the letters still needed for the next reading ratio milestone of the new denominator. Only milestones not yet emitted in the page view count: when the ratio falls below milestones already emitted, the timer is not set for them, because reaching them again reports nothing.
 
 `getMetrics()` and `inspect()` settle to `performance.now()` before answering, and do not reschedule unless the state changed.
 

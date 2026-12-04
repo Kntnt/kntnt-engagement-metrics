@@ -57,6 +57,9 @@ const order: readonly Metric[] = ['readingTime', 'readingRatio', 'scrollDepth']
 const scaled = (metrics: Metrics, metric: Metric) =>
   metric === 'readingTime' ? metrics.readingTime : metrics[metric] * 100
 
+/** How an emitted milestone is kept in `Reporting.emitted`. */
+const key = (metric: Metric, value: number) => `${metric} ${value}`
+
 /** What one page view has reported so far. A new page view starts a new one. */
 export interface Reporting {
   /** The milestones emitted, each as `metric value`. */
@@ -97,9 +100,9 @@ export function milestones(
       if (scaled(metrics, metric) < value) break
       // Kept by value rather than by place in the list, so that configure()
       // can change a list without a milestone being emitted twice.
-      const key = `${metric} ${value}`
-      if (reporting.emitted.has(key)) continue
-      reporting.emitted.add(key)
+      const emitted = key(metric, value)
+      if (reporting.emitted.has(emitted)) continue
+      reporting.emitted.add(emitted)
       reports.push(Object.freeze({ type: 'milestone', metric, value, metrics }))
     }
   }
@@ -107,12 +110,15 @@ export function milestones(
 }
 
 /**
- * The clock time until the next reading time or reading ratio milestone, or
- * until the reporting threshold, which emits the milestones already reached.
+ * The clock time until the next reading time or reading ratio milestone not
+ * yet emitted in this page view, or until the reporting threshold, which
+ * emits the milestones already reached.
  * These are reached only while the clock runs, so the timer is set for them
  * (ADR-0006). Scroll depth milestones are reached by scrolling and by changes
  * in size, which settle anyway.
  *
+ * @param reporting - The page view's reporting state, whose milestones
+ *   already emitted are not waited for.
  * @param metrics - The metrics as of the latest settle.
  * @param letters - The rendered letters of the text, the reading ratio's
  *   denominator. Text that opens or closes changes it, and the next settle
@@ -120,11 +126,22 @@ export function milestones(
  * @param config - The current settings, with the reading speed and milestones.
  * @returns Milliseconds of running clock, or Infinity if none is left.
  */
-export function nextMilestone(metrics: Metrics, letters: number, config: Config): number {
+export function nextMilestone(
+  reporting: Reporting,
+  metrics: Metrics,
+  letters: number,
+  config: Config,
+): number {
   const { readingTime, readingRatio } = metrics
   const { readingSpeed, reportingThreshold } = config
   const time = [reportingThreshold, ...config.readingTimeMilestones].filter((v) => v > readingTime)
-  const ratio = config.readingRatioMilestones.find((v) => readingRatio * 100 < v)
+  // The reading ratio falls when text opens (ADR-0016), and can fall below
+  // milestones already emitted. They are not emitted again, so the timer is
+  // not set for them. Reading time never falls, so no milestone above it has
+  // been emitted.
+  const ratio = config.readingRatioMilestones.find(
+    (v) => readingRatio * 100 < v && !reporting.emitted.has(key('readingRatio', v)),
+  )
   // The clock credits letters at the reading speed while it runs.
   const toRatio = ratio ? (((ratio / 100 - readingRatio) * letters) / readingSpeed) * 60 : Infinity
   return Math.min(Math.min(...time) - readingTime, toRatio) * 1000

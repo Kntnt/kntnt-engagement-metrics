@@ -444,6 +444,35 @@ describe('reports', () => {
       measurer.stop()
     })
 
+    it('is not set for a reading ratio milestone already emitted when the ratio falls', () => {
+      // The 13 rendered letters are credited, and 50 % and 75 % emitted. Then
+      // a part of 13 letters opens, and the ratio falls to 50 %.
+      document.body.innerHTML =
+        '<article id="story"><h1 id="title">Title</h1>' +
+        '<p id="body">Some text.<span class="answer"> Thirteen words.</span></p></article>'
+      let opened = false
+      stubs.push(
+        spyOn(Element.prototype, 'checkVisibility').mockImplementation(function (this: Element) {
+          return opened || !this.matches('.answer')
+        }),
+      )
+      const measurer = createMeasurer({ ...config, readingRatioMilestones: [50, 75] })
+      measurer.subscribe((report) => {
+        if (report.type === 'milestone') reports.push(`${report.metric} ${report.value}`)
+      })
+      measurer.start()
+      at(13)
+      measurer.getMetrics()
+      expect(reports).toContain('readingRatio 75')
+      opened = true
+      window.dispatchEvent(new Event('resize'))
+      expect(measurer.getMetrics().readingRatio).toBe(0.5)
+      // 75 % is 6.5 letters away, but was emitted, so the timer waits for
+      // the 13 letters of the part to run out.
+      expect(timers.at(-1)?.delay).toBe(13_000)
+      measurer.stop()
+    })
+
     it('is never set for less than 1 ms, even when rounding leaves a milestone a hair away', () => {
       // At 1100 letters per minute, 29 s of real time credits 28.999999999999996 s,
       // which performance.now() near 2^30 cannot tell apart from 29 s.
