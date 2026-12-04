@@ -185,6 +185,26 @@
       border-color: var(--color-accent);
     }
 
+    /* ── Questions with answers to open ── */
+
+    article ul.questions {
+      list-style: none;
+      padding-left: 0;
+    }
+
+    .questions li + li {
+      margin-top: 1rem;
+    }
+
+    .questions summary {
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    .questions details p {
+      margin: 0.5rem 0 0 1.1rem;
+    }
+
     code,
     kbd {
       font-family: var(--font-mono);
@@ -324,6 +344,35 @@
         <p>Text under something else on the page cannot be read. Typical examples are a fixed header that the text slides under, a banner at the bottom of the window, a cookie notice or a pop-up. The library asks the browser what is on top at points every 20 pixels down the middle of each piece of text in the zone. Where the answer is not the text itself, that strip counts as covered and earns nothing.</p>
 
         <p>The check runs when a scroll ends, when the window changes size, and every three seconds while the clock runs or while covered text is all that stops it. So text under a closed pop-up starts to earn reading time a moment after the pop-up is gone.</p>
+      </section>
+
+      <section>
+        <h2>Text that is not shown</h2>
+
+        <p>Pages often hold text that the visitor sees only after asking for it: the answers in a list of questions, a closed accordion, the rest of a story behind &ldquo;Read more&rdquo;. Text that is not shown cannot be read, so it earns nothing until it is shown. If it is hidden again, it keeps what it has earned.</p>
+
+        <p>Try it on the questions below. A closed answer earns nothing: only the question turns green. Open an answer, and the orange outline grows to take it in. The question stays green, and the answer starts out uncredited. Read it, and it turns green as well. Then close it and open it again. It is still green, and the clock does not start for it, because no letter earns its reading time twice.</p>
+
+        <ul class="questions">
+          <li>
+            <details>
+              <summary>Does the library know which words I have read?</summary>
+              <p>No. It cannot see where anyone is looking. It estimates how much of the text could have been read, from what was in the reading zone and for how long, and it never counts more than that.</p>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>Why does a closed answer earn nothing?</summary>
+              <p>Because nobody can read it. The library counts only the letters that are shown on the page. A closed answer, a hidden tab and the text behind &ldquo;Read more&rdquo; are left out until they are shown.</p>
+            </details>
+          </li>
+          <li>
+            <details>
+              <summary>What if I close an answer I have read?</summary>
+              <p>The answer keeps its credit while it is closed. When you open it again, it is still credited, so the clock does not run for it a second time.</p>
+            </details>
+          </li>
+        </ul>
       </section>
 
       <section>

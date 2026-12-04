@@ -10,6 +10,8 @@ import { recordShadowRoots, shadowRoots } from './helpers.js'
 /** The demo in this checkout, as a file:// address. */
 const demo = pathToFileURL(join(process.cwd(), 'demo.html')).href
 
+const minutes = (n: number) => n * 60_000
+
 interface Global {
   KntntEngagementMetrics: { measurer: { isRunning: boolean; inspect(): Inspection } }
 }
@@ -25,19 +27,28 @@ const overlay = (page: Page) =>
     }
   }, shadowRoots)
 
-test('the demo loads without errors and shows the overlay in inspect mode', async ({ page }) => {
+/**
+ * Records every warning, error and failed request on the page, and every
+ * request to another site, which it blocks: the demo of a library that
+ * sends nothing itself loads nothing from other sites. Call it before goto.
+ */
+async function watch(page: Page) {
   const problems: string[] = []
   page.on('console', (message) => {
     if (['warning', 'error'].includes(message.type())) problems.push(message.text())
   })
   page.on('pageerror', (error) => problems.push(error.message))
   page.on('requestfailed', (request) => problems.push(`failed: ${request.url()}`))
-  // The demo of a library that sends nothing itself loads nothing from other sites.
   const elsewhere: string[] = []
   await page.route(/^https?:/, (route) => {
     elsewhere.push(route.request().url())
     return route.abort()
   })
+  return { problems, elsewhere }
+}
+
+test('the demo loads without errors and shows the overlay in inspect mode', async ({ page }) => {
+  const { problems, elsewhere } = await watch(page)
   await recordShadowRoots(page)
   await page.clock.install()
   await page.goto(demo)
@@ -55,6 +66,75 @@ test('the demo loads without errors and shows the overlay in inspect mode', asyn
   expect(shown.zone).toBe(1)
   expect(shown.rows).toContain('Reading time')
   expect(shown.reports).toContain('Reading time 10 s')
+  expect(elsewhere).toEqual([])
+  expect(problems).toEqual([])
+})
+
+/** The first answer in the demo's section of questions, as the measurer sees its item. */
+const firstAnswer = (page: Page) =>
+  page.evaluate(() => {
+    const { measurer } = (window as unknown as Global).KntntEngagementMetrics
+    const node = document.querySelector('details')?.closest('li')
+    const inspection = measurer.inspect()
+    const item = inspection.text.find((text) => text.node === node)
+    return {
+      stoppedBy: inspection.stoppedBy,
+      readingTime: inspection.metrics.readingTime,
+      credited: inspection.letters.credited,
+      letters: item?.letters,
+      itemCredited: item?.credited.map(([start, end]) => [start, end]),
+    }
+  })
+
+test('an answer in the demo earns nothing until it is opened, and keeps its credit when closed', async ({
+  page,
+}) => {
+  const { problems, elsewhere } = await watch(page)
+  await page.clock.install()
+  await page.goto(demo)
+  const summary = page.locator('details summary').first()
+  const letters = (text: string | null) => text?.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+  const question = letters(await summary.textContent())
+  const all = letters(await page.locator('details').first().textContent())
+  expect(all).toBeGreaterThan(question)
+
+  // The first question near the top of the reading zone, read with its
+  // answer closed. One zone of the demo takes about a minute to read, and
+  // the overlay redraws every 250 ms, so the clock runs no longer than
+  // needed.
+  await page.evaluate(() => {
+    const top = document.querySelector('details')?.getBoundingClientRect().top ?? 0
+    window.scrollTo(0, window.scrollY + top - window.innerHeight * 0.2)
+  })
+  await page.clock.runFor(minutes(2))
+  const closed = await firstAnswer(page)
+  expect(closed).toMatchObject({
+    stoppedBy: 'zone-empty',
+    letters: question,
+    itemCredited: [[0, 1]],
+  })
+
+  // Opened, the answer starts uncredited below its question, and is read.
+  await summary.click()
+  await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
+  const [[start, end] = []] = (await firstAnswer(page)).itemCredited ?? []
+  expect(start).toBe(0)
+  expect(end).toBeLessThan(0.9)
+  await page.clock.runFor(minutes(1))
+  const read = await firstAnswer(page)
+  expect(read).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
+
+  // Closed and opened again, it is still read, and the clock does not start.
+  await summary.click()
+  await expect.poll(async () => (await firstAnswer(page)).letters).toBe(question)
+  await summary.click()
+  await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
+  await page.clock.runFor(30_000)
+  const reopened = await firstAnswer(page)
+  expect(reopened).toMatchObject({ stoppedBy: 'zone-empty', itemCredited: [[0, 1]] })
+  expect(reopened.credited).toBeCloseTo(read.credited, 6)
+  expect(reopened.readingTime).toBeCloseTo(read.readingTime, 6)
+
   expect(elsewhere).toEqual([])
   expect(problems).toEqual([])
 })
