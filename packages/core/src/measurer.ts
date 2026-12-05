@@ -24,7 +24,10 @@ const rescanDelay = 500
  * above half, so that one that stopped at exactly half is reported as it
  * moves on. In Chromium a box that only touches the edge of a clip counts as
  * intersecting at a ratio of 0, so a slide moved from in sight to beside it
- * crossed no threshold of 0. One just above 0 is crossed.
+ * crossed no threshold of 0. One just above 0 is crossed. The ratios are
+ * shares of the box's area, so a box wider than its space, or partly
+ * clipped from top to bottom, can come into sight or leave it at another
+ * ratio, and is then noticed only at the next measurement. A known limit.
  */
 const thresholds = [0.001, 0.5, 0.501]
 
@@ -33,7 +36,10 @@ const thresholds = [0.001, 0.5, 0.501]
  * and below it. Text that keeps its place sideways then keeps its ratio as
  * the window scrolls, so scrolling reports nothing, and Chromium can skip
  * the computation. The window's sides are kept, for text beside them is out
- * of sight.
+ * of sight. The margin does not quiet a box that scrolls on its own, the
+ * page's frame among them: the box clips what the observer sees, so text
+ * that scrolls across its edges is reported. Such text keeps its place
+ * sideways, so its reports agree with the latest measurement.
  */
 const rootMargin = '100000px 0px'
 
@@ -315,7 +321,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Measured again only where a report disagrees with the latest
     // measurement (ADR-0016). Reports come when a box crosses a threshold,
     // whether or not it showed then, and also at the start, and most say
-    // what the measurement found.
+    // what the measurement found. Those of text that scrolls across the
+    // edges of a box that scrolls on its own all do, which is why scrolling
+    // inside such a box is not followed.
     sight = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => moved(entry, view.sights.get(entry.target), view))) {

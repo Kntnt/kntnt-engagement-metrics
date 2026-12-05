@@ -40,12 +40,12 @@ export const overlap = (box: Box, [from, to]: Strip): number =>
  * around it that clips it sideways, as do the slides of a carousel that are
  * not shown, a panel that waits beside the window, and text moved off the
  * window for screen readers. More than half counts a slide in full or not
- * at all, for letters are spread over the height only. A box wider than the
- * space it is shown in is in sight when it fills more than half of that
- * space, so a paragraph wider than the window counts. A box with no width
- * has nothing to cut. A box entirely above the top of the page, or of the
- * page's frame's content, is out of sight too, for it can never be scrolled
- * to.
+ * at all, for the letters of text that wraps, as a slide's do, are spread
+ * over its height only. A box wider than the space it is shown in is in
+ * sight when it fills more than half of that space, so a paragraph wider
+ * than the window counts. A box with no width has nothing to cut. A box
+ * entirely above the top of the page, or of the page's frame's content, is
+ * out of sight too, for it can never be scrolled to.
  *
  * @param box - The box, in window coordinates.
  * @param visible - How much of its width lies inside the window and the
@@ -74,8 +74,11 @@ export const pageTop = ({ scrollY, frame }: Pick<View, 'scrollY' | 'frame'>): nu
 /**
  * Whether an intersection observer's report disagrees with the latest
  * measurement, so that the geometry must be measured again (ADR-0016). Most
- * reports come from boxes that kept their place sideways, and must not
- * lead to a measurement. Only the entry's own rects are read, never layout.
+ * reports come from boxes that kept their place sideways, such as text that
+ * scrolls across the edges of a box that scrolls on its own, or of the
+ * page's frame, which clips what the observer sees. They must not lead to a
+ * measurement, so scrolling inside such a box is not followed. Only the
+ * entry's own rects are read, never layout.
  *
  * Where some of the box shows from top to bottom, the observer's clips are
  * up to date, and the width of its intersection is what shows sideways.

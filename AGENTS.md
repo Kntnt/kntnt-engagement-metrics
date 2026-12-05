@@ -68,7 +68,7 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 1. **Zero runtime dependencies** in the core package. No exceptions.
 2. **Event-driven core (ADR-0006):** at most one timer, set for the next event. Credit real elapsed time. Plain browser APIs only.
 3. **No polyfills.** ES2022 syntax, and browsers from about the last two years (ADR-0005).
-4. **Named exports only.** No default exports anywhere.
+4. **Named exports only.** No default exports, except in a file that a tool loads by its default export, such as a Playwright config or reporter.
 5. **Private fields:** use `#` syntax, not the `private` keyword.
 6. **Passive event listeners:** all scroll/touch listeners must use `{ passive: true }`.
 7. **Layout reads** happen only in the batched geometry measurement and the covered-text check (`docs/algorithm.md`).

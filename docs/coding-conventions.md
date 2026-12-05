@@ -25,7 +25,7 @@ Biome enforces most style rules automatically. These are the project-specific co
 ### Exports
 
 - Each package has a single `index.ts` that re-exports the public API.
-- Use named exports only. No default exports.
+- Use named exports only. No default exports, except in a file that a tool loads by its default export: a Playwright config (`playwright.config.ts`) or reporter (`tests/budget/cpu-reporter.ts`).
 - Every public export must have a JSDoc comment.
 
 ### Types
