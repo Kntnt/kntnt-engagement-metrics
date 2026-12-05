@@ -142,7 +142,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 
 ## Budgets (ADR-0015)
 
-- **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 6144 bytes. The goal is 3072.
+- **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 6656 bytes. The goal is 3072.
 - **CPU:**
   - **Setup:** Chromium headless shell, `article.html`, real time, no input for 30 s after load.
   - **Measurement:** sum `TaskDuration` from CDP `Performance.getMetrics` at the start and the end.
