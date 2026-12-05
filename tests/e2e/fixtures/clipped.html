@@ -90,9 +90,10 @@
     <p id="clipped" style="overflow: hidden; border: 6px solid #ccc">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p>
   </template>
 
-  <!-- One line, clipped only sideways where it runs past its container. -->
+  <!-- One line that does not wrap, clipped sideways where it runs past the
+       box around it. -->
   <template id="sideways">
-    <div style="overflow: hidden"><p id="clipped" style="white-space: nowrap">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></div>
+    <div style="overflow: hidden; width: 300px"><p id="clipped" style="white-space: nowrap">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></div>
   </template>
 
   <!-- overflow: hidden on an inline element, where it clips nothing,
@@ -171,6 +172,46 @@
        than the line it is on. -->
   <template id="tight-link">
     <h2 id="clipped" style="overflow: hidden; line-height: 1"><a href="#">When the timetable changes</a></h2>
+  </template>
+
+  <!-- A line that does not wrap, cut short by its own clip with an
+       ellipsis. -->
+  <template id="ellipsis">
+    <p id="clipped" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 300px">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers are told by text message.</p>
+  </template>
+
+  <!-- The same line cut short by its own clip without an ellipsis. -->
+  <template id="clip">
+    <p id="clipped" style="white-space: nowrap; overflow: hidden; text-overflow: clip; width: 300px">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers are told by text message.</p>
+  </template>
+
+  <!-- A line that does not wrap, cut short with an ellipsis, in a box that
+       widens until the whole line fits. -->
+  <template id="widen">
+    <p id="clipped" class="fold" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 150px" data-open="width: auto">The ferry leaves the harbour at eleven and arrives a little after seven.</p>
+  </template>
+
+  <!-- A line that does not wrap in a box that scrolls on its own sideways. -->
+  <template id="scroll-sideways">
+    <p id="clipped" style="white-space: nowrap; overflow-x: auto; width: 300px">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers are told by text message.</p>
+  </template>
+
+  <!-- A paragraph that wraps and clips, holding an address wider than it,
+       which runs past its edge. -->
+  <template id="address">
+    <p id="clipped" style="overflow: hidden; width: 300px">Cabins are booked by writing to nightferrycabinbookings@harbourterminaloffice.com well before the crossing.</p>
+  </template>
+
+  <!-- A line that does not wrap in italics, in a box as wide as the line,
+       which its glyphs lean out of. -->
+  <template id="fits">
+    <p id="clipped" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: fit-content; font-style: italic">The night ferry's timetable for the staff</p>
+  </template>
+
+  <!-- A heading cut short with an ellipsis around its link, as Tailwind's
+       truncate class cuts it. The link's box runs on past the heading's. -->
+  <template id="truncate">
+    <h2 id="clipped" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 300px"><a href="#">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back to the harbour</a></h2>
   </template>
 
   <script>
