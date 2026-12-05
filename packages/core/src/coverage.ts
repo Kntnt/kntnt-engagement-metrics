@@ -1,5 +1,5 @@
 import type { Text } from './text.js'
-import type { Strip } from './zone.js'
+import { frameInWindow, type Strip, type View } from './zone.js'
 
 /** The distance between the points sampled down an element, in px. */
 const step = 20
@@ -20,18 +20,21 @@ const step = 20
  * This and the geometry batch are the only places that read layout.
  *
  * @param texts - The text, with geometry cached in document coordinates.
- * @param scrollY - The scroll position the geometry is read at.
+ * @param view - The window's place on the page, and the page's frame.
  * @param zone - The reading zone in window coordinates.
  * @returns Disjoint covered strips in window coordinates, sorted from the
  *   top. They stay valid while the page scrolls, because whatever covers
  *   text is almost always fixed to the window.
  */
-export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Strip): Strip[] {
+export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): Strip[] {
+  const { scrollY } = view
   const strips: Strip[] = []
   // A point outside the window hits nothing, so the centre line is clamped
-  // into it, and so is a point's height, to the window's last row of pixels.
+  // into it, and so is a point's height, to the window's last row of
+  // pixels, or the frame's where it ends higher (ADR-0016): below the
+  // frame, a point hits a bottom bar or whatever else lies there.
   const width = window.innerWidth - 1
-  const bottom = window.innerHeight - 1
+  const bottom = Math.min(window.innerHeight, frameInWindow(view)?.[1] ?? Infinity) - 1
   for (const { node, top, height, centerX } of texts) {
     const x = Math.min(Math.max(centerX, 0), width)
     const from = Math.max(top - scrollY, zone[0])
@@ -39,10 +42,11 @@ export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Str
     // Every 20 px from the top of the span is one strip, sampled in its
     // middle, 10 px down. The strips tile the span, so the last one is
     // shorter and sampled in its own middle: a line at the bottom of the
-    // span is not left untested. At the window's bottom edge that strip can
-    // be thinner than a pixel, as 767.94 to 768 is in a window 768 px high.
-    // Chromium rounds a point to whole pixels, so its middle would fall
-    // below the window and hit nothing, which marked it covered.
+    // span is not left untested. At the window's or the frame's bottom edge
+    // that strip can be thinner than a pixel, as 767.94 to 768 is in a window
+    // 768 px high. Chromium takes a point to the next whole pixel, so its
+    // middle would fall below the window and hit nothing, or below the frame
+    // and hit a bar, which marked it covered.
     for (let y = from; y < to; y += step) {
       const end = Math.min(y + step, to)
       if (!node.contains(document.elementFromPoint(x, Math.min((y + end) / 2, bottom))))

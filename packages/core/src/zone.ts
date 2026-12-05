@@ -11,6 +11,44 @@ import { type Interval, subtract } from './interval-set.js'
 export type Strip = [top: number, bottom: number]
 
 /**
+ * The page's frame (ADR-0016), where it has one: the part of the window in
+ * which it shows its content, from `top` to `bottom`. A fixed frame keeps
+ * its place in the window as the page scrolls, so its box is in window
+ * coordinates. Any other frame moves with the page, like its text, so its
+ * box is in document coordinates, as the text's positions are.
+ */
+export interface Frame {
+  readonly top: number
+  readonly bottom: number
+  readonly fixed: boolean
+}
+
+/** The window's place on the page, as of the latest measurement or scroll. */
+export interface View {
+  /** The current scroll position. */
+  scrollY: number
+  /** `innerHeight`. */
+  windowHeight: number
+  /** The largest scroll position the page allows. */
+  maxScroll: number
+  /** The page's frame, if it has one. */
+  frame?: Frame | undefined
+}
+
+/**
+ * The page's frame's box in window coordinates, where the page has a frame.
+ *
+ * @param view - The window's place on the page, and the page's frame.
+ * @returns `[top, bottom]`, or nothing if the page has no frame.
+ */
+export function frameInWindow({ frame, scrollY }: View): Strip | undefined {
+  if (!frame) return
+  // A frame that is not fixed moves with the page.
+  const shift = frame.fixed ? 0 : scrollY
+  return [frame.top - shift, frame.bottom - shift]
+}
+
+/**
  * The reading zone (ADR-0002): the band of the window between its top and
  * bottom shares, in window coordinates, as `[top, bottom]`.
  *
@@ -19,23 +57,24 @@ export type Strip = [top: number, bottom: number]
  * title at the very top, or the last lines at the very bottom, could never
  * enter the zone and be read.
  *
- * @param windowHeight - `innerHeight`.
+ * Where the page has a frame, the zone then ends at the frame's edges
+ * (ADR-0016). The frame clips nothing, so the boxes of its text run on past
+ * it, under a header or a bottom bar outside it, where the text cannot be
+ * seen. Cut to the frame, the zone holds none of that text, which is thus
+ * neither credited nor checked for covering.
+ *
+ * @param view - The window's place on the page, and the page's frame.
  * @param shares - `config.readingZone`: the zone's top and bottom as shares of the window's height.
- * @param scrollY - The current scroll position.
- * @param maxScroll - The largest scroll position the page allows.
- * @returns The zone in window coordinates.
+ * @returns The zone in window coordinates. Where the frame is out of the
+ *   window, it holds nothing, with its bottom at its top.
  */
-export function readingZone(
-  windowHeight: number,
-  [top, bottom]: readonly [number, number],
-  scrollY: number,
-  maxScroll: number,
-): Strip {
-  return [
-    scrollY <= 0 ? 0 : windowHeight * top,
-    // Scroll positions can be fractional and stop just short of maxScroll.
-    scrollY >= maxScroll - 1 ? windowHeight : windowHeight * bottom,
-  ]
+export function readingZone(view: View, [top, bottom]: readonly [number, number]): Strip {
+  const { windowHeight, scrollY, maxScroll } = view
+  const [from, to] = frameInWindow(view) ?? [-Infinity, Infinity]
+  const start = Math.max(from, scrollY <= 0 ? 0 : windowHeight * top)
+  // Scroll positions can be fractional and stop just short of maxScroll.
+  const end = Math.min(to, scrollY >= maxScroll - 1 ? windowHeight : windowHeight * bottom)
+  return [start, Math.max(start, end)]
 }
 
 /**

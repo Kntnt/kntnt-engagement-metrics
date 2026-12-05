@@ -1,6 +1,6 @@
 import { add, type Interval, length, subtract } from './interval-set.js'
 import type { Metrics, StoppedBy } from './types.js'
-import { readingZone, type Strip, uncovered, zoneIntervals } from './zone.js'
+import { readingZone, type Strip, uncovered, type View, zoneIntervals } from './zone.js'
 
 /** What the clock needs to know about one text element. */
 export interface ClockText {
@@ -29,8 +29,11 @@ export interface ClockText {
   available: Interval[]
 }
 
-/** Everything a settle needs from outside the clock, read by the measurer. */
-export interface Moment {
+/**
+ * Everything a settle needs from outside the clock, read by the measurer:
+ * the window's place on the page and the page's frame, and the rest below.
+ */
+export interface Moment extends View {
   /** `performance.now()`. */
   readonly now: number
   /** Letters per minute. */
@@ -45,9 +48,6 @@ export interface Moment {
   readonly present: boolean
   /** Until when a fast scroll stops the clock, in ms. */
   readonly fastScrollUntil: number
-  readonly scrollY: number
-  readonly windowHeight: number
-  readonly maxScroll: number
   /** Covered strips in window coordinates, from the latest covered-text check. */
   readonly covered: readonly Strip[]
 }
@@ -205,7 +205,7 @@ function credit(texts: ClockText[], budget: number): number {
 /** Recomputes everything that depends on where the page is now. */
 function refresh(clock: Clock, moment: Moment): void {
   const { scrollY, windowHeight } = moment
-  clock.zone = readingZone(windowHeight, moment.readingZone, scrollY, moment.maxScroll)
+  clock.zone = readingZone(moment, moment.readingZone)
   clock.available = 0
   // Both sides of the reading ratio count the same text, as rendered now
   // (ADR-0016), so it never exceeds 1. Text hidden after it was credited

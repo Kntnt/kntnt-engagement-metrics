@@ -1,12 +1,13 @@
 import { setLetters } from './clock.js'
 import type { Text } from './text.js'
-import type { Strip } from './zone.js'
+import type { Frame, Strip, View } from './zone.js'
 
-/** The window's place on the page, as of the latest measurement or scroll. */
-export interface View {
-  scrollY: number
-  windowHeight: number
-  maxScroll: number
+/**
+ * The window's place on the page, as of the latest measurement or scroll,
+ * with the page's frame as the element it is, whose size is watched too.
+ */
+export interface Measured extends View {
+  frame?: (Frame & { readonly node: Element }) | undefined
 }
 
 /**
@@ -24,9 +25,10 @@ export interface View {
  * two tab panels of the same height, is noticed only at the next measurement.
  *
  * @param texts - The text, whose geometry is cached on it in place.
- * @returns The window's place on the page, as of this measurement.
+ * @returns The window's place on the page, and the page's frame, as of this
+ *   measurement.
  */
-export function measure(texts: Text[]): View {
+export function measure(texts: Text[]): Measured {
   const scrollY = window.scrollY
   // Read again on every measurement: on phones the window's height changes
   // when the address bar shows or hides.
@@ -37,8 +39,8 @@ export function measure(texts: Text[]): View {
   // The page's frame clips nothing (ADR-0016). clipAround() stops at its
   // band, so the elements around it clip nothing either, while folds inside
   // it still clip.
-  const root = frame(texts, windowHeight)
-  if (root) clips.set(root, unclipped)
+  const node = frame(texts, windowHeight)
+  if (node) clips.set(node, unclipped)
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     // The box cut to the clips of the elements around it (ADR-0016), so that
@@ -74,7 +76,25 @@ export function measure(texts: Text[]): View {
     scrollY,
     windowHeight,
     maxScroll: Math.max(0, document.documentElement.scrollHeight - windowHeight),
+    frame: node && frameBox(node, scrollY),
   }
+}
+
+/**
+ * The part of the window in which the page's frame shows its content, which
+ * the reading zone is cut to (ADR-0016): its padding box, less a scrollbar
+ * along its bottom. A fixed frame keeps its place in the window as the page
+ * scrolls, so its box is kept in window coordinates. Any other moves with
+ * the page, like its text, so its box is kept in document coordinates.
+ *
+ * @param node - The page's frame.
+ * @param scrollY - The scroll position the geometry is read at.
+ * @returns The frame and its box.
+ */
+function frameBox(node: Element, scrollY: number): Frame & { node: Element } {
+  const fixed = getComputedStyle(node).position === 'fixed'
+  const top = node.getBoundingClientRect().top + node.clientTop + (fixed ? 0 : scrollY)
+  return { node, fixed, top, bottom: top + node.clientHeight }
 }
 
 /**

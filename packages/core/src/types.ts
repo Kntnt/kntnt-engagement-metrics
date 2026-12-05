@@ -89,7 +89,10 @@ export interface Inspection {
   readonly clock: 'running' | 'stopped'
   /** Why the clock is stopped, or null while it runs. */
   readonly stoppedBy: StoppedBy | null
-  /** The reading zone in window coordinates (px from the top of the window). */
+  /**
+   * The reading zone in window coordinates (px from the top of the window),
+   * cut to the page's frame where it has one (ADR-0016).
+   */
   readonly zone: { readonly top: number; readonly bottom: number }
   /** Covered strips in window coordinates. */
   readonly covered: ReadonlyArray<readonly [number, number]>

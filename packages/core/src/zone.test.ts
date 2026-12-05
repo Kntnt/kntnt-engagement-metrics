@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'bun:test'
-import { readingZone as exactZone, uncovered, zoneIntervals } from './zone.js'
+import { readingZone as exactZone, type Frame, uncovered, zoneIntervals } from './zone.js'
 
-// A share such as 0.1 leaves rounding noise in the last bits.
-const readingZone = (...args: Parameters<typeof exactZone>) =>
-  exactZone(...args).map((edge) => Math.round(edge * 1e9) / 1e9)
+/**
+ * The reading zone for a window `windowHeight` high, scrolled to `scrollY`
+ * of `maxScroll`, on a page with `frame` or without one. A share such as 0.1
+ * leaves rounding noise in the last bits, which is rounded away.
+ */
+const readingZone = (
+  windowHeight: number,
+  shares: readonly [number, number],
+  scrollY: number,
+  maxScroll: number,
+  frame?: Frame,
+) =>
+  exactZone({ windowHeight, scrollY, maxScroll, frame }, shares).map(
+    (edge) => Math.round(edge * 1e9) / 1e9,
+  )
 
 describe('readingZone', () => {
   // Scrolled into the middle of a long page, so neither edge applies.
@@ -28,6 +40,53 @@ describe('readingZone', () => {
 
   it('is the whole window on a page that cannot scroll', () => {
     expect(readingZone(1000, [0.1, 0.8], 0, 0)).toEqual([0, 1000])
+  })
+})
+
+// Where the page has a frame (ADR-0016), the zone ends at the frame's edges:
+// the text under a header or a bar outside the frame is out of it.
+describe('readingZone on a page with a frame', () => {
+  it('ends at the edges of an app shell between a header and a bottom bar', () => {
+    // An app shell: the window cannot scroll, so the usual zone is the whole
+    // window, 0–768, and the frame lies between a header 60 px high and a
+    // bottom bar 56 px high.
+    const shell: Frame = { top: 60, bottom: 712, fixed: true }
+    expect(readingZone(768, [0.1, 0.8], 0, 0, shell)).toEqual([60, 712])
+  })
+
+  it('keeps the usual zone where the frame reaches past it', () => {
+    // A smooth-scroll wrapper fills the window, scrolled into a long page.
+    const wrapper: Frame = { top: 0, bottom: 1000, fixed: true }
+    expect(readingZone(1000, [0.1, 0.8], 500, 2000, wrapper)).toEqual([100, 800])
+    // At the top of the page, the zone still reaches the window's top edge.
+    expect(readingZone(1000, [0.1, 0.8], 0, 2000, wrapper)).toEqual([0, 800])
+  })
+
+  it('reaches an edge of the window where the page cannot scroll further, and is then cut to the frame', () => {
+    // A fixed frame below a header 100 px high, in a window scrolled to the end.
+    const fixed: Frame = { top: 100, bottom: 950, fixed: true }
+    expect(readingZone(1000, [0.2, 0.8], 2000, 2000, fixed)).toEqual([200, 950])
+    expect(readingZone(1000, [0.05, 0.8], 0, 2000, fixed)).toEqual([100, 800])
+  })
+
+  it('keeps a fixed frame in its place in the window as the page scrolls', () => {
+    const fixed: Frame = { top: 60, bottom: 600, fixed: true }
+    expect(readingZone(1000, [0.1, 0.8], 300, 2000, fixed)).toEqual([100, 600])
+    expect(readingZone(1000, [0.1, 0.8], 900, 2000, fixed)).toEqual([100, 600])
+  })
+
+  it('moves a frame that is not fixed with the page, like its text', () => {
+    // The frame is 60–860 in the document, below a header 60 px high.
+    const moving: Frame = { top: 60, bottom: 860, fixed: false }
+    expect(readingZone(1000, [0.1, 0.8], 0, 2000, moving)).toEqual([60, 800])
+    // Scrolled 300 px down, the frame is 60 − 300 = −240 to 560 in the window.
+    expect(readingZone(1000, [0.1, 0.8], 300, 2000, moving)).toEqual([100, 560])
+  })
+
+  it('is empty, at no height, where the frame is out of the window', () => {
+    const moving: Frame = { top: 60, bottom: 860, fixed: false }
+    const [top, bottom] = readingZone(1000, [0.1, 0.8], 1500, 2000, moving)
+    expect(bottom).toBe(top)
   })
 })
 

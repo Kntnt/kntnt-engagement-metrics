@@ -31,6 +31,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
 - **`zone`:**
   - the band from its top to its bottom share for several window heights and zones;
   - the top edge at `scrollY = 0`, the bottom edge at `maxScroll`, and both on a page that cannot scroll;
+  - cut to the page's frame: an app shell's frame between bars, a fixed frame as the page scrolls, a frame that moves with the page, a frame scrolled out of the window, and no frame;
   - zone intervals of elements above, inside, across and below the zone;
   - covered strips subtracted;
   - available = zone minus credited.
@@ -134,6 +135,10 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | All the text in a fold with `max-height: 0; overflow: auto` | Not the frame: no letters count; no covered strip |
 | All the text in a wrapper with `overflow-x: hidden`, and in a clearfix with `overflow: auto`, inside a "Read more" preview | The wrapper never scrolls, so it is not the frame: only the letters in the preview's view count; no covered strip; the reading ratio and scroll depth reach 1 |
 | App shell, whose text runs on past the window's bottom from a top at a fraction of a pixel | No covered strip after load or after minutes idle, and no hit test once the text in the window is credited |
+| App shell with a header 60 px high and a bottom bar 56 px high inside the window | The zone is the frame's box; no covered strip; the text under the bars, also text scrolled under the header, earns nothing; once the text in the frame is credited, 2 idle minutes make no hit test |
+| App shell, its frame scrolled to each whole pixel from 0 to 200 and measured again | No covered strip at the frame's bottom edge, where a strip thinner than a pixel lies above the bottom bar |
+| App shell whose bottom bar collapses after load, and shows again | The zone reaches the frame's new bottom edge, and the text the bar hid is credited; shown again, the bar ends the zone again |
+| Frame that is not fixed, in a window that scrolls | The zone moves with the frame as the window scrolls, without a new measurement |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |

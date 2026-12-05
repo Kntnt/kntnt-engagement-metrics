@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
   box,
+  creditedIn,
   inspect,
   lettersIn,
   open,
@@ -115,6 +116,24 @@ const misplaced = (page: Page) =>
 /** The milestones reported so far, in the order they were reported. */
 const milestoneReports = async (page: Page) =>
   (await reports(page)).filter((report) => !report.startsWith('summary'))
+
+/**
+ * Counts the covered-text check's hit tests from now on, by wrapping
+ * `document.elementFromPoint`. hitTests() reads the count.
+ */
+const countHitTests = (page: Page) =>
+  page.evaluate(() => {
+    const counted = window as unknown as HitTests
+    const hitTest = document.elementFromPoint.bind(document)
+    counted.hitTests = 0
+    document.elementFromPoint = (x, y) => {
+      counted.hitTests++
+      return hitTest(x, y)
+    }
+  })
+
+/** The hit tests counted since countHitTests(). */
+const hitTests = (page: Page) => page.evaluate(() => (window as unknown as HitTests).hitTests)
 
 test('app shell: all the text counts, and idling credits only what the window shows', async ({
   page,
@@ -281,15 +300,145 @@ test("app shell: no sliver of text at the window's bottom edge is taken to be co
   const idle = await inspect(page)
   expect(idle.stoppedBy).toBe('zone-empty')
   expect(idle.covered).toEqual([])
-  await page.evaluate(() => {
-    const counted = window as unknown as HitTests
-    const hitTest = document.elementFromPoint.bind(document)
-    counted.hitTests = 0
-    document.elementFromPoint = (x, y) => {
-      counted.hitTests++
-      return hitTest(x, y)
-    }
-  })
+  await countHitTests(page)
   await page.clock.runFor(minutes(2))
-  expect(await page.evaluate(() => (window as unknown as HitTests).hitTests)).toBe(0)
+  expect(await hitTests(page)).toBe(0)
+})
+
+// app-shell.html puts the article in an app shell whose frame is shorter
+// than the window: a header 60 px high and a bottom bar 56 px high stay in
+// the window, and the frame between them is 768 − 60 − 56 = 652 px high,
+// from 60 to 712. Where the page has a frame, the reading zone ends at the
+// frame's edges (ADR-0016), so the text whose boxes run on past the frame,
+// under the bars, is neither credited nor checked for covering.
+
+/** app-shell.html's own script, as an app's would be. */
+interface Shell {
+  bar(show: boolean): void
+}
+
+/** The window's height, the header's and where the bottom bar starts, from app-shell.html's styles. */
+const height = 768
+const header = 60
+const bar = 712
+
+test('app shell with bars inside the window: the zone ends at the frame, and an idle page stops checking', async ({
+  page,
+}) => {
+  await open(page, 'app-shell')
+
+  // The window cannot scroll, so the usual zone is the whole window, and cut
+  // to the frame it ends at the bars. The check samples none of the text
+  // under the bottom bar, so it finds nothing covered.
+  const start = await inspect(page)
+  expect(start.zone.top).toBeCloseTo(header, 0)
+  expect(start.zone.bottom).toBeCloseTo(bar, 0)
+  expect(start.covered).toEqual([])
+  expect(await lettersIn(page, [bar, height])).toBeGreaterThan(0)
+
+  // Idle, the text in the frame is credited, and the text under the bottom
+  // bar earns nothing.
+  await page.clock.runFor(minutes(3))
+  const idle = await inspect(page)
+  expect(idle.stoppedBy).toBe('zone-empty')
+  expect(idle.covered).toEqual([])
+  expect(await creditedIn(page, [bar, height])).toBeLessThan(1)
+  expect(await creditedIn(page, [header, bar])).toBeCloseTo(await lettersIn(page, [header, bar]), 0)
+
+  // Once the text in the frame is credited, an idle page makes no hit tests.
+  await countHitTests(page)
+  await page.clock.runFor(minutes(2))
+  expect(await hitTests(page)).toBe(0)
+})
+
+test('app shell: text scrolled under the header inside the window earns nothing', async ({
+  page,
+}) => {
+  await open(page, 'app-shell')
+  // The visitor scrolls the frame, which the core does not follow, and the
+  // window's size event measures the text again where the frame shows it,
+  // some of it now under the header.
+  await page.evaluate(() => {
+    document.getElementById('frame')?.scrollTo(0, 400)
+    window.dispatchEvent(new Event('resize'))
+  })
+  const scrolled = await inspect(page)
+  expect(scrolled.zone.top).toBeCloseTo(header, 0)
+  expect(scrolled.covered).toEqual([])
+  expect(await lettersIn(page, [0, header])).toBeGreaterThan(0)
+
+  await page.clock.runFor(minutes(3))
+  expect((await inspect(page)).covered).toEqual([])
+  expect(await creditedIn(page, [0, header])).toBeLessThan(1)
+  expect(await creditedIn(page, [bar, height])).toBeLessThan(1)
+  expect(await creditedIn(page, [header, bar])).toBeCloseTo(await lettersIn(page, [header, bar]), 0)
+})
+
+test("app shell: no sliver of text at the frame's bottom edge is taken to be covered", async ({
+  page,
+}) => {
+  await open(page, 'app-shell')
+  // Wherever the frame is scrolled to, the text runs on past its bottom edge
+  // from a top at some fraction of a pixel, so the last 20 px strip that the
+  // covered-text check samples there can be thinner than a pixel, with the
+  // bottom bar right below it.
+  const found: string[] = []
+  for (let y = 0; y <= 200; y++) {
+    await page.evaluate((y) => {
+      document.getElementById('frame')?.scrollTo(0, y)
+      window.dispatchEvent(new Event('resize'))
+    }, y)
+    const { covered } = await inspect(page)
+    if (covered.length) found.push(`${y}: ${JSON.stringify(covered)}`)
+  }
+  expect(found).toEqual([])
+})
+
+test("app shell: when the bottom bar collapses, the zone reaches the frame's new bottom edge", async ({
+  page,
+}) => {
+  await open(page, 'app-shell')
+  expect((await inspect(page)).zone.bottom).toBeCloseTo(bar, 0)
+
+  // The bar collapses, which resizes the frame but not the text or the
+  // document, and the frame now reaches the window's bottom edge.
+  await page.evaluate(() => (window as unknown as Shell).bar(false))
+  await expect.poll(async () => (await inspect(page)).zone.bottom).toBeCloseTo(height, 0)
+
+  // The text that the bar hid is read too.
+  await page.clock.runFor(minutes(3))
+  expect(await creditedIn(page, [bar, height])).toBeCloseTo(await lettersIn(page, [bar, height]), 0)
+
+  // Shown again, the bar ends the zone again.
+  await page.evaluate(() => (window as unknown as Shell).bar(true))
+  await expect.poll(async () => (await inspect(page)).zone.bottom).toBeCloseTo(bar, 0)
+})
+
+test('a frame that is not fixed, in a window that scrolls, moves the zone with it', async ({
+  page,
+}) => {
+  // The header, the frame at 80 % of the window's height, 614.4 px, the
+  // bottom bar and a footer follow one another down the page, so the frame
+  // is 60 to 674.4 in the document.
+  await open(page, 'app-shell', { query: { case: 'scrolling-window' } })
+  const frameBottom = header + 0.8 * height
+
+  // At the top, the zone reaches the window's top edge and is cut to the
+  // frame below the header. Its bottom, at 80 % of the window, is above the
+  // frame's.
+  const top = await inspect(page)
+  expect(top.zone.top).toBeCloseTo(header, 0)
+  expect(top.zone.bottom).toBeCloseTo(0.8 * height, 0)
+
+  // Scrolled down, the frame moves up with the page, and the zone ends at
+  // the frame's bottom, wherever the window is. Nothing is measured again
+  // in between: the frame's box follows the scroll. Within a pixel, for the
+  // frame's height is read in whole pixels.
+  for (const y of [200, 400]) {
+    await scrollTo(page, y)
+    expect(Math.abs((await box(page, '#frame'))[1] - (frameBottom - y))).toBeLessThan(1)
+    const { zone } = await inspect(page)
+    expect(zone.top).toBeCloseTo(0.1 * height, 0)
+    expect(Math.abs(zone.bottom - (frameBottom - y))).toBeLessThan(1)
+  }
 })

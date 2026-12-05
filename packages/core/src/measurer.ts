@@ -1,7 +1,7 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { coveredStrips } from './coverage.js'
-import { measure, type View } from './geometry.js'
+import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
@@ -54,12 +54,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // can cancel the wait.
   let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
+  // The page's frame whose size the observer watches, if any.
+  let framed: Element | undefined
   let presence: Presence | undefined
   let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
-  let view: View = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
+  let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
@@ -100,11 +102,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // with remeasure, which catches up on any change in between.
     if (visible && flags & remeasure) {
       view = measure(clock.texts)
+      follow()
       settle(clock, moment())
     }
     if (visible && checkNow(flags, now)) {
       checked = now
-      covered = coveredStrips(clock.texts, view.scrollY, clock.zone)
+      covered = coveredStrips(clock.texts, view, clock.zone)
       settle(clock, moment())
     }
     const current = metrics(clock)
@@ -192,15 +195,33 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
-   * Observes the sizes of the document, the text root and the text, so that
-   * anything that can move the text re-measures it. With config.observe, it
-   * also watches the text root for added text.
+   * Observes the size of the page's frame as of the latest measurement too,
+   * so that a bar that appears or collapses, resizing the frame but not the
+   * text, re-measures the frame's box, which the reading zone ends at
+   * (ADR-0016). A frame is observed only when it is new: observing an
+   * element again reports its size again, which would measure again without
+   * end.
+   */
+  const follow = () => {
+    const node = view.frame?.node
+    if (!node || node === framed) return
+    framed = node
+    observer?.observe(node)
+  }
+
+  /**
+   * Observes the sizes of the document, the text root, the text and the
+   * page's frame, so that anything that can move the text or the frame
+   * re-measures it. With config.observe, it also watches the text root for
+   * added text.
    */
   const watch = (root: Element) => {
     observer?.disconnect()
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
+    framed = undefined
+    follow()
     mutations?.disconnect()
     if (!settings.observe) return
     // Debounced, so that a burst of changes, such as a list rendered item by
@@ -263,9 +284,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
     observer = new ResizeObserver(() => update(remeasure))
+    // Measured before watching, which watches the frame it finds.
+    view = measure(texts)
     watch(root)
     document.fonts?.ready.then(() => update(remeasure))
-    view = measure(texts)
     covered = []
     checked = Number.NEGATIVE_INFINITY
     rescanAt = Number.POSITIVE_INFINITY
