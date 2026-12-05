@@ -17,6 +17,9 @@ export const scenarios = [
   'app shell',
 ] as const
 
+/** A scenario's name, which is also its test's title. */
+export type Name = (typeof scenarios)[number]
+
 /**
  * The type of the annotation in which cpu.spec.ts records each scenario's
  * row, as JSON, for cpu-reporter.ts to gather.
@@ -35,7 +38,7 @@ export interface Runs {
 
 /** One scenario's row in the table. */
 export interface Row {
-  readonly scenario: string
+  readonly scenario: Name
   /** Median milliseconds with the library. */
   readonly withLibrary: number
   /** Median milliseconds without it. */
@@ -51,8 +54,13 @@ export interface Row {
 /**
  * Sums up a scenario's runs. The difference is that of the two medians, so
  * that the row's figures add up as printed.
+ *
+ * @param scenario - The scenario's name.
+ * @param runs - Milliseconds of task time in each run, with and without the library.
+ * @param limit - Milliseconds the difference may reach, if #41 has set a limit.
+ * @returns The scenario's row in the table.
  */
-export function row(scenario: string, runs: Runs, limit: number | null = null): Row {
+export function row(scenario: Name, runs: Runs, limit: number | null = null): Row {
   const withLibrary = median(runs.withLibrary)
   const withoutLibrary = median(runs.withoutLibrary)
   return {
@@ -69,6 +77,9 @@ export function row(scenario: string, runs: Runs, limit: number | null = null): 
  * The middle value of the runs, or the mean of the two middle values when
  * the number is even. A median rather than a mean, so that one run slowed
  * by something else on the machine does not move the figure.
+ *
+ * @param values - Milliseconds of task time in each run, in any order.
+ * @returns The median, or NaN when there are no runs.
  */
 export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
@@ -81,8 +92,12 @@ export function median(values: readonly number[]): number {
 /**
  * The scenarios without a row, which a CI job that failed before it
  * measured them leaves out.
+ *
+ * @param rows - The rows gathered so far.
+ * @param order - The scenarios that should have a row, in the table's order.
+ * @returns The scenarios in `order` that have none, in that order.
  */
-export function unmeasured(rows: readonly Row[], order: readonly string[] = scenarios): string[] {
+export function unmeasured(rows: readonly Row[], order: readonly Name[] = scenarios): Name[] {
   return order.filter((scenario) => !rows.some((row) => row.scenario === scenario))
 }
 
@@ -120,7 +135,7 @@ const columns: readonly Column[] = [
  * @param order - The scenarios' order, which the table follows.
  * @returns The table, a line for the headings, one for the alignment, and one per row.
  */
-export function table(rows: readonly Row[], order: readonly string[] = scenarios): string {
+export function table(rows: readonly Row[], order: readonly Name[] = scenarios): string {
   const rank = (row: Row) => order.indexOf(row.scenario)
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b))
   const cells = sorted.map((row) => columns.map((column) => column.cell(row)))

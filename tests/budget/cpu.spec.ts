@@ -1,6 +1,6 @@
 import { type Browser, type CDPSession, expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
-import { row, rowAnnotation, type scenarios } from './table.js'
+import { type Name, row, rowAnnotation } from './table.js'
 
 /**
  * The CPU budget (ADR-0015, docs/testing-strategy.md). Each scenario is the
@@ -18,9 +18,6 @@ import { row, rowAnnotation, type scenarios } from './table.js'
  * limit is a goal: when it fails, finish the change and report the figures
  * on #41. Do not optimise on the side, and do not raise the limit.
  */
-
-/** A scenario's name, which is also its test's title. */
-type Name = (typeof scenarios)[number]
 
 interface Scenario {
   readonly name: Name
@@ -43,11 +40,12 @@ interface Scenario {
 /** The window the tests use everywhere. */
 const viewport = { width: 1024, height: 768 }
 
-/** The page's measurer, which the core's script tag created. */
-interface Measured {
+/** The window's global with the page's measurer, which the core's script tag created. */
+interface CoreGlobal {
   KntntEngagementMetrics?: { measurer: { isRunning: boolean; inspect(): Inspection } }
 }
 
+/** A span with no input that lasts `ms` milliseconds, in real time. */
 const wait = (ms: number) => (page: Page) => page.waitForTimeout(ms)
 
 /**
@@ -93,10 +91,10 @@ const fling = (page: Page) =>
 /** Why the measurer's clock is stopped, or null while it runs. */
 const stoppedBy = (page: Page) =>
   page.evaluate(
-    () => (window as Measured).KntntEngagementMetrics?.measurer.inspect().stoppedBy ?? null,
+    () => (window as CoreGlobal).KntntEngagementMetrics?.measurer.inspect().stoppedBy ?? null,
   )
 
-const all: readonly Scenario[] = [
+const budgetScenarios: readonly Scenario[] = [
   {
     // Finding the text, counting letters, the geometry measured at load and
     // the first covered-text check.
@@ -148,21 +146,39 @@ const all: readonly Scenario[] = [
   },
 ]
 
-/** Seconds of main-thread task time since Performance.enable. */
+/**
+ * Seconds of main-thread task time since Performance.enable.
+ *
+ * @param cdp - A CDP session on the page, with Performance enabled.
+ * @returns The sum of TaskDuration so far.
+ */
 async function taskDuration(cdp: CDPSession): Promise<number> {
   const { metrics } = await cdp.send('Performance.getMetrics')
   return metrics.find((metric) => metric.name === 'TaskDuration')?.value ?? Number.NaN
 }
 
-/** Checks that the library runs on the page, or that it does not. */
+/**
+ * Checks that the library runs on the page, or that it does not.
+ *
+ * @param page - The page.
+ * @param library - Whether the library should run on it.
+ */
 async function expectRunning(page: Page, library: boolean): Promise<void> {
   const running = await page.evaluate(
-    () => (window as Measured).KntntEngagementMetrics?.measurer.isRunning ?? false,
+    () => (window as CoreGlobal).KntntEngagementMetrics?.measurer.isRunning ?? false,
   )
   expect(running, 'whether the library runs').toBe(library)
 }
 
-/** Milliseconds of main-thread CPU over one run of the scenario. */
+/**
+ * Milliseconds of main-thread CPU over one run of the scenario.
+ *
+ * @param browser - The browser, in which the run gets a context of its own.
+ * @param baseURL - The test server's address.
+ * @param scenario - The scenario.
+ * @param library - Whether the run is with the library or without it.
+ * @returns The task time over the scenario's measured span.
+ */
 async function cpu(
   browser: Browser,
   baseURL: string,
@@ -203,9 +219,10 @@ async function cpu(
   }
 }
 
-const ms = (values: readonly number[]) => values.map((value) => value.toFixed(1)).join(', ')
+/** Milliseconds of each run, as a list to print. */
+const listRuns = (values: readonly number[]) => values.map((value) => value.toFixed(1)).join(', ')
 
-for (const scenario of all) {
+for (const scenario of budgetScenarios) {
   test(scenario.name, async ({ browser, baseURL }) => {
     const runs = { withLibrary: [] as number[], withoutLibrary: [] as number[] }
     for (let run = 0; run < scenario.runs; run++) {
@@ -220,7 +237,7 @@ for (const scenario of all) {
       `${scenario.limit === undefined ? '' : ` (limit ${scenario.limit})`}, ` +
       `median of ${figures.runs} runs each.`
     console.log(
-      `${summary} Runs with the library: ${ms(runs.withLibrary)}; without: ${ms(runs.withoutLibrary)}.`,
+      `${summary} Runs with the library: ${listRuns(runs.withLibrary)}; without: ${listRuns(runs.withoutLibrary)}.`,
     )
     test
       .info()
