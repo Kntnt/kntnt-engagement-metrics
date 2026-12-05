@@ -13,10 +13,16 @@ const step = 20
  * It asks the browser which element is on top at points down the centre
  * line of the part of each text element in the zone that shows sideways,
  * one point in the middle of every 20 px of the element's span inside the
- * zone. Where the answer is neither the element nor something inside it,
- * that strip is covered. A few dozen hit tests find every case the
- * maintainer named; layers that let the pointer through, and covering that
- * leaves the centre line free, are accepted misses.
+ * zone. Where the answer is neither the element, something inside it, nor
+ * an element around it, that strip is covered. A few dozen hit tests find
+ * every case the maintainer named. Accepted misses: covers that let the
+ * pointer through (`pointer-events: none`), such as a fade over the end of
+ * a text; covers that are a pseudo-element of an element around the text,
+ * such as `article::after`, which hit as that element; and covering that
+ * leaves the centre line free. Text that lets the pointer through itself
+ * is hit through to an element around it, and counts as visible, but over
+ * a layer that can be hit and is not around it, such as a background fixed
+ * behind the page, it is still taken to be covered (#39).
  *
  * This and the geometry batch are the only places that read layout.
  *
@@ -58,12 +64,24 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
     // and hit a bar, which marked it covered.
     for (let y = from; y < to; y += step) {
       const end = Math.min(y + step, to)
-      if (!node.contains(document.elementFromPoint(x, Math.min((y + end) / 2, bottom))))
+      if (!visible(node, document.elementFromPoint(x, Math.min((y + end) / 2, bottom))))
         strips.push([y, end])
     }
   }
   return merge(strips)
 }
+
+/**
+ * Whether a point in a text element is visible, from what the hit test found
+ * there: the element, something inside it, or an element around it (ADR-0003).
+ * The hit test skips an element with `pointer-events: none` or under
+ * `visibility: hidden`, and finds what lies under it. For such text that is
+ * an element around it, and then nothing that can be hit lies over the text.
+ * A header, a banner or a pop-up is not around the text, so it still covers
+ * it, and so does no element at all, as below the window.
+ */
+const visible = (node: Element, hit: Element | null): boolean =>
+  !!hit && (node.contains(hit) || hit.contains(node))
 
 /** Sorts strips from the top and merges those that touch or overlap. */
 function merge(strips: Strip[]): Strip[] {

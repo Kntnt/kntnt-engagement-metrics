@@ -9,13 +9,17 @@ import type { View } from './zone.js'
 // is tested in Playwright. Each text element's box sideways is what
 // getBoundingClientRect() gives when the check runs.
 
-/** An element on the fake page and its box in window coordinates, `[top, bottom)`. */
-type Box = [node: Element, top: number, bottom: number]
+/**
+ * An element on the fake page and its box in window coordinates,
+ * `[top, bottom)`. A box with no element is where the hit test finds none.
+ */
+type Box = [node: Element | null, top: number, bottom: number]
 
 let boxes: Box[]
 const hit = mock((_x: number, y: number): Element | null => {
   // The first box that holds the point is on top.
-  return boxes.find(([, top, bottom]) => y >= top && y < bottom)?.[0] ?? document.body
+  const box = boxes.find(([, top, bottom]) => y >= top && y < bottom)
+  return box ? box[0] : document.body
 })
 
 /** Each element's left and width in the window, as getBoundingClientRect() gives them. */
@@ -103,6 +107,31 @@ describe('coveredStrips', () => {
     const link = paragraph.node.appendChild(document.createElement('a'))
     boxes.unshift([link, 150, 170])
     expect(coveredStrips([paragraph], view, whole)).toEqual([])
+  })
+
+  it('counts a point on an element around the text as visible, as under pointer-events: none', () => {
+    // The hit test skips text with pointer-events: none, or under
+    // visibility: hidden, and finds what lies under it: the article around
+    // it, or the body.
+    const article = element('article')
+    const paragraph = text(100, 300)
+    article.appendChild(paragraph.node)
+    boxes.unshift([article, 100, 200])
+    boxes.unshift([document.body, 200, 300])
+    expect(coveredStrips([paragraph], view, whole)).toEqual([])
+  })
+
+  it('still finds a cover over text the hit test skips, for it is not around the text', () => {
+    const paragraph = text(100, 300)
+    boxes.unshift([document.body, 100, 300])
+    cover(100, 160)
+    expect(coveredStrips([paragraph], view, whole)).toEqual([[100, 160]])
+  })
+
+  it('counts a point that hits no element at all as covered', () => {
+    const paragraph = text(100, 300)
+    boxes.unshift([null, 100, 200])
+    expect(coveredStrips([paragraph], view, whole)).toEqual([[100, 200]])
   })
 
   it('merges the covered strips of adjacent elements into one', () => {
