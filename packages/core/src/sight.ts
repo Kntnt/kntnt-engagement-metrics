@@ -1,4 +1,4 @@
-import type { Strip, View } from './zone.js'
+import { intersect, type Strip, type View } from './zone.js'
 
 /**
  * Whether a text element or a part was in sight sideways at the latest
@@ -21,8 +21,16 @@ export interface Sight {
   readonly shows: boolean
 }
 
-/** A box in window coordinates, as `getBoundingClientRect()` and the observer give it. */
-type Box = Pick<DOMRectReadOnly, 'left' | 'right' | 'width' | 'bottom'>
+/**
+ * A box in window coordinates, as `getBoundingClientRect()` and the
+ * observer give it: only what the rule on sight reads.
+ */
+interface Box {
+  readonly left: number
+  readonly right: number
+  readonly width: number
+  readonly bottom: number
+}
 
 /**
  * How much of a box's width lies inside a space.
@@ -33,6 +41,24 @@ type Box = Pick<DOMRectReadOnly, 'left' | 'right' | 'width' | 'bottom'>
  */
 export const overlap = (box: Box, [from, to]: Strip): number =>
   Math.min(box.right, to) - Math.max(box.left, from)
+
+/**
+ * Whether a box is in sight, and the space it is shown in, as the geometry
+ * batch notes it for the intersection observer (ADR-0016). Its space is the
+ * window cut to the boxes around it that clip it sideways.
+ *
+ * @param box - The box, in window coordinates.
+ * @param clip - `[left, right]` that the boxes around it that clip it
+ *   sideways leave, unbounded where none does.
+ * @param width - The window's width.
+ * @param top - The top of the page, in window coordinates.
+ * @returns The box's sight.
+ */
+export function sightOf(box: Box, clip: Strip, width: number, top: number): Sight {
+  const space = intersect(clip, [0, width])
+  const size = Math.min(width, clip[1] - clip[0])
+  return { space, size, shows: inSight(box, overlap(box, space), size, top) }
+}
 
 /**
  * Whether a box is in sight (ADR-0016). It is out of sight sideways when no
@@ -93,7 +119,7 @@ export const pageTop = ({ scrollY, frame }: Pick<View, 'scrollY' | 'frame'>): nu
  * @param view - The window's place on the page, and the page's frame.
  * @returns True if the box has come into sight or left it since.
  */
-export function moved(
+export function sightChanged(
   { boundingClientRect: box, intersectionRect: seen }: IntersectionObserverEntry,
   sight: Sight | undefined,
   view: View,

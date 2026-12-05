@@ -33,7 +33,7 @@ export interface ClockText {
  * Everything a settle needs from outside the clock, read by the measurer:
  * the window's place on the page and the page's frame, and the rest below.
  */
-export interface Moment extends View {
+export interface Moment extends Readonly<View> {
   /** `performance.now()`. */
   readonly now: number
   /** Letters per minute. */

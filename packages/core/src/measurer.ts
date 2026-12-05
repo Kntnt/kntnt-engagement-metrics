@@ -5,7 +5,7 @@ import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
-import { moved } from './sight.js'
+import { sightChanged } from './sight.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -84,7 +84,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // change in size, as a slide or a panel moved by a transform does.
   let sight: IntersectionObserver | undefined
   // The page's frame whose size the observer watches, if any.
-  let framed: Element | undefined
+  let watchedFrame: Element | undefined
   let presence: Presence | undefined
   let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
@@ -233,8 +233,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const follow = () => {
     const node = view.frame?.node
-    if (!node || node === framed) return
-    framed = node
+    if (!node || node === watchedFrame) return
+    watchedFrame = node
     observer?.observe(node)
   }
 
@@ -254,7 +254,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     for (const text of clock.texts) {
       for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
     }
-    framed = undefined
+    watchedFrame = undefined
     follow()
     mutations?.disconnect()
     if (!settings.observe) return
@@ -326,7 +326,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // inside such a box is not followed.
     sight = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => moved(entry, view.sights.get(entry.target), view))) {
+        if (entries.some((entry) => sightChanged(entry, view.sights.get(entry.target), view))) {
           update(remeasure)
         }
       },

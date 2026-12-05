@@ -1,14 +1,27 @@
 import { type Interval, subtract } from './interval-set.js'
 
 /**
- * A strip of the window, `[top, bottom]` in px from the window's top (window
- * coordinates): the reading zone, a strip of covered text, or the band that
- * the clips around an element leave rendered, which may be unbounded. It is not an
- * `Interval`, which holds shares of one element's height from 0 to 1, and it
- * never goes through the interval-set functions, which would clamp it to
- * 0–1: `uncovered()` turns strips into an element's shares first.
+ * A strip of the window along one axis, `[start, end]` in px (window
+ * coordinates). From top to bottom it is `[top, bottom]`, from the window's
+ * top: the reading zone, a strip of covered text, or what the clips around
+ * an element leave rendered, which may be unbounded. Sideways it is
+ * `[left, right]`, from the window's left edge: what the clips around an
+ * element leave, or the part of a box that shows. It is not an `Interval`,
+ * which holds shares of one element's height from 0 to 1, and it never goes
+ * through the interval-set functions, which would clamp it to 0–1:
+ * `uncovered()` turns strips into an element's shares first.
  */
-export type Strip = [top: number, bottom: number]
+export type Strip = [start: number, end: number]
+
+/**
+ * The part of the window that two strips along the same axis both hold.
+ *
+ * @param a - A strip.
+ * @param b - Another strip.
+ * @returns Their common part, which holds nothing if its start is not
+ *   before its end.
+ */
+export const intersect = (a: Strip, b: Strip): Strip => [Math.max(a[0], b[0]), Math.min(a[1], b[1])]
 
 /**
  * The page's frame (ADR-0016), where it has one: the part of the window in

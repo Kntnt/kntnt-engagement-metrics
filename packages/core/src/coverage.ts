@@ -1,4 +1,4 @@
-import { shownSideways } from './geometry.js'
+import { shownSideways } from './clip.js'
 import type { Text } from './text.js'
 import { frameInWindow, type Strip, type View } from './zone.js'
 
@@ -51,9 +51,9 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
     // text may have moved sideways since the geometry was measured, as a
     // panel that slides in does (ADR-0016). A box that no longer shows at
     // all is out of date, not covered, and gives no strip.
-    const [left, shown] = shownSideways(node, clips)
-    if (!shown) continue
-    const x = Math.min(left + shown / 2, width)
+    const [left, right] = shownSideways(node, clips)
+    if (right <= left) continue
+    const x = Math.min((left + right) / 2, width)
     // Every 20 px from the top of the span is one strip, sampled in its
     // middle, 10 px down. The strips tile the span, so the last one is
     // shorter and sampled in its own middle: a line at the bottom of the
@@ -79,6 +79,10 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
  * an element around it, and then nothing that can be hit lies over the text.
  * A header, a banner or a pop-up is not around the text, so it still covers
  * it, and so does no element at all, as below the window.
+ *
+ * @param node - The text element.
+ * @param hit - What the hit test found at the point, if anything.
+ * @returns Whether the point is visible.
  */
 const visible = (node: Element, hit: Element | null): boolean =>
   !!hit && (node.contains(hit) || hit.contains(node))
