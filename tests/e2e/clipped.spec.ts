@@ -247,6 +247,12 @@ for (const { name, how } of [
   { name: 'inline', how: 'text in an inline element with overflow: hidden' },
   { name: 'contents', how: 'text in an element with display: contents and overflow: hidden' },
   { name: 'bordered', how: 'text in a bordered paragraph whose overflow: hidden cuts nothing' },
+  // The glyphs run past a line box with a tight line height, and in Chromium
+  // they count in a box's scroll height and make an inline box taller than
+  // its line. A clip that cuts away only that, less than half a line, cuts
+  // nothing.
+  { name: 'tight-text', how: 'a heading that clips its own text at a tight line height' },
+  { name: 'tight-link', how: 'a link in a heading that clips it at a tight line height' },
 ]) {
   test(`${how} counts all its letters`, async ({ page }) => {
     await openCase(page, name)
@@ -260,6 +266,46 @@ for (const { name, how } of [
     expect(credited.letters.credited).toBeCloseTo(shown + all, 6)
   })
 }
+
+// Text for screen readers only is hidden from the eye, and the metrics model
+// a sighted reader (ADR-0016). The usual class clips it to a box of 1 px.
+
+test('text for screen readers only inside a paragraph does not count', async ({ page }) => {
+  await openCase(page, 'sr-part')
+  await record(page)
+  const shown = await shownText(page)
+  // The paragraph's letters that the eye sees.
+  const visible = (await letters(page, '#clipped')) - (await letters(page, '#clipped .sr-only'))
+
+  await page.clock.runFor(minutes(1))
+  const credited = await inspect(page)
+  expect(item(credited, 'clipped')?.letters).toBe(visible)
+  expect(credited.stoppedBy).toBe('zone-empty')
+  expect(credited.covered).toEqual([])
+  expect(credited.letters.total).toBe(shown + visible)
+  expect(credited.metrics.readingRatio).toBe(1)
+  expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown + visible), 6)
+  expect(await ratioReports(page)).toEqual(ratioMilestones)
+})
+
+test('a paragraph for screen readers only has no letters, and covers nothing', async ({ page }) => {
+  await openCase(page, 'sr-element')
+  await record(page)
+  const shown = await shownText(page)
+
+  // Its box of 1 px could never be credited: it is too low for the
+  // covered-text check to hit, so it would be marked covered and hold the
+  // reading ratio below 1.
+  await page.clock.runFor(minutes(1))
+  const credited = await inspect(page)
+  expect(item(credited, 'clipped')?.letters).toBe(0)
+  expect(credited.stoppedBy).toBe('zone-empty')
+  expect(credited.covered).toEqual([])
+  expect(credited.letters.total).toBe(shown)
+  expect(credited.metrics.readingRatio).toBe(1)
+  expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown), 6)
+  expect(await ratioReports(page)).toEqual(ratioMilestones)
+})
 
 for (const style of [
   'html { height: 100%; overflow: hidden }',

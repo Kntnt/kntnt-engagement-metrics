@@ -42,12 +42,14 @@ export function measure(texts: Text[]): View {
     const [top, height] = cut(rect.top, rect.height, clipAround(text.node, clips))
     // The letters were counted once per part when the text was found, so
     // only how much of each part is rendered is decided again. An element
-    // with no height counts as not rendered (ADR-0016): the visitor cannot
-    // see text folded to nothing, and with no height it is never in the
-    // zone, so it could never be credited and would hold the reading ratio
+    // at most 1 px high counts as not rendered (ADR-0016). The visitor
+    // cannot see text folded to nothing, or clipped to the box of 1 px that
+    // hides text for screen readers only. With no height it is never in the
+    // zone, and the covered-text check cannot hit a box of 1 px, so its
+    // letters could never be credited and would hold the reading ratio
     // below 1.
     let letters = 0
-    if (height)
+    if (height > 1)
       for (const [part, count] of text.parts) letters += count * renderedShare(part, clips)
     // Whole letters, as the parts were counted in. A share that layout
     // leaves a hair off 1, or that moves by a fraction of a pixel between
@@ -134,7 +136,19 @@ function renderedShare(part: Element, clips: Map<Element, Strip>): number {
     top -= holder.scrollTop
     height = holder.scrollHeight
   }
-  return height ? cut(top, height, clip)[1] / height : 1
+  if (!height) return 1
+  const shown = cut(top, height, clip)[1]
+  // Text shown over at most 1 px cannot be read, as in measure(). The usual
+  // class that hides text for screen readers only clips it to a box of 1 px,
+  // and the share that pixel leaves of a long text would round to a letter.
+  if (shown <= 1) return 0
+  // A clip that cuts away less than half a line cuts nothing. With a tight
+  // line height the glyphs run past the line box, and Chromium counts them
+  // in the scroll height and makes an inline box taller than its line, so a
+  // heading that clips its own text would lose letters to its own glyphs.
+  // A hidden line is about a font size high, and that overhang is less than
+  // half of it.
+  return height - shown < Number.parseFloat(style.fontSize) / 2 ? 1 : shown / height
 }
 
 /**

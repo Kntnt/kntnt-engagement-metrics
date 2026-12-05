@@ -85,7 +85,7 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`dynamic.html`:** text appended after load, an accordion, and a fake single-page-app view change that calls `reset()`;
 - **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text;
 - **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it, and a paragraph folded to height 0 until the page unfolds it. It fits in the window, also with both shown.
-- **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, a line clipped only sideways, and `overflow: hidden` on an inline element and on one with `display: contents`. It fits in the window, also with the case opened.
+- **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, a line clipped only sideways, `overflow: hidden` on an inline element and on one with `display: contents`, a heading that clips its own text at a tight line height, also with its text in a link, and text for screen readers only, as a span in a paragraph and as a paragraph of its own. It fits in the window, also with the case opened.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -113,6 +113,9 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Folded text opened, credited, folded and opened again | Credited once opened; folded again, the ratio stays 1; opened again, nothing more is credited, and the clock does not run for it |
 | "Read more" preview, and a paragraph cut by its own `-webkit-line-clamp` or `max-height` | About the letters of the lines shown count, measured letter by letter, and are credited; the text after it is not covered; the preview opened lowers the ratio, which returns to 1 with no milestone twice |
 | Text clipped only sideways, and `overflow: hidden` on an inline element or one with `display: contents` | All its letters count |
+| Heading that clips its own text with `overflow: hidden` at a tight line height, also with its text in a link | All its letters count |
+| Text for screen readers only, as a span in a paragraph | Only the paragraph's visible letters count; the reading ratio reaches 1 |
+| Text for screen readers only, as a paragraph of its own | It has no letters and no covered strip; the reading ratio reaches 1 with every reading ratio milestone |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |

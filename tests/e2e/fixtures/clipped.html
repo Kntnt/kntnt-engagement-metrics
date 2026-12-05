@@ -9,6 +9,9 @@
     body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
     main { max-width: 680px; margin: 0 auto; padding: 24px; }
     h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+    /* Text for screen readers only, hidden from the eye as Tailwind's
+       sr-only class hides it. */
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
   </style>
 </head>
 <body>
@@ -92,6 +95,29 @@
        box to clip with, around the paragraph. -->
   <template id="contents">
     <div style="display: contents; overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back.</p></div>
+  </template>
+
+  <!-- Text for screen readers only inside a paragraph, as a link's
+       accessible name often is. -->
+  <template id="sr-part">
+    <p id="clipped">The timetable for the coming winter is on the terminal's notice board. <a href="#">Read more<span class="sr-only"> about the winter timetable</span></a></p>
+  </template>
+
+  <!-- A paragraph that is for screen readers only. -->
+  <template id="sr-element">
+    <p id="clipped" class="sr-only">The timetable changes twice a year, in April and in October, when the summer ship returns.</p>
+  </template>
+
+  <!-- A heading that clips its own text, with a line height tight enough
+       that the glyphs run past the line box in any font. -->
+  <template id="tight-text">
+    <h2 id="clipped" style="overflow: hidden; line-height: 0.8">When the timetable changes</h2>
+  </template>
+
+  <!-- The same heading with its text in a link, whose inline box is taller
+       than the line it is on. -->
+  <template id="tight-link">
+    <h2 id="clipped" style="overflow: hidden; line-height: 0.8"><a href="#">When the timetable changes</a></h2>
   </template>
 
   <script>
