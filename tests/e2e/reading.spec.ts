@@ -61,7 +61,7 @@ test('page that cannot scroll: the zone is the whole window and scroll depth is 
   expect((await metrics(page)).scrollDepth).toBe(1)
 
   await page.clock.runFor(minutes(10))
-  expect((await metrics(page)).readingRatio).toBeCloseTo(1, 9)
+  expect((await metrics(page)).readingRatio).toBe(1)
 })
 
 test('hidden at load: nothing is credited until the page becomes visible', async ({ page }) => {

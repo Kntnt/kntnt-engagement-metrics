@@ -34,26 +34,11 @@ export function measure(texts: Text[]): View {
   // The band that the clips leave inside each element looked at so far in
   // this batch, shared by the text inside it.
   const clips = new Map<Element, Strip>()
-  // The page's frame clips nothing (ADR-0016): the innermost element around
-  // all the text that scrolls on its own or is fixed, as in an app shell or
-  // a smooth-scroll wrapper. Like <body> and <html>, it stands in for the
-  // window, and no text follows it to be covered by its clip. Cut to its
-  // view, only the text in view at the latest measurement would count, for
-  // the core follows only the window's scroll. clipAround() stops at its
+  // The page's frame clips nothing (ADR-0016). clipAround() stops at its
   // band, so the elements around it clip nothing either, while folds inside
-  // it still clip. The text is in document order, so only the elements from
-  // the one around both the first and the last text upwards hold all of it,
-  // and only their styles are read.
-  const last = texts.at(-1)?.node ?? null
-  for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
-    const style = node.contains(last) && getComputedStyle(node)
-    // overflow-y auto or scroll, or position fixed: no value of the one
-    // property holds a word of the other's.
-    if (style && /auto|scroll|fixed/.test(style.overflowY + style.position)) {
-      clips.set(node, unclipped)
-      break
-    }
-  }
+  // it still clip.
+  const root = frame(texts, windowHeight)
+  if (root) clips.set(root, unclipped)
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     // The box cut to the clips of the elements around it (ADR-0016), so that
@@ -62,14 +47,12 @@ export function measure(texts: Text[]): View {
     const [top, height] = cut(rect.top, rect.height, clipAround(text.node, clips))
     // The letters were counted once per part when the text was found, so
     // only how much of each part is rendered is decided again. An element
-    // at most 1 px high counts as not rendered (ADR-0016). The visitor
-    // cannot see text folded to nothing, or clipped to the box of 1 px that
-    // hides text for screen readers only. With no height it is never in the
-    // zone, and the covered-text check cannot hit a box of 1 px, so its
-    // letters could never be credited and would hold the reading ratio
-    // below 1.
+    // whose cut box is too low to be read counts as not rendered (ADR-0016).
+    // With no height it is never in the zone, and the covered-text check
+    // cannot hit a box of 1 px, so its letters could never be credited and
+    // would hold the reading ratio below 1.
     let letters = 0
-    if (height > 1)
+    if (height > unreadable)
       for (const [part, count] of text.parts) letters += count * renderedShare(part, clips)
     // Whole letters, as the parts were counted in. A share that layout
     // leaves a hair off 1, or that moves by a fraction of a pixel between
@@ -94,6 +77,40 @@ export function measure(texts: Text[]): View {
 }
 
 /**
+ * The page's frame (ADR-0016): the innermost element around all the text
+ * that scrolls on its own or is fixed, as in an app shell or a smooth-scroll
+ * wrapper, and is at least half the window high. Like <body> and <html>, it
+ * stands in for the window, and no text follows it to be covered by its clip.
+ * Cut to its view, only the text in view at the latest measurement would
+ * count, for the core follows only the window's scroll. A frame is about as
+ * high as the window, less a header or a footer outside it. A smaller box
+ * around all the text, such as a fold or a small box around the page's only
+ * text, clips like any other, or its text would count unseen and lie over
+ * the page as covered strips.
+ *
+ * @param texts - The text, in document order. Only the elements from the one
+ *   around both the first and the last text upwards hold all of it, so only
+ *   their styles are read.
+ * @param windowHeight - The window's height, in pixels.
+ * @returns The frame, or null if the page has none.
+ */
+function frame(texts: Text[], windowHeight: number): Element | null {
+  const last = texts.at(-1)?.node ?? null
+  for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
+    if (!node.contains(last)) continue
+    const style = getComputedStyle(node)
+    // overflow-y auto or scroll, or position fixed: no value of the one
+    // property holds a word of the other's.
+    if (
+      /auto|scroll|fixed/.test(style.overflowY + style.position) &&
+      node.clientHeight >= windowHeight / 2
+    )
+      return node
+  }
+  return null
+}
+
+/**
  * The share of the text held directly by a part that is rendered (ADR-0016).
  * Text that has no box, or is in content that is skipped, is not rendered.
  * Text under `visibility: hidden` or `opacity: 0` is. Of rendered text,
@@ -108,8 +125,9 @@ export function measure(texts: Text[]): View {
  * @param part - An element that holds some of a text element's text directly.
  * @param clips - The band inside each element looked at so far in this
  *   batch, which this adds to.
- * @returns From 0, for text that is not rendered or clipped away, to 1, for
- *   text that no clip cuts.
+ * @returns From 0, for text that is not rendered, clipped away or shown over
+ *   at most 1 px, to 1, for text that no clip cuts or that a clip cuts by
+ *   less than half a line.
  */
 function renderedShare(part: Element, clips: Map<Element, Strip>): number {
   // An element with display: contents has no box of its own, but its text is
@@ -156,20 +174,42 @@ function renderedShare(part: Element, clips: Map<Element, Strip>): number {
     top -= holder.scrollTop
     height = holder.scrollHeight
   }
-  if (!height) return 1
-  const shown = cut(top, height, clip)[1]
-  // Text shown over at most 1 px cannot be read, as in measure(). The usual
-  // class that hides text for screen readers only clips it to a box of 1 px,
-  // and the share that pixel leaves of a long text would round to a letter.
-  if (shown <= 1) return 0
+  return height ? shownShare(cut(top, height, clip)[1], height, style) : 1
+}
+
+/**
+ * The share of a text that its clips show, with letters spread evenly over
+ * the text's height (ADR-0016).
+ *
+ * @param shown - The height of the text that the clips show.
+ * @param height - The text's height.
+ * @param style - The computed style of the element that holds the text.
+ * @returns 0 for text shown over at most 1 px, 1 for text that the clips cut
+ *   by less than half a line, and otherwise the share shown.
+ */
+function shownShare(shown: number, height: number, style: CSSStyleDeclaration): number {
+  // Text shown too low to be read is not rendered, as in measure(). The
+  // share that the pixel of text for screen readers only leaves of a long
+  // text would round to a letter.
+  if (shown <= unreadable) return 0
   // A clip that cuts away less than half a line cuts nothing. With a tight
   // line height the glyphs run past the line box, and Chromium counts them
   // in the scroll height and makes an inline box taller than its line, so a
   // heading that clips its own text would lose letters to its own glyphs.
   // A hidden line is about a font size high, and that overhang is less than
-  // half of it.
-  return height - shown < Number.parseFloat(style.fontSize) / 2 ? 1 : shown / height
+  // half of it. The font size is read only when the clips cut, for a clip
+  // that cuts nothing, such as a clearfix's, is common.
+  return shown < height && height - shown >= Number.parseFloat(style.fontSize) / 2
+    ? shown / height
+    : 1
 }
+
+/**
+ * The height in pixels of text that cannot be read (ADR-0016): text shown
+ * over this or less, such as text folded to nothing, or clipped to the box of
+ * 1 px that hides text for screen readers only, counts as not rendered.
+ */
+const unreadable = 1
 
 /**
  * No clip: the whole page. Where no element clips, the band is this strip
@@ -188,8 +228,9 @@ const unclipped: Strip = [-Infinity, Infinity]
  *
  * A box that scrolls on its own clips to where it is scrolled when the
  * geometry is measured. Scrolling inside it is not followed. A box around all
- * the text that scrolls on its own or is fixed is the page's frame, which
- * measure() makes clip nothing before any text is measured.
+ * the text that scrolls on its own or is fixed, and is at least half the
+ * window high, is the page's frame, which measure() makes clip nothing before
+ * any text is measured.
  *
  * @param inner - The element inside the clips: a text element, the holder
  *   of a part's text, or an element around one of them.

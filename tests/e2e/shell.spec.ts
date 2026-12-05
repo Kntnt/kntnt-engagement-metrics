@@ -1,7 +1,9 @@
 import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
+  box,
   inspect,
+  lettersIn,
   open,
   type PageInspection,
   record,
@@ -10,11 +12,13 @@ import {
   viewport,
 } from './helpers.js'
 
-// A page whose text is all in a box that scrolls on its own or is fixed has
-// that box as its frame. Like <body> and <html>, the frame and the elements
-// around it clip nothing (ADR-0016), so that only the window's scroll
-// decides what can be read. Folds inside the frame still clip. shell.html is
-// a long article, several screens high, in the frame that ?case= names.
+// A page whose text is all in a box that scrolls on its own or is fixed, and
+// is at least half the window high, has that box as its frame. Like <body>
+// and <html>, the frame and the elements around it clip nothing (ADR-0016),
+// so that only the window's scroll decides what can be read. Folds inside
+// the frame still clip, and so does a smaller box around all the text.
+// shell.html is a long article, several screens high, in the box that
+// ?case= names.
 
 /** shell.html's own script, as a site's would be. */
 interface Fixture {
@@ -39,15 +43,23 @@ const minutes = (n: number) => n * 60_000
 const item = (inspection: PageInspection, id: string) =>
   inspection.text.find((text) => text.id === id)
 
-/** Opens shell.html with its article in the frame `name`. */
+/** Opens shell.html with its article in the box `name`. */
 const openCase = (page: Page, name: string) => open(page, 'shell', { query: { case: name } })
 
+/** Letters as the library counts them in plain English text. */
+const count = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+
 /** Letters of the article's text that is not folded away, from the page's own text. */
-const shownLetters = (page: Page) =>
-  page.$$eval('#story :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption)', (nodes) =>
-    nodes
-      .filter((node) => !node.closest('.fold'))
-      .reduce((sum, node) => sum + (node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0),
+const shownLetters = async (page: Page) =>
+  count(
+    await page.$$eval(
+      '#story :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption)',
+      (nodes) =>
+        nodes
+          .filter((node) => !node.closest('.fold'))
+          .map((node) => node.textContent)
+          .join(' '),
+    ),
   )
 
 /**
@@ -55,19 +67,19 @@ const shownLetters = (page: Page) =>
  * own text has them, with none for the text in the fold, which is folded
  * away unless the fold is `open`.
  */
-const counts = (page: Page, open = false) =>
-  page.evaluate((open) => {
+const counts = async (page: Page, open = false) => {
+  const text = await page.evaluate((open) => {
     const { measurer } = (window as unknown as Measured).KntntEngagementMetrics
-    const text = measurer.inspect().text
-    return {
-      counted: text.map(({ letters }) => letters),
-      own: text.map(({ node }) =>
-        !open && node.closest('.fold')
-          ? 0
-          : (node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0),
-      ),
-    }
+    return measurer.inspect().text.map(({ node, letters }) => ({
+      letters,
+      own: !open && node.closest('.fold') ? '' : (node.textContent ?? ''),
+    }))
   }, open)
+  return {
+    counted: text.map(({ letters }) => letters),
+    own: text.map(({ own }) => count(own)),
+  }
+}
 
 /**
  * How far, in pixels, the library places the text from where the page shows
@@ -183,4 +195,30 @@ test('smooth-scroll wrapper: the text keeps its place as the window scrolls and 
   await page.setViewportSize({ width: 1024, height: 600 })
   await expect.poll(async () => (await inspect(page)).zone.bottom).toBe(600 * 0.8)
   expect(await misplaced(page)).toBeLessThan(1)
+})
+
+test('a small box that scrolls on its own around the only text cuts it to its view', async ({
+  page,
+}) => {
+  await openCase(page, 'small')
+  // The letters in the box's view, from the page's own layout.
+  const shown = await lettersIn(page, await box(page, '#small'))
+  expect(shown).toBeGreaterThan(0)
+  expect(shown).toBeLessThan((await shownLetters(page)) * 0.75)
+
+  // The text below the box's view neither counts nor lies over the page as
+  // a covered strip, so the text in view is credited in full.
+  await page.clock.runFor(minutes(1))
+  const credited = await inspect(page)
+  expect(Math.abs(credited.letters.total - shown)).toBeLessThan(1)
+  expect(credited.covered).toEqual([])
+  expect(credited.metrics.readingRatio).toBe(1)
+})
+
+test('a fold that scrolls on its own around all the text clips it away', async ({ page }) => {
+  await openCase(page, 'auto-fold')
+  const folded = await inspect(page)
+  expect(folded.text.length).toBeGreaterThan(0)
+  expect(folded.letters.total).toBe(0)
+  expect(folded.covered).toEqual([])
 })

@@ -146,7 +146,8 @@ export function setLetters(text: ClockText, letters: number): void {
   text.letters = letters
   text.waiting = credited - shown
   // Through add(), which closes a hair that rounding leaves: 15 credited
-  // letters of 22 come back as 14.999999999999998 when 15 are left.
+  // letters of 22 come back as 14.999999999999998 when 15 are left. With no
+  // letters the share is 0 / 0, NaN, which add() ignores: no credit.
   text.credited = add([], 0, shown / letters)
 }
 

@@ -311,7 +311,7 @@ Text that is not shown counts once it is shown, without any setting: a closed ac
 
 #### Does it work when the page scrolls in a box of its own, or with a smooth-scroll library?
 
-With a smooth-scroll library that lets the window scroll, yes. GSAP's ScrollSmoother, for one, holds the page's content in a fixed box and moves it as the window scrolls, and the library measures all the text and follows the window's scroll as on any other page. The library does not follow scrolling inside a box, though. On a page built as an app shell, whose text scrolls in a box of its own while the window stands still, all the text counts, but only the text in the window when the page loaded or last changed size can earn reading time, so the reading ratio and scroll depth stay low. A box that scrolls on its own and holds only some of the text counts only the text it showed at that time.
+With a smooth-scroll library that lets the window scroll, yes. GSAP's ScrollSmoother, for one, holds the page's content in a fixed box and moves it as the window scrolls, and the library measures all the text and follows the window's scroll as on any other page. The library does not follow scrolling inside a box, though. On a page built as an app shell, whose text scrolls in a box of its own while the window stands still, all the text counts, but only the text in the window when the page loaded or last changed size can earn reading time, so the reading ratio and scroll depth stay low. A box that scrolls on its own and holds only some of the text, or is less than half the window high, counts only the text it showed at that time.
 
 #### Can I send the reports to Plausible or another tool?
 

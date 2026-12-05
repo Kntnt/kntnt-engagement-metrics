@@ -108,16 +108,19 @@
     <p id="clipped" class="sr-only">The timetable changes twice a year, in April and in October, when the summer ship returns.</p>
   </template>
 
-  <!-- A heading that clips its own text, with a line height tight enough
-       that the glyphs run past the line box in any font. -->
+  <!-- A heading that clips its own text, with a line height of 1, so that
+       the glyphs run past the line box in most fonts, but by less than half
+       a font size in fonts whose content area is up to 1.5 em: Georgia's
+       is about 1.14 em, and Noto Serif's, a fallback on Linux, about
+       1.36 em. -->
   <template id="tight-text">
-    <h2 id="clipped" style="overflow: hidden; line-height: 0.8">When the timetable changes</h2>
+    <h2 id="clipped" style="overflow: hidden; line-height: 1">When the timetable changes</h2>
   </template>
 
   <!-- The same heading with its text in a link, whose inline box is taller
        than the line it is on. -->
   <template id="tight-link">
-    <h2 id="clipped" style="overflow: hidden; line-height: 0.8"><a href="#">When the timetable changes</a></h2>
+    <h2 id="clipped" style="overflow: hidden; line-height: 1"><a href="#">When the timetable changes</a></h2>
   </template>
 
   <script>

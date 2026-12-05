@@ -16,6 +16,12 @@
        wrapper that clips it to the window, and the page's own script moves
        it by a transform as the window scrolls. */
     #smooth-wrapper { position: fixed; inset: 0; overflow: hidden; }
+    /* Too small to be the page's frame (ADR-0016): a box two lines high
+       that scrolls on its own, around the page's only text, and a fold that
+       scrolls on its own, around all of it. */
+    #small { height: 3.2em; overflow-y: auto; }
+    #small p { margin: 0; }
+    #auto-fold { max-height: 0; overflow: auto; }
   </style>
 </head>
 <body>
@@ -71,18 +77,25 @@
 
   <script>
     // The page's own script, as a site would have it. It puts the article in
-    // the frame that ?case= names, and window.fold(open) opens or closes the
+    // the box that ?case= names, and window.fold(open) opens or closes the
     // fold in the article, as a button would.
     const name = new URLSearchParams(location.search).get('case')
     const story = document.getElementById('story')
     const wrap = (id, inner) => {
-      const frame = document.createElement('div')
-      frame.id = id
-      inner.replaceWith(frame)
-      frame.append(inner)
-      return frame
+      const box = document.createElement('div')
+      box.id = id
+      inner.replaceWith(box)
+      box.append(inner)
+      return box
     }
     if (name === 'app') wrap('app', story)
+    if (name === 'auto-fold') wrap('auto-fold', story)
+    if (name === 'small') {
+      // The article's last paragraph alone, as the page's only text.
+      const only = document.getElementById('last')
+      story.replaceChildren(only)
+      wrap('small', only)
+    }
     if (name === 'smooth') {
       // As ScrollSmoother does: the body gets the content's height, so that
       // the window scrolls, and the content is moved up as far as the window
@@ -97,7 +110,7 @@
       move()
     }
     const fold = document.querySelector('.fold')
-    const folded = fold.getAttribute('style')
+    const folded = fold?.getAttribute('style')
     window.fold = (open) =>
       fold.setAttribute('style', open ? `${folded}; ${fold.dataset.open}` : folded)
   </script>

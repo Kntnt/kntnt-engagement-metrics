@@ -54,7 +54,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a summary is due only from 1 whole second, and `addedReadingTime` adds up to `floor(readingTime)` over any number of hides;
   - `reset()` re-arms everything;
   - a throwing receiver neither stops the others nor the DOM event.
-- **`interval-set`:** merging, clamping, and ignoring degenerate input and NaN.
+- **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
@@ -86,7 +86,7 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text;
 - **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it, and a paragraph folded to height 0 until the page unfolds it. It fits in the window, also with both shown.
 - **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, or by a box two lines high that scrolls on its own, a line clipped only sideways, `overflow: hidden` on an inline element and on one with `display: contents`, a heading that clips its own text at a tight line height, also with its text in a link, and text for screen readers only, as a span in a paragraph and as a paragraph of its own. It fits in the window, also with the case opened.
-- **`shell.html`:** a long article, several screens high, in the page's frame that `?case=` names: a box with `height: 100vh; overflow-y: auto` that the text scrolls in while the window stands still, as in an app shell, or a fixed wrapper with `overflow: hidden` whose content the page's script moves up by a transform as far as the window has scrolled, as GSAP's ScrollSmoother does. Inside the frame, a fold with `max-height: 0; overflow: hidden` holds a paragraph that the page can open.
+- **`shell.html`:** a long article, several screens high, in the page's frame that `?case=` names: a box with `height: 100vh; overflow-y: auto` that the text scrolls in while the window stands still, as in an app shell, or a fixed wrapper with `overflow: hidden` whose content the page's script moves up by a transform as far as the window has scrolled, as GSAP's ScrollSmoother does. Inside the frame, a fold with `max-height: 0; overflow: hidden` holds a paragraph that the page can open. Two cases put the text in a box too small to be the frame instead: a fold with `max-height: 0; overflow: auto` around the whole article, and a box two lines high that scrolls on its own around the article's last paragraph, the page's only text.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -123,6 +123,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Fold inside the page's frame, in an app shell and in a smooth-scroll wrapper | It counts no letters, and every other text element counts all its letters |
 | Smooth-scroll wrapper, read 250 px at a time with pauses | All the text counts from the start; the reading ratio reaches 0.9 and scroll depth 1, with every milestone once |
 | Smooth-scroll wrapper scrolled, then measured again as a fold opens and as the window changes height | Each text element's box from `inspect()` is within 1 px of where the page shows it; the opened fold counts in full |
+| The page's only text, one long paragraph, in a box two lines high that scrolls on its own | Not the frame: about the letters of the lines shown count; no covered strip; the reading ratio reaches 1 |
+| All the text in a fold with `max-height: 0; overflow: auto` | Not the frame: no letters count; no covered strip |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
