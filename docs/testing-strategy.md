@@ -56,6 +56,13 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - `reset()` re-arms everything;
   - a throwing receiver neither stops the others nor the DOM event.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
+- **`sight`:**
+  - a box is in sight when more than half of its width shows, or when it is wider than its space and fills more than half of it, and not when it lies above the top of the page, except in the page's frame;
+  - an observer's report of a box that keeps its place sideways, as when the window scrolls, does not disagree with the latest measurement;
+  - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
+  - a box clipped away from top to bottom is compared with the space it was last measured in;
+  - a box with no size, or one the measurement did not look at, tells nothing.
+- **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
@@ -77,6 +84,7 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
+- the intersection observer watches each text element and each part, with a threshold just above 0 and thresholds at half and just above it, and a report measures the geometry again only when it disagrees with the latest measurement. jsdom has no `IntersectionObserver`, so the tests stub it;
 - finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio.
 
@@ -91,7 +99,7 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`dynamic.html`:** text appended after load, an accordion, and a fake single-page-app view change that calls `reset()`;
 - **`faq.html`:** an FAQ list whose items each hold a question that is shown and an answer that is not, each hidden in its own way, with text under `display: contents`, inside `<noscript>`, `<style>` and `<script>`, and in adverts inside text;
 - **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it, and a paragraph folded to height 0 until the page unfolds it. It fits in the window, also with both shown.
-- **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, or by a box two lines high that scrolls on its own, a line clipped only sideways, `overflow: hidden` on an inline element and on one with `display: contents`, a heading that clips its own text at a tight line height, also with its text in a link, and text for screen readers only, as a span in a paragraph and as a paragraph of its own. It fits in the window, also with the case opened.
+- **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, or by a box two lines high that scrolls on its own, a line clipped only sideways, `overflow: hidden` on an inline element and on one with `display: contents`, a heading that clips its own text at a tight line height, also with its text in a link, and text for screen readers only, as a span in a paragraph and as a paragraph of its own. Other cases move text out of sight: a heading at `left: -9999px`, `right: -9999px` or `top: -9999px`, one whose text is moved aside by `text-indent: -9999px`, a span at `left: -9999px` in a paragraph, a paragraph wider than the window, and a panel fixed to the window's right edge that waits beside it until a transform slides it in. It fits in the window, also with the case opened.
 - **`shell.html`:** a long article, several screens high, in the page's frame that `?case=` names: a box with `height: 100vh; overflow-y: auto` that the text scrolls in while the window stands still, as in an app shell, or a fixed wrapper with `overflow: hidden` whose content the page's script moves up by a transform as far as the window has scrolled, as GSAP's ScrollSmoother does. Inside the frame, a fold with `max-height: 0; overflow: hidden` holds a paragraph that the page can open. Two cases put the text in a box too small to be the frame instead: a fold with `max-height: 0; overflow: auto` around the whole article, and a box two lines high that scrolls on its own around the article's last paragraph, the page's only text. Two more put the article in a "Read more" preview 400 px high, inside it in a wrapper whose `overflow-y` computes to `auto` but which never scrolls: one with `overflow-x: hidden`, one a clearfix with `overflow: auto`.
 - **`carousel.html`:** a short article with a carousel of four slides between its lead and its last paragraph, each slide a picture with a caption. It fits in the window. `?case=` picks the carousel: slides moved by a transform inside `overflow: hidden` (the default), a carousel that scrolls sideways with scroll snapping, one as wide as the window with padded slides, or one whose slides are three quarters of its width, so that a third of the next slide shows. The slides change by themselves every `?autoplay=` ms, 3000 by default, 0 for never, and each change takes `?transition=` ms, 500 by default, 0 for at once. `window.show(index)` moves to a slide, and where a transform moves the slides, a fraction moves that share of the way.
 - **`app-shell.html`:** a long article, several screens high, in an app shell: the window does not scroll, and the article scrolls in the page's frame, a box between a header 60 px high and a bottom bar 56 px high, both inside the window. `?case=no-bar` leaves out the bottom bar, and `?case=scrolling-window` lets the window scroll, with the frame 80 % of its height and a footer below it. `window.bar(show)` collapses the bottom bar or shows it again, which resizes the frame but not the text.
@@ -121,10 +129,19 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Text folded by its container's `overflow`, in each way | It earns nothing; the reading ratio reaches 1 with every milestone; no covered strip lies over the paragraph after it |
 | Folded text opened, credited, folded and opened again | Credited once opened; folded again, the ratio stays 1; opened again, nothing more is credited, and the clock does not run for it |
 | "Read more" preview, and a paragraph cut by its own `-webkit-line-clamp` or `max-height`, or by a box that scrolls on its own and holds only some of the text | About the letters of the lines shown count, measured letter by letter, and are credited; the text after it is not covered; the preview opened lowers the ratio, which returns to 1 with no milestone twice |
-| Text clipped only sideways, and `overflow: hidden` on an inline element or one with `display: contents` | All its letters count |
+| A line clipped only sideways inside a box that is in sight, and `overflow: hidden` on an inline element or one with `display: contents` | All its letters count |
 | Heading that clips its own text with `overflow: hidden` at a tight line height, also with its text in a link | All its letters count |
 | Text for screen readers only, as a span in a paragraph | Only the paragraph's visible letters count; the reading ratio reaches 1 |
 | Text for screen readers only, as a paragraph of its own | It has no letters and no covered strip; the reading ratio reaches 1 with every reading ratio milestone |
+| A heading at `left: -9999px`, `right: -9999px` or `top: -9999px` | It has no letters and no covered strip; the paragraph it lies over is credited in full; the reading ratio reaches 1 with every reading ratio milestone; once the text is credited, 2 idle minutes make no hit test |
+| A span at `left: -9999px` in a paragraph | It adds no letters |
+| A heading whose text is moved aside by `text-indent: -9999px` | It counts and is credited, as before, and covers nothing |
+| A paragraph wider than the window | All its letters count |
+| A fixed panel that slides in from beside the window | No letters while 40 % of it is in; counted once 60 % is, then credited, with no covered strip |
+| Carousel narrower than the window, scroll-snap carousel and carousel as wide as the window | Only the shown slide counts, and is credited, with no covered strip and no hit test once it is; the next slide counts once more than half of it is in, and the shown one stops; moved back, nothing more is credited and the clock does not run |
+| Carousel that shows a third of the next slide | That slide does not count |
+| Carousel moved by a real transition of 500 ms | The slide it moves to counts |
+| `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | App shell, idle for 3 minutes | All the text counts; the reading ratio and scroll depth stay below 0.25, with no reading ratio or scroll depth milestone |

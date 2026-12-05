@@ -189,21 +189,24 @@ interface Inspection {
   readonly text: ReadonlyArray<{
     readonly node: Element
     /**
-     * The letters of the element's rendered parts that no clip cuts away, in
-     * whole letters (ADR-0016).
+     * The letters of the element's rendered parts that are in sight and that
+     * no clip cuts away, in whole letters (ADR-0016).
      */
     readonly letters: number
     /**
      * The element's box cut to the clips around it, in window coordinates,
      * as of the latest measurement. It is empty for text without rendered
-     * letters (ADR-0016).
+     * letters, such as text out of sight (ADR-0016).
      */
     readonly box: { readonly top: number; readonly bottom: number }
     /** Credited shares of the box's height, 0 = top, 1 = bottom. */
     readonly credited: ReadonlyArray<readonly [number, number]>
   }>
   readonly letters: {
-    /** The rendered letters of all the text, those that no clip cuts away. */
+    /**
+     * The rendered letters of all the text, those that are in sight and that
+     * no clip cuts away.
+     */
     readonly total: number
     /**
      * The credited letters of the rendered text. Credit waiting for its part

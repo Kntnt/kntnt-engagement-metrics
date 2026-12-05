@@ -11,12 +11,12 @@ const step = 20
  * or a pop-up.
  *
  * It asks the browser which element is on top at points down the centre
- * line of each text element in the zone, one point in the middle of every
- * 20 px of the element's span inside the zone. Where the answer is neither
- * the element nor something inside it, that strip is covered. A few dozen
- * hit tests find every case the maintainer named; layers that let the
- * pointer through, and covering that leaves the centre line free, are
- * accepted misses.
+ * line of the part of each text element in the zone that shows sideways,
+ * one point in the middle of every 20 px of the element's span inside the
+ * zone. Where the answer is neither the element nor something inside it,
+ * that strip is covered. A few dozen hit tests find every case the
+ * maintainer named; layers that let the pointer through, and covering that
+ * leaves the centre line free, are accepted misses.
  *
  * This and the geometry batch are the only places that read layout.
  *
@@ -31,9 +31,9 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
   const { scrollY } = view
   const strips: Strip[] = []
   // A point outside the window hits nothing, so the centre line is clamped
-  // into it, and so is a point's height, to the window's last row of
-  // pixels, or the frame's where it ends higher (ADR-0016): below the
-  // frame, a point hits a bottom bar or whatever else lies there.
+  // to the window's last column of pixels, and a point's height to its last
+  // row, or the frame's where it ends higher (ADR-0016): below the frame, a
+  // point hits a bottom bar or whatever else lies there.
   const width = window.innerWidth - 1
   const bottom = Math.min(window.innerHeight, frameInWindow(view)?.[1] ?? Infinity) - 1
   for (const { node, top, height, clips } of texts) {

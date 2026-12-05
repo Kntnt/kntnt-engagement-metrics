@@ -46,6 +46,7 @@ packages/core/src/
 ├── letters.ts        → whitespace normalisation and letter counting            (pure)
 ├── text.ts           → finds the text root, the text and its parts, drops nested matches (DOM)
 ├── geometry.ts       → the batched cache of positions, rendered letters and maxScroll (DOM)
+├── sight.ts          → whether text is in sight, and whether an observer's report says it moved (pure)
 ├── zone.ts           → the zone and each element's zone and available intervals (pure)
 ├── coverage.ts       → the covered-text check with elementFromPoint             (DOM)
 ├── presence.ts       → visibility, focus and the activity listeners             (DOM)
