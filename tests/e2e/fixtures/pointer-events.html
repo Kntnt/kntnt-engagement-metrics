@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The keeper's logbook</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    /* Text that the hit test skips, in the case that ?case= names (#39).
+       The page fits in the window, except with the header, where it scrolls
+       so that the text can slide under the header. */
+    body { margin: 0; font: 18px/1.6 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+    .site-header {
+      display: none; position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 10;
+      align-items: center; padding: 0 24px;
+      background: #1d3557; color: #fff; font: 16px/1 system-ui, sans-serif;
+    }
+    /* pointer-events: none on the paragraph, as on a quote or a caption
+       that a design puts over an image. */
+    [data-case="text"] #case { pointer-events: none; }
+    /* pointer-events: none on the article, which the paragraphs inherit. */
+    [data-case="article"] article { pointer-events: none; }
+    /* The paragraph with pointer-events: none, below a fixed header that
+       the text slides under. */
+    [data-case="header"] .site-header { display: flex; }
+    [data-case="header"] main { padding: 88px 24px 100vh; }
+    [data-case="header"] #case { pointer-events: none; }
+    /* The paragraph hidden, but rendered: it keeps its place. */
+    [data-case="hidden"] #case { visibility: hidden; }
+  </style>
+</head>
+<body>
+  <header class="site-header">The Coast Gazette</header>
+  <main>
+    <!-- The title, the lead and #after hold 80 letters each, and #case 160. -->
+    <article>
+      <h1 id="title">Why the old lighthouse keeper on the point kept a logbook of every single ship that sailed past it</h1>
+      <p id="lead">For forty years the keeper wrote down every ship that passed the point, with its name and its cargo.</p>
+      <p id="case">The logbook began as a duty to the harbour office, which wanted to know how many ships used the channel. It soon became a record of the coast itself, of its storms, and of the boats that did not come back.</p>
+      <p id="after">Today the logbooks are kept in the town's library, where anyone may come in and read them at any time.</p>
+    </article>
+  </main>
+  <script>
+    // The page's own script, as a site would have it: it marks the page
+    // with the case that ?case= names, which the styles above act on.
+    document.documentElement.dataset.case = new URLSearchParams(location.search).get('case') ?? ''
+  </script>
+</body>
+</html>
