@@ -79,15 +79,16 @@ export function measure(texts: Text[]): View {
 
 /**
  * The page's frame (ADR-0016): the innermost element around all the text
- * that scrolls on its own or is fixed, as in an app shell or a smooth-scroll
- * wrapper, and is at least half the window high. Like <body> and <html>, it
- * stands in for the window, and no text follows it to be covered by its clip.
- * Cut to its view, only the text in view at the latest measurement would
- * count, for the core follows only the window's scroll. A frame is about as
- * high as the window, less a header or a footer outside it. A smaller box
- * around all the text, such as a fold or a small box around the page's only
- * text, clips like any other, or its text would count unseen and lie over
- * the page as covered strips.
+ * that scrolls on its own, its content higher than its box, or is fixed, as
+ * in an app shell or a smooth-scroll wrapper, and is at least half the window
+ * high. Like <body> and <html>, it stands in for the window, and no text
+ * follows it to be covered by its clip. Cut to its view, only the text in
+ * view at the latest measurement would count, for the core follows only the
+ * window's scroll. A frame is about as high as the window, less a header or
+ * a footer outside it. A smaller box around all the text, such as a fold or
+ * a small box around the page's only text, clips like any other, or its text
+ * would count unseen and lie over the page as covered strips. So does a
+ * wrapper whose overflow-y is auto but which never scrolls.
  *
  * @param texts - The text, in document order. Only the elements from the one
  *   around both the first and the last text upwards hold all of it, so only
@@ -100,10 +101,14 @@ function frame(texts: Text[], windowHeight: number): Element | undefined {
   for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
     if (!node.contains(last)) continue
     const style = getComputedStyle(node)
-    // overflow-y auto or scroll, or position fixed: no value of the one
-    // property holds a word of the other's.
+    // Fixed, or with overflow-y auto or scroll and content higher than its
+    // box, which is read only then. overflow-x: hidden alone, or a
+    // clearfix's overflow: auto, makes overflow-y compute to auto in a
+    // wrapper that never scrolls, and taken for the frame, such a wrapper
+    // would turn off a fold around it.
     if (
-      /auto|scroll|fixed/.test(style.overflowY + style.position) &&
+      (style.position === 'fixed' ||
+        (/auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight)) &&
       node.clientHeight >= windowHeight / 2
     )
       return node
@@ -125,9 +130,9 @@ function frame(texts: Text[], windowHeight: number): Element | undefined {
  * @param part - An element that holds some of a text element's text directly.
  * @param clips - The band inside each element looked at so far in this
  *   batch, which this adds to.
- * @returns From 0, for text that is not rendered, clipped away or shown over
- *   at most 1 px, to 1, for text that no clip cuts or that a clip cuts by
- *   less than half a line.
+ * @returns From 0, for text that is not rendered, clipped away or, where
+ *   anything clips, shown over at most 1 px, to 1, for text that no clip cuts
+ *   or that a clip cuts by less than half a line.
  */
 function renderedShare(part: Element, clips: Map<Element, Strip>): number {
   // An element with display: contents has no box of its own, but its text is
@@ -209,9 +214,9 @@ const unclipped: Strip = [-Infinity, Infinity]
  *
  * A box that scrolls on its own clips to where it is scrolled when the
  * geometry is measured. Scrolling inside it is not followed. A box around all
- * the text that scrolls on its own or is fixed, and is at least half the
- * window high, is the page's frame, which measure() makes clip nothing before
- * any text is measured.
+ * the text that scrolls on its own, its content higher than it, or is fixed,
+ * and is at least half the window high, is the page's frame, which measure()
+ * makes clip nothing before any text is measured.
  *
  * @param inner - The element inside the clips: a text element, the holder
  *   of a part's text, or an element around one of them.

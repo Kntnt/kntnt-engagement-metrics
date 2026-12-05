@@ -126,6 +126,15 @@ describe('coveredStrips', () => {
     expect(xs(5000)).toEqual([window.innerWidth - 1])
   })
 
+  it("samples a strip thinner than a pixel at the window's bottom edge on its last row", () => {
+    // The text runs on below the window from 747.9375, so its last strip is
+    // 767.9375–768. Chromium rounds the strip's middle to 768, below the
+    // window, where it hits nothing.
+    const bottom = window.innerHeight
+    expect(coveredStrips([text(bottom - 20.0625, bottom + 100)], scrollY, whole)).toEqual([])
+    expect(sampled()).toEqual([bottom - 10.0625, bottom - 1])
+  })
+
   it('finds nothing in an element of height 0, such as a closed accordion', () => {
     cover(0, 768)
     expect(coveredStrips([text(100, 100)], scrollY, whole)).toEqual([])

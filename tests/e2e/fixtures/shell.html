@@ -22,6 +22,13 @@
     #small { height: 3.2em; overflow-y: auto; }
     #small p { margin: 0; }
     #auto-fold { max-height: 0; overflow: auto; }
+    /* Not the page's frame either: a "Read more" preview around all the
+       text, with a wrapper inside it whose overflow-y computes to auto,
+       but which never scrolls, for nothing limits its height. overflow-x:
+       hidden alone does that, and so does a clearfix with overflow: auto. */
+    #preview { max-height: 400px; overflow: hidden; }
+    #x-hidden { overflow-x: hidden; }
+    #clearfix { overflow: auto; }
   </style>
 </head>
 <body>
@@ -90,6 +97,12 @@
     }
     if (name === 'app') wrap('app', story)
     if (name === 'auto-fold') wrap('auto-fold', story)
+    if (name === 'x-hidden' || name === 'clearfix') {
+      const more = document.createElement('button')
+      more.type = 'button'
+      more.textContent = 'Read more'
+      wrap('preview', wrap(name, story)).after(more)
+    }
     if (name === 'small') {
       // The article's last paragraph alone, as the page's only text.
       const only = document.getElementById('last')

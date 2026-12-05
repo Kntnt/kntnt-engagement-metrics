@@ -12,11 +12,12 @@ import {
   viewport,
 } from './helpers.js'
 
-// A page whose text is all in a box that scrolls on its own or is fixed, and
-// is at least half the window high, has that box as its frame. Like <body>
-// and <html>, the frame and the elements around it clip nothing (ADR-0016),
-// so that only the window's scroll decides what can be read. Folds inside
-// the frame still clip, and so does a smaller box around all the text.
+// A page whose text is all in a box that scrolls on its own, its content
+// higher than the box, or is fixed, and is at least half the window high,
+// has that box as its frame. Like <body> and <html>, the frame and the
+// elements around it clip nothing (ADR-0016), so that only the window's
+// scroll decides what can be read. Folds inside the frame still clip, and
+// so does a smaller box around all the text, or a wrapper that never scrolls.
 // shell.html is a long article, several screens high, in the box that
 // ?case= names.
 
@@ -30,6 +31,11 @@ interface Measured {
   KntntEngagementMetrics: { measurer: { inspect(): Inspection } }
 }
 
+/** The page's count of the covered-text check's hit tests, once the test counts them. */
+interface HitTests {
+  hitTests: number
+}
+
 /** Every default milestone, from docs/api-contracts.md. */
 const milestones = [
   ...[10, 30, 60, 120, 300].map((value) => `readingTime ${value}`),
@@ -38,6 +44,13 @@ const milestones = [
 ]
 
 const minutes = (n: number) => n * 60_000
+
+/**
+ * About the letters in half a line of shell.html's article, whose column
+ * holds some 60 on a line: more than a clip that cuts away less than half
+ * the font size, and so cuts nothing, can add to a paragraph.
+ */
+const halfLine = 30
 
 /** The text element with `id` in an inspection. */
 const item = (inspection: PageInspection, id: string) =>
@@ -221,4 +234,62 @@ test('a fold that scrolls on its own around all the text clips it away', async (
   expect(folded.text.length).toBeGreaterThan(0)
   expect(folded.letters.total).toBe(0)
   expect(folded.covered).toEqual([])
+})
+
+// overflow-x: hidden alone, and a clearfix's overflow: auto, make overflow-y
+// compute to auto. A wrapper with either around all the text, which nothing
+// limits in height, never scrolls, so it is not the page's frame, and the
+// "Read more" preview around it still clips.
+for (const name of ['x-hidden', 'clearfix']) {
+  test(`${name}: a wrapper that never scrolls, in a preview around all the text, is not the frame`, async ({
+    page,
+  }) => {
+    await openCase(page, name)
+    // The letters in the preview's view, from the page's own layout.
+    const shown = await lettersIn(page, await box(page, '#preview'))
+    expect(shown).toBeGreaterThan(0)
+    expect(shown).toBeLessThan((await shownLetters(page)) * 0.5)
+
+    // The window cannot scroll, so the zone is the whole window, and all
+    // the text in the preview's view is credited within a minute.
+    await page.clock.runFor(minutes(1))
+    const credited = await inspect(page)
+    // A clip that cuts away less than half the font size cuts nothing, so
+    // the paragraph the preview's edge cuts may count up to half a line
+    // more, and text shown over at most 1 px a letter or so less.
+    expect(credited.letters.total).toBeGreaterThan(shown - 2)
+    expect(credited.letters.total).toBeLessThan(shown + halfLine)
+    // The text the preview hides does not lie below it as covered strips.
+    expect(credited.covered).toEqual([])
+    expect(credited.metrics.readingRatio).toBe(1)
+    expect(credited.metrics.scrollDepth).toBe(1)
+  })
+}
+
+test("app shell: no sliver of text at the window's bottom edge is taken to be covered", async ({
+  page,
+}) => {
+  // The text runs on past the window's bottom from a top at a fraction of
+  // a pixel, so the last 20 px strip that the covered-text check samples
+  // there can be thinner than a pixel.
+  await openCase(page, 'app')
+  expect((await inspect(page)).covered).toEqual([])
+
+  // With nothing covered, the check stops once the text in the window is
+  // credited, and an idle page makes no more hit tests.
+  await page.clock.runFor(minutes(3))
+  const idle = await inspect(page)
+  expect(idle.stoppedBy).toBe('zone-empty')
+  expect(idle.covered).toEqual([])
+  await page.evaluate(() => {
+    const counted = window as unknown as HitTests
+    const hitTest = document.elementFromPoint.bind(document)
+    counted.hitTests = 0
+    document.elementFromPoint = (x, y) => {
+      counted.hitTests++
+      return hitTest(x, y)
+    }
+  })
+  await page.clock.runFor(minutes(2))
+  expect(await page.evaluate(() => (window as unknown as HitTests).hitTests)).toBe(0)
 })

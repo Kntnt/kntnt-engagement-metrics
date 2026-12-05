@@ -29,8 +29,9 @@ const step = 20
 export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Strip): Strip[] {
   const strips: Strip[] = []
   // A point outside the window hits nothing, so the centre line is clamped
-  // into it.
+  // into it, and so is a point's height, to the window's last row of pixels.
   const width = window.innerWidth - 1
+  const bottom = window.innerHeight - 1
   for (const { node, top, height, centerX } of texts) {
     const x = Math.min(Math.max(centerX, 0), width)
     const from = Math.max(top - scrollY, zone[0])
@@ -38,10 +39,14 @@ export function coveredStrips(texts: readonly Text[], scrollY: number, zone: Str
     // Every 20 px from the top of the span is one strip, sampled in its
     // middle, 10 px down. The strips tile the span, so the last one is
     // shorter and sampled in its own middle: a line at the bottom of the
-    // span is not left untested.
+    // span is not left untested. At the window's bottom edge that strip can
+    // be thinner than a pixel, as 767.94 to 768 is in a window 768 px high.
+    // Chromium rounds a point to whole pixels, so its middle would fall
+    // below the window and hit nothing, which marked it covered.
     for (let y = from; y < to; y += step) {
       const end = Math.min(y + step, to)
-      if (!node.contains(document.elementFromPoint(x, (y + end) / 2))) strips.push([y, end])
+      if (!node.contains(document.elementFromPoint(x, Math.min((y + end) / 2, bottom))))
+        strips.push([y, end])
     }
   }
   return merge(strips)
