@@ -1,4 +1,5 @@
 import { setLetters } from './clock.js'
+import { inSight, overlap, pageTop, type Sight } from './sight.js'
 import type { Text } from './text.js'
 import type { Frame, Strip, View } from './zone.js'
 
@@ -8,6 +9,36 @@ import type { Frame, Strip, View } from './zone.js'
  */
 export interface Measured extends View {
   frame?: (Frame & { readonly node: Element }) | undefined
+  /**
+   * Each text element and part looked at, and whether it was in sight
+   * (ADR-0016), which the intersection observer's reports are compared with.
+   */
+  readonly sights: ReadonlyMap<Element, Sight>
+}
+
+/**
+ * The part of the window that the clips of the elements around an element
+ * leave rendered (ADR-0016), in window coordinates.
+ */
+interface Band {
+  /** From top to bottom, `[top, bottom]`. It holds nothing if `top` is not above `bottom`. */
+  readonly y: Strip
+  /** Sideways, `[left, right]`. */
+  readonly x: Strip
+  /** The elements that clip it sideways, outermost first. */
+  readonly by: readonly Element[]
+}
+
+/** What one measurement shares between the boxes it looks at. */
+interface Batch {
+  /** The band inside each element looked at so far, shared by the text inside it. */
+  readonly bands: Map<Element, Band>
+  /** Whether each box looked at is in sight, and the space it is shown in. */
+  readonly sights: Map<Element, Sight>
+  /** `innerWidth`. */
+  readonly width: number
+  /** The top of the page, in window coordinates. */
+  readonly top: number
 }
 
 /**
@@ -23,40 +54,48 @@ export interface Measured extends View {
  * A part that is shown or hidden is noticed here, when its element changes
  * size. One that is shown or hidden without a change in size, such as one of
  * two tab panels of the same height, is noticed only at the next measurement.
+ * Text that comes into sight sideways or leaves it is noticed by the
+ * intersection observer, whose reports are compared with the sights noted
+ * here.
  *
  * @param texts - The text, whose geometry is cached on it in place.
- * @returns The window's place on the page, and the page's frame, as of this
- *   measurement.
+ * @returns The window's place on the page, the page's frame, and whether
+ *   each box looked at was in sight, as of this measurement.
  */
 export function measure(texts: Text[]): Measured {
   const scrollY = window.scrollY
   // Read again on every measurement: on phones the window's height changes
   // when the address bar shows or hides.
   const windowHeight = window.innerHeight
-  // The band that the clips leave inside each element looked at so far in
-  // this batch, shared by the text inside it.
-  const clips = new Map<Element, Strip>()
+  const node = frame(texts, windowHeight)
+  const framed = node && frameBox(node, scrollY)
+  const batch: Batch = {
+    bands: new Map(),
+    sights: new Map(),
+    width: window.innerWidth,
+    top: pageTop({ scrollY, frame: framed }),
+  }
   // The page's frame clips nothing (ADR-0016). clipAround() stops at its
   // band, so the elements around it clip nothing either, while folds inside
   // it still clip.
-  const node = frame(texts, windowHeight)
-  if (node) clips.set(node, unclipped)
+  if (node) batch.bands.set(node, unclipped)
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
+    const band = clipAround(text.node, batch.bands)
     // The box cut to the clips of the elements around it (ADR-0016), so that
     // the zone, the covered-text check and scroll depth see only the part
     // of it that is rendered.
-    const [top, height] = cut(rect.top, rect.height, clipAround(text.node, clips))
+    const [top, height] = cut(rect.top, rect.height, band.y)
     // The letters were counted once per part when the text was found, so
     // only how much of each part is rendered is decided again. An element
     // whose cut box is too low to be read, which cut() leaves no height,
     // counts as not rendered (ADR-0016). With no height it is never in the
     // zone, and the covered-text check cannot hit a box of 1 px, so its
     // letters could never be credited and would hold the reading ratio
-    // below 1.
+    // below 1. So does an element out of sight, and its parts with it.
     let letters = 0
-    if (height)
-      for (const [part, count] of text.parts) letters += count * renderedShare(part, clips)
+    if (height && sees(text.node, rect, band, batch))
+      for (const [part, count] of text.parts) letters += count * renderedShare(part, batch)
     // Whole letters, as the parts were counted in. A share that layout
     // leaves a hair off 1, or that moves by a fraction of a pixel between
     // measurements, then changes neither the element's letters nor where
@@ -68,16 +107,65 @@ export function measure(texts: Text[]): Measured {
     // has a box in Chromium, on top of the text after it. Measured as it is,
     // it could earn credit unseen, and the covered-text check would find the
     // visible text there and mark that strip covered for all text. At height
-    // 0 it is out of the zone until it opens, which the size observer sees.
+    // 0 it is out of the zone until it opens, which the size observer sees,
+    // or until it comes into sight, which the intersection observer sees.
     text.height = letters ? height : 0
-    text.centerX = rect.left + rect.width / 2
+    // The covered-text check finds the part of the box that shows inside
+    // these, when it runs.
+    text.clips = band.by
   }
   return {
     scrollY,
     windowHeight,
     maxScroll: Math.max(0, document.documentElement.scrollHeight - windowHeight),
-    frame: node && frameBox(node, scrollY),
+    frame: framed,
+    sights: batch.sights,
   }
+}
+
+/**
+ * The part of a text element's box that shows sideways now: inside the
+ * window and inside every box around it that clips it sideways (ADR-0016).
+ * The covered-text check reads it when it runs, because text may have moved
+ * sideways since the geometry was measured, as a panel that slides in does.
+ *
+ * @param node - The text element.
+ * @param clips - The elements around it that clip it sideways, as of the
+ *   latest measurement.
+ * @returns The left and width of the part that shows, in window
+ *   coordinates, of width 0 if no more than a pixel of it does.
+ */
+export function shownSideways(
+  node: Element,
+  clips: readonly Element[],
+): [left: number, width: number] {
+  let band: Strip = [0, window.innerWidth]
+  for (const clip of clips) {
+    const [, , left, right] = paddingBox(clip)
+    band = [Math.max(band[0], left), Math.min(band[1], right)]
+  }
+  const { left, width } = node.getBoundingClientRect()
+  return cut(left, width, band)
+}
+
+/**
+ * Whether a box is in sight (ADR-0016), noted for the intersection observer,
+ * which tells when it comes into sight or leaves it without any change in
+ * size. Its space is the window cut to the boxes around it that clip it
+ * sideways.
+ *
+ * @param node - The element the box is noted for: a text element or a part.
+ * @param rect - The box, in window coordinates.
+ * @param band - The band that the clips around the box leave.
+ * @param batch - The measurement, whose sights this adds to.
+ * @returns Whether the box is in sight.
+ */
+function sees(node: Element, rect: DOMRect, { x }: Band, batch: Batch): boolean {
+  const space: Strip = [Math.max(0, x[0]), Math.min(batch.width, x[1])]
+  const size = Math.min(batch.width, x[1] - x[0])
+  const shows = inSight(rect, overlap(rect, space), size, batch.top)
+  batch.sights.set(node, { space, size, shows })
+  return shows
 }
 
 /**
@@ -138,55 +226,49 @@ function frame(texts: Text[], windowHeight: number): Element | undefined {
 /**
  * The share of the text held directly by a part that is rendered (ADR-0016).
  * Text that has no box, or is in content that is skipped, is not rendered.
- * Text under `visibility: hidden` or `opacity: 0` is. Of rendered text,
- * what the clips of the elements around it cut away counts as not rendered,
- * and letters are spread evenly over the text's height.
- *
- * `checkVisibility()` is false for an element without a box, such as one
- * under `display: none` or `hidden`, `<noscript>`, `<style>` and `<script>`,
- * and for one inside skipped content. It is wrong about the text in three
- * cases, which are put right here.
+ * Text under `visibility: hidden` or `opacity: 0` is. Of rendered text, what
+ * is out of sight sideways or above the page, and what the clips of the
+ * elements around it cut away, counts as not rendered, and letters are
+ * spread evenly over the text's height.
  *
  * @param part - An element that holds some of a text element's text directly.
- * @param clips - The band inside each element looked at so far in this
- *   batch, which this adds to.
- * @returns From 0, for text that is not rendered, clipped away or, where
- *   anything clips, shown over at most 1 px, to 1, for text that no clip cuts
- *   or that a clip cuts by less than half a line.
+ * @param batch - The measurement, whose bands and sights this adds to.
+ * @returns From 0, for text that is not rendered, out of sight, clipped away
+ *   or, where anything clips, shown over at most 1 px, to 1, for text that
+ *   no clip cuts or that a clip cuts by less than half a line.
  */
-function renderedShare(part: Element, clips: Map<Element, Strip>): number {
-  // An element with display: contents has no box of its own, but its text is
-  // rendered in its parent's: the holder of the text.
-  let holder: Element | null = part
-  while (holder && !holder.checkVisibility()) {
-    if (getComputedStyle(holder).display !== 'contents') return 0
-    holder = holder.parentElement
-  }
-  // A closed <details> skips its content, all but its <summary>.
-  if (!holder || holder.matches('details:not([open])')) return 0
+function renderedShare(part: Element, batch: Batch): number {
+  const holder = holderOf(part)
+  if (!holder) return 0
   // An element under content-visibility: hidden, as hidden="until-found" is
   // in Chromium, has a box, but its content is skipped, also the text
   // directly in it.
   const style = getComputedStyle(holder)
   if (style.contentVisibility === 'hidden') return 0
   // What the clips of the elements around the holder leave of the window.
-  let clip = clipAround(holder, clips)
-  let own = clipsOwn(style)
+  const band = clipAround(holder, batch.bands)
+  const rect = holder.getBoundingClientRect()
+  // Text out of sight, such as a span moved off the window inside a
+  // paragraph that is in sight, is not rendered (ADR-0016). It is noted for
+  // the part, which the intersection observer watches.
+  if (!sees(part, rect, band, batch)) return 0
+  let clip = band.y
+  let own = clipsOwn(style, 'overflowY')
   if (own) {
     // A holder's own clip cuts its text only when the text does not fit, as
     // under its own -webkit-line-clamp or max-height. It is left out when
     // the text fits, so that the holder's borders cut nothing.
     own = holder.scrollHeight > holder.clientHeight
-  } else {
+  } else if (!clipsOwn(style, 'overflowX')) {
     // The band inside a holder that does not clip is the band around it.
     // Kept here, it saves clipAround() from reading the holder's style
     // again for the parts inside the holder.
-    clips.set(holder, clip)
+    batch.bands.set(holder, band)
   }
-  // Nothing clips most text. All of it is rendered then, wherever its box
-  // is, so the box is not read.
-  if (clip === unclipped && !own) return 1
-  let { top, height } = holder.getBoundingClientRect()
+  // Nothing clips most text from top to bottom. All of it is rendered then,
+  // wherever its box is, so the rest of its box is not looked at.
+  if (clip === unclipped.y && !own) return 1
+  let { top, height } = rect
   // A holder whose own clip cuts its text lays the text out from the top of
   // its padding box, as it is scrolled, over its scroll height, and cuts it
   // to the padding box. A holder that does not clip is measured by its box,
@@ -218,19 +300,40 @@ function renderedShare(part: Element, clips: Map<Element, Strip>): number {
 }
 
 /**
- * No clip: the whole page. Where no element clips, the band is this strip
- * itself, so comparing with it tells whether anything clips.
+ * The element in whose box a part's text is laid out, unless the text has
+ * no box or is in content that is skipped. `checkVisibility()` is false for
+ * an element without a box, such as one under `display: none` or `hidden`,
+ * `<noscript>`, `<style>` and `<script>`, and for one inside skipped
+ * content. It is wrong about the text in three cases: two are put right
+ * here, and content-visibility in renderedShare().
+ *
+ * @param part - An element that holds some of a text element's text directly.
+ * @returns The holder, or nothing if the text is not rendered.
  */
-const unclipped: Strip = [-Infinity, Infinity]
+function holderOf(part: Element): Element | undefined {
+  // An element with display: contents has no box of its own, but its text is
+  // rendered in its parent's: the holder of the text.
+  let holder: Element | null = part
+  while (holder && !holder.checkVisibility()) {
+    if (getComputedStyle(holder).display !== 'contents') return
+    holder = holder.parentElement
+  }
+  // A closed <details> skips its content, all but its <summary>.
+  if (holder && !holder.matches('details:not([open])')) return holder
+}
+
+/** No clip: the whole page, from top to bottom and sideways. */
+const unclipped: Band = { y: [-Infinity, Infinity], x: [-Infinity, Infinity], by: [] }
 
 /**
  * The band of the window, in window coordinates, that the clips of the
  * elements around `inner` leave rendered (ADR-0016): its parent's and that
- * of every element around the parent, but not its own. An element clips
- * its content from top to bottom to its padding box when its `overflow-y`
- * is not `visible`. `overflow-x: hidden` alone makes `overflow-y` compute to
- * `auto`, so such an element clips too, though usually nothing. Only clips
- * from top to bottom count: text clipped sideways, as in a carousel, counts.
+ * of every element around the parent, but not its own. An element clips its
+ * content to its padding box, from top to bottom when its `overflow-y` is
+ * not `visible`, and sideways when its `overflow-x` is not. One computes to
+ * `auto` when the other is set, so `overflow-x: hidden` alone clips from top
+ * to bottom too, though usually nothing. A box clipped sideways is not cut
+ * there, but is out of sight unless more than half of it shows.
  *
  * A box that scrolls on its own clips to where it is scrolled when the
  * geometry is measured. Scrolling inside it is not followed. A box around all
@@ -240,66 +343,92 @@ const unclipped: Strip = [-Infinity, Infinity]
  *
  * @param inner - The element inside the clips: a text element, the holder
  *   of a part's text, or an element around one of them.
- * @param clips - The band inside each element looked at so far in this
+ * @param bands - The band inside each element looked at so far in this
  *   batch, which this adds to: the elements around the text are shared by
  *   much of it.
- * @returns `[top, bottom]`, which holds nothing if `top` is not above
- *   `bottom`. It is `unclipped` itself if no element clips.
+ * @returns The band, which is `unclipped` itself if no element clips.
  */
-function clipAround(inner: Element, clips: Map<Element, Strip>): Strip {
+function clipAround(inner: Element, bands: Map<Element, Band>): Band {
   const node = inner.parentElement
   // The overflow of <body> and <html> usually applies to the window, as
   // when a page locks scrolling under a dialog.
   if (!node || node === document.body || node === document.documentElement) return unclipped
-  let clip = clips.get(node)
-  if (clip) return clip
-  clip = clipAround(node, clips)
+  let band = bands.get(node)
+  if (band) return band
+  band = clipAround(node, bands)
   const style = getComputedStyle(node)
-  if (clipsOwn(style)) {
-    // In fractions of a pixel, as the boxes inside it are measured, so that
-    // a clip around text that fits cuts none of it.
-    const { top, height } = node.getBoundingClientRect()
-    clip = [
-      Math.max(clip[0], top + Number.parseFloat(style.borderTopWidth)),
-      Math.min(clip[1], top + height - Number.parseFloat(style.borderBottomWidth)),
-    ]
+  const y = clipsOwn(style, 'overflowY')
+  const x = clipsOwn(style, 'overflowX')
+  if (y || x) {
+    const [top, bottom, left, right] = paddingBox(node, style)
+    band = {
+      y: y ? [Math.max(band.y[0], top), Math.min(band.y[1], bottom)] : band.y,
+      x: x ? [Math.max(band.x[0], left), Math.min(band.x[1], right)] : band.x,
+      by: x ? [...band.by, node] : band.by,
+    }
   }
-  clips.set(node, clip)
-  return clip
+  bands.set(node, band)
+  return band
 }
 
 /**
- * Whether an element clips its content from top to bottom. Overflow applies
+ * An element's padding box, in window coordinates, which it clips its
+ * content to. In fractions of a pixel, as the boxes inside it are measured,
+ * so that a clip around text that fits cuts none of it.
+ *
+ * @param node - The element.
+ * @param style - Its computed style, if already read.
+ * @returns `[top, bottom, left, right]`.
+ */
+function paddingBox(
+  node: Element,
+  style = getComputedStyle(node),
+): [top: number, bottom: number, left: number, right: number] {
+  const { top, bottom, left, right } = node.getBoundingClientRect()
+  const border = (side: string) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
+  return [
+    top + border('top'),
+    bottom - border('bottom'),
+    left + border('left'),
+    right - border('right'),
+  ]
+}
+
+/**
+ * Whether an element clips its content along one axis. Overflow applies
  * only to an element with a box of its own that is not inline. One with
  * display: contents has no box, and its rect is empty, which would clip
  * away everything inside it.
  *
  * @param style - The element's computed style. Its display is read only if
- *   its overflow-y is not visible, which is seldom: every property read
- *   from a computed style costs.
+ *   its overflow is not visible, which is seldom: every property read from
+ *   a computed style costs.
+ * @param overflow - `overflowY` for the clip from top to bottom,
+ *   `overflowX` for the clip sideways.
  * @returns Whether the element clips.
  */
-const clipsOwn = (style: CSSStyleDeclaration): boolean =>
-  style.overflowY !== 'visible' && style.display !== 'contents' && style.display !== 'inline'
+const clipsOwn = (style: CSSStyleDeclaration, overflow: 'overflowX' | 'overflowY'): boolean =>
+  style[overflow] !== 'visible' && style.display !== 'contents' && style.display !== 'inline'
 
 /**
- * The part of a span inside a clip, if it is high enough to be read.
+ * The part of a span inside a clip, if it is long enough to be read: down a
+ * box from top to bottom, or across it sideways.
  *
- * @param top - The span's top, in window coordinates.
- * @param height - The span's height.
- * @param clip - The clip, `[top, bottom]` in window coordinates.
- * @returns The top and height of what is left, of height 0 if that is too
- *   low to be read. A higher span that the clip does not cut keeps its
- *   height exactly.
+ * @param start - The span's start, in window coordinates.
+ * @param length - The span's length.
+ * @param clip - The clip, `[start, end]` in window coordinates.
+ * @returns The start and length of what is left, of length 0 if that is too
+ *   short to be read. A longer span that the clip does not cut keeps its
+ *   length exactly.
  */
-function cut(top: number, height: number, [from, to]: Strip): [top: number, height: number] {
-  // The height in pixels of text that cannot be read (ADR-0016): text shown
+function cut(start: number, length: number, [from, to]: Strip): [start: number, length: number] {
+  // The length in pixels of text that cannot be read (ADR-0016): text shown
   // over this or less, such as text folded to nothing, or clipped to the box
   // of 1 px that hides text for screen readers only, counts as not rendered.
   // Both a text element's box and the text of a part are cut here, so
   // neither needs to compare with it.
   const unreadable = 1
-  const start = Math.max(top, from)
-  const inside = Math.min(height - (start - top), to - start)
-  return [start, inside > unreadable ? inside : 0]
+  const begin = Math.max(start, from)
+  const inside = Math.min(length - (begin - start), to - begin)
+  return [begin, inside > unreadable ? inside : 0]
 }

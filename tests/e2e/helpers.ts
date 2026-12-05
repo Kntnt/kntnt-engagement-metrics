@@ -297,3 +297,27 @@ export async function box(page: Page, selector: string): Promise<[number, number
 
 /** Seconds that reading `letters` takes at the default reading speed. */
 export const seconds = (letters: number) => (letters / readingSpeed) * 60
+
+/** The page's count of the covered-text check's hit tests, once the test counts them. */
+interface HitTests {
+  hitTests: number
+}
+
+/**
+ * Counts the covered-text check's hit tests from now on, by wrapping
+ * `document.elementFromPoint`. hitTests() reads the count.
+ */
+export const countHitTests = (page: Page) =>
+  page.evaluate(() => {
+    const counted = window as unknown as HitTests
+    const hitTest = document.elementFromPoint.bind(document)
+    counted.hitTests = 0
+    document.elementFromPoint = (x, y) => {
+      counted.hitTests++
+      return hitTest(x, y)
+    }
+  })
+
+/** The hit tests counted since countHitTests(). */
+export const hitTests = (page: Page) =>
+  page.evaluate(() => (window as unknown as HitTests).hitTests)

@@ -29,7 +29,8 @@
       <h1 id="title">The night ferry's timetable</h1>
       <p id="lead">The ferry leaves the harbour every evening at eleven and arrives a little after seven the next morning. In summer a second ship sails at noon.</p>
       <!-- Replaced by the case that ?case= names. Each holds text clipped
-           by an element's overflow, from top to bottom or sideways. -->
+           by an element's overflow, from top to bottom or sideways, or
+           moved out of sight. -->
       <div id="case"></div>
       <p id="after">Tickets are sold at the terminal and on board, but a cabin must be booked in advance, and in July the cabins are often sold out weeks before.</p>
     </article>
@@ -115,6 +116,46 @@
   <!-- A paragraph that is for screen readers only. -->
   <template id="sr-element">
     <p id="clipped" class="sr-only">The timetable changes twice a year, in April and in October, when the summer ship returns.</p>
+  </template>
+
+  <!-- A heading for screen readers only, moved off the window to the left,
+       as a skip link's target often is. Positioned, it keeps its place from
+       top to bottom, over the paragraph after it. -->
+  <template id="left">
+    <h2 id="clipped" style="position: absolute; left: -9999px">Skip straight to the content</h2>
+  </template>
+
+  <!-- The same heading moved off the window to the right. -->
+  <template id="right">
+    <h2 id="clipped" style="position: absolute; right: -9999px">Skip straight to the content</h2>
+  </template>
+
+  <!-- The same heading moved above the top of the page. -->
+  <template id="top">
+    <h2 id="clipped" style="position: absolute; top: -9999px">Skip straight to the content</h2>
+  </template>
+
+  <!-- The same heading in its place, with only its text moved aside. -->
+  <template id="indent">
+    <h2 id="clipped" style="text-indent: -9999px">Skip straight to the content</h2>
+  </template>
+
+  <!-- Text for screen readers only inside a paragraph, moved off the window
+       to the left instead of clipped. -->
+  <template id="left-part">
+    <p id="clipped">The timetable for the coming winter is on the terminal's notice board. <a href="#">Read more<span style="position: absolute; left: -9999px"> about the winter timetable</span></a></p>
+  </template>
+
+  <!-- A paragraph wider than the window, centred on the column, so that it
+       runs past both sides of the window. -->
+  <template id="wide">
+    <p id="clipped" style="width: 1400px; margin-left: calc(50% - 700px)">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p>
+  </template>
+
+  <!-- A panel fixed to the window's right edge, beside the window until it
+       slides in by a transform. It lies right of the article's centre. -->
+  <template id="panel">
+    <aside class="fold" style="position: fixed; top: 120px; right: 0; width: 280px; margin: 0; background: #f4f4f4; transform: translateX(100%)" data-open="transform: none"><p id="clipped" style="margin: 16px">Cabins can be booked up to a year ahead, and a booking can be changed free of charge until a week before the crossing.</p></aside>
   </template>
 
   <!-- A heading that clips its own text, with a line height of 1, so that

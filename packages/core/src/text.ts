@@ -13,8 +13,12 @@ export interface Text extends ClockText {
    * of each, which leaves out what is clipped away.
    */
   readonly parts: ReadonlyMap<Element, number>
-  /** The horizontal centre in window coordinates, for the covered-text check. */
-  centerX: number
+  /**
+   * The elements around it that clip it sideways, as of the latest
+   * measurement, inside which the covered-text check finds the part of its
+   * box that shows (ADR-0016).
+   */
+  clips: readonly Element[]
 }
 
 /** The text root and the text in it, in document order. */
@@ -84,7 +88,7 @@ function textOf(node: Element, exclude: string): Text | undefined {
     waiting: 0,
     top: 0,
     height: 0,
-    centerX: 0,
+    clips: [],
     credited: [],
     available: [],
   }

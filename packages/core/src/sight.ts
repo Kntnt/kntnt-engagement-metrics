@@ -1,0 +1,100 @@
+import type { Strip, View } from './zone.js'
+
+/**
+ * Whether a text element or a part was in sight sideways at the latest
+ * measurement (ADR-0016), and the space it was shown in. The geometry batch
+ * notes it for every box it looks at, and the intersection observer's
+ * reports are compared with it.
+ */
+export interface Sight {
+  /**
+   * The part of the window, `[left, right]` in window coordinates, that the
+   * boxes around the box that clip it sideways leave.
+   */
+  readonly space: Strip
+  /**
+   * The width of the space the box is shown in: the window's, or that of a
+   * narrower box around it that clips it sideways.
+   */
+  readonly size: number
+  /** Whether the box was in sight. */
+  readonly shows: boolean
+}
+
+/** A box in window coordinates, as `getBoundingClientRect()` and the observer give it. */
+type Box = Pick<DOMRectReadOnly, 'left' | 'right' | 'width' | 'bottom'>
+
+/**
+ * How much of a box's width lies inside a space.
+ *
+ * @param box - The box, in window coordinates.
+ * @param space - `[left, right]`, in window coordinates.
+ * @returns The width inside, at most 0 if none is.
+ */
+export const overlap = (box: Box, [from, to]: Strip): number =>
+  Math.min(box.right, to) - Math.max(box.left, from)
+
+/**
+ * Whether a box is in sight (ADR-0016). It is out of sight sideways when no
+ * more than half of its width lies inside the window and inside every box
+ * around it that clips it sideways, as do the slides of a carousel that are
+ * not shown, a panel that waits beside the window, and text moved off the
+ * window for screen readers. More than half counts a slide in full or not
+ * at all, for letters are spread over the height only. A box wider than the
+ * space it is shown in is in sight when it fills more than half of that
+ * space, so a paragraph wider than the window counts. A box with no width
+ * has nothing to cut. A box entirely above the top of the page is out of
+ * sight too, for the window can never be scrolled to it.
+ *
+ * @param box - The box, in window coordinates.
+ * @param visible - How much of its width lies inside the window and the
+ *   boxes around it that clip it sideways.
+ * @param size - The width of the space it is shown in.
+ * @param top - The top of the page, in window coordinates.
+ * @returns Whether the box is in sight.
+ */
+export const inSight = (box: Box, visible: number, size: number, top: number): boolean =>
+  box.bottom > top && (!box.width || visible > Math.min(box.width, size) / 2)
+
+/**
+ * The top of the page, in window coordinates. Inside the page's frame, text
+ * scrolled up in it lies above the top of the page, though the frame can
+ * scroll to it, so no text there is above the page (ADR-0016).
+ *
+ * @param view - The window's place on the page, and the page's frame.
+ * @returns `-scrollY`, or `-Infinity` where the page has a frame.
+ */
+export const pageTop = ({ scrollY, frame }: Pick<View, 'scrollY' | 'frame'>): number =>
+  frame ? -Infinity : -scrollY
+
+/**
+ * Whether an intersection observer's report disagrees with the latest
+ * measurement, so that the geometry must be measured again (ADR-0016). Most
+ * reports come from boxes that kept their place sideways, and must not
+ * lead to a measurement. Only the entry's own rects are read, never layout.
+ *
+ * Where some of the box shows from top to bottom, the observer's clips are
+ * up to date, and the width of its intersection is what shows sideways.
+ * Where none does, because a box around it, such as a fold or the page's
+ * frame, clips it away from top to bottom, or because it lies beside the
+ * window or its clip, the box is compared with the space it was last
+ * measured in. A box that only touches an edge has an intersection of no
+ * width, which shows nothing, as other browsers may call it intersecting.
+ *
+ * @param entry - The observer's report.
+ * @param sight - The box as the latest measurement found it, if it looked.
+ * @param view - The window's place on the page, and the page's frame.
+ * @returns True if the box has come into sight or left it since.
+ */
+export function moved(
+  { boundingClientRect: box, intersectionRect: seen }: IntersectionObserverEntry,
+  sight: Sight | undefined,
+  view: View,
+): boolean {
+  // A box the latest measurement did not look at, such as text not
+  // rendered, or a box with no size, tells nothing. Text that opens or
+  // closes changes size, which the size observer sees.
+  if (!sight || !box.width || !box.height) return false
+  const visible = seen.height ? seen.width : overlap(box, sight.space)
+  return inSight(box, visible, sight.size, pageTop(view)) !== sight.shows
+}

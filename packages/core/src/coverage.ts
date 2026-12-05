@@ -1,3 +1,4 @@
+import { shownSideways } from './geometry.js'
 import type { Text } from './text.js'
 import { frameInWindow, type Strip, type View } from './zone.js'
 
@@ -35,10 +36,18 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
   // frame, a point hits a bottom bar or whatever else lies there.
   const width = window.innerWidth - 1
   const bottom = Math.min(window.innerHeight, frameInWindow(view)?.[1] ?? Infinity) - 1
-  for (const { node, top, height, centerX } of texts) {
-    const x = Math.min(Math.max(centerX, 0), width)
+  for (const { node, top, height, clips } of texts) {
     const from = Math.max(top - scrollY, zone[0])
     const to = Math.min(top - scrollY + height, zone[1])
+    // Only text in the zone is sampled, and only its box is read.
+    if (from >= to) continue
+    // The centre of the part of the box that shows sideways, read now, for
+    // text may have moved sideways since the geometry was measured, as a
+    // panel that slides in does (ADR-0016). A box that no longer shows at
+    // all is out of date, not covered, and gives no strip.
+    const [left, shown] = shownSideways(node, clips)
+    if (!shown) continue
+    const x = Math.min(left + shown / 2, width)
     // Every 20 px from the top of the span is one strip, sampled in its
     // middle, 10 px down. The strips tile the span, so the last one is
     // shorter and sampled in its own middle: a line at the bottom of the

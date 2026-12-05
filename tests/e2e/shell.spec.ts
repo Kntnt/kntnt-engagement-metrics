@@ -2,7 +2,9 @@ import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
   box,
+  countHitTests,
   creditedIn,
+  hitTests,
   inspect,
   lettersIn,
   open,
@@ -30,11 +32,6 @@ interface Fixture {
 /** The measurer that the core's script tag created. */
 interface Measured {
   KntntEngagementMetrics: { measurer: { inspect(): Inspection } }
-}
-
-/** The page's count of the covered-text check's hit tests, once the test counts them. */
-interface HitTests {
-  hitTests: number
 }
 
 /** Every default milestone, from docs/api-contracts.md. */
@@ -116,24 +113,6 @@ const misplaced = (page: Page) =>
 /** The milestones reported so far, in the order they were reported. */
 const milestoneReports = async (page: Page) =>
   (await reports(page)).filter((report) => !report.startsWith('summary'))
-
-/**
- * Counts the covered-text check's hit tests from now on, by wrapping
- * `document.elementFromPoint`. hitTests() reads the count.
- */
-const countHitTests = (page: Page) =>
-  page.evaluate(() => {
-    const counted = window as unknown as HitTests
-    const hitTest = document.elementFromPoint.bind(document)
-    counted.hitTests = 0
-    document.elementFromPoint = (x, y) => {
-      counted.hitTests++
-      return hitTest(x, y)
-    }
-  })
-
-/** The hit tests counted since countHitTests(). */
-const hitTests = (page: Page) => page.evaluate(() => (window as unknown as HitTests).hitTests)
 
 test('app shell: all the text counts, and idling credits only what the window shows', async ({
   page,

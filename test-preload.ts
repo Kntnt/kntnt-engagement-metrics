@@ -50,13 +50,16 @@ Object.defineProperty(globalThis, 'self', { value: window, configurable: true, w
 // batch calls. Everything counts as rendered there.
 window.Element.prototype.checkVisibility ??= () => true
 // The geometry batch also reads computed styles, to tell which text is
-// rendered and which elements clip it. jsdom computes no overflow-y unless
-// it is set, where a browser computes visible: nothing clips there.
+// rendered and which elements clip it. jsdom computes no overflow-x or
+// overflow-y unless it is set, where a browser computes visible: nothing
+// clips there.
 Object.defineProperty(globalThis, 'getComputedStyle', {
   value: (element: Element, pseudo?: string | null) =>
     new Proxy(window.getComputedStyle(element, pseudo), {
       get: (style, key) =>
-        key === 'overflowY' ? style.overflowY || 'visible' : Reflect.get(style, key),
+        key === 'overflowX' || key === 'overflowY'
+          ? style[key] || 'visible'
+          : Reflect.get(style, key),
     }),
   configurable: true,
   writable: true,

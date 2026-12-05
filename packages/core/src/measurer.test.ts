@@ -20,14 +20,51 @@ class FakeResizeObserver {
   }
 }
 
+/**
+ * jsdom has no IntersectionObserver. This one records what it observes, and
+ * a test delivers reports to the measurer with report().
+ */
+class FakeIntersectionObserver {
+  static latest: FakeIntersectionObserver | undefined
+  readonly observed: Element[] = []
+  disconnected = false
+  constructor(
+    readonly callback: (entries: IntersectionObserverEntry[]) => void,
+    readonly options: IntersectionObserverInit,
+  ) {
+    FakeIntersectionObserver.latest = this
+  }
+  /** Observing an element again does nothing, as in a browser. */
+  observe(target: Element) {
+    if (!this.observed.includes(target)) this.observed.push(target)
+  }
+  disconnect() {
+    this.disconnected = true
+  }
+  /** Reports `target` with its box and the part of it that shows, as the browser would. */
+  report(target: Element, box: DOMRect, seen: DOMRect) {
+    this.callback([
+      { target, boundingClientRect: box, intersectionRect: seen } as IntersectionObserverEntry,
+    ])
+  }
+}
+
 type AddListener = (type: string, listener: unknown, options?: AddEventListenerOptions) => void
+
+/** A box in window coordinates, as getBoundingClientRect() gives it. */
+const rect = (top: number, height: number, left: number, width: number) =>
+  ({ top, height, left, width, bottom: top + height, right: left + width }) as DOMRect
 
 let warn: ReturnType<typeof spyOn>
 let listeners: Mock<AddListener>[]
 
 beforeEach(() => {
-  Object.assign(globalThis, { ResizeObserver: FakeResizeObserver })
+  Object.assign(globalThis, {
+    ResizeObserver: FakeResizeObserver,
+    IntersectionObserver: FakeIntersectionObserver,
+  })
   FakeResizeObserver.latest = undefined
+  FakeIntersectionObserver.latest = undefined
   warn = spyOn(console, 'warn').mockImplementation(() => {})
   // jsdom's selector engine adds listeners of its own to the window on the
   // first query. Run one before spying, so that only the measurer's count.
@@ -82,6 +119,25 @@ describe('start', () => {
     const ids = FakeResizeObserver.latest?.observed.map((node) => node.id || node.nodeName)
     expect(ids).toEqual(['HTML', 'story', 'title', 'body'])
     measurer.stop()
+  })
+
+  it('observes the text and its parts coming into sight or leaving it', () => {
+    document.body.innerHTML =
+      '<article id="story"><h1 id="title">Title</h1><p id="body">Some <a id="link">text</a>.</p></article>'
+    const measurer = createMeasurer()
+    measurer.start()
+    const io = FakeIntersectionObserver.latest
+    expect(io?.observed.map((node) => node.id)).toEqual(['title', 'body', 'link'])
+    // A threshold just above 0, because a box that only touches an edge
+    // counts as intersecting, and thresholds at half and just above it,
+    // because a box shows when more than half of it does (ADR-0016).
+    const thresholds = io?.options.threshold as number[]
+    expect(thresholds[0]).toBeGreaterThan(0)
+    expect(thresholds[0]).toBeLessThan(0.01)
+    expect(thresholds.slice(1)).toContain(0.5)
+    expect(thresholds.some((value) => value > 0.5 && value < 0.51)).toBe(true)
+    measurer.stop()
+    expect(io?.disconnected).toBe(true)
   })
 
   it('does nothing when a page view is already running', () => {
@@ -273,7 +329,7 @@ describe('reports', () => {
         this: Element,
       ) {
         const top = Math.max(texts().indexOf(this), 0) * 100
-        return { top, left: 0, width: 500, height: 100 } as DOMRect
+        return rect(top, 100, 0, 500)
       }),
     ]
   })
@@ -563,15 +619,12 @@ describe('inspect', () => {
     // jsdom has no layout, and text with no height has no rendered letters
     // (ADR-0016), so each element is given one. Below the window, it needs
     // no covered-text check, which jsdom could not answer.
-    const rect = spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      top: 10_000,
-      left: 0,
-      width: 500,
-      height: 100,
-    } as DOMRect)
+    const boxes = spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      rect(10_000, 100, 0, 500),
+    )
     const measurer = createMeasurer()
     measurer.start()
-    rect.mockRestore()
+    boxes.mockRestore()
     const inspection = measurer.inspect()
     expect(inspection.text.map((text) => [text.node.id, text.letters, text.credited])).toEqual([
       ['title', 5, []],
@@ -710,7 +763,7 @@ describe('covered text', () => {
         this: Element,
       ) {
         const [top, bottom] = boxes[this.id] ?? [0, 0]
-        return { top, height: bottom - top, left: 200, width: 600 } as DOMRect
+        return rect(top, bottom - top, 200, 600)
       }),
       // The single timer is captured, so that a test fires it by hand.
       spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
@@ -852,6 +905,58 @@ describe('covered text', () => {
   })
 })
 
+describe('text coming into sight', () => {
+  // jsdom has no layout. The title is put at 100–140 in the window, and the
+  // body at 160–260 but at first 9999 px left of the window, where it is out
+  // of sight (ADR-0016). The page cannot scroll.
+  let boxes: Record<string, DOMRect>
+  let rects: ReturnType<typeof spyOn>
+  let focus: ReturnType<typeof spyOn>
+
+  beforeEach(() => {
+    boxes = { title: rect(100, 40, 200, 600), body: rect(160, 100, -9999, 600) }
+    focus = spyOn(document, 'hasFocus').mockReturnValue(true)
+    rects = spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      return boxes[this.id] ?? rect(0, 0, 0, 0)
+    })
+    document.elementFromPoint = (_x: number, y: number) =>
+      document.getElementById(y < 150 ? 'title' : 'body')
+  })
+
+  afterEach(() => {
+    rects.mockRestore()
+    focus.mockRestore()
+    delete (document as Partial<Document>).elementFromPoint
+  })
+
+  /** No rect: what the observer gives where nothing of a box shows. */
+  const none = rect(0, 0, 0, 0)
+  const node = (id: string) => document.getElementById(id) as Element
+
+  it('measures again when a report disagrees with the latest measurement, and only then', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
+    const letters = () => measurer.inspect().text.map((text) => text.letters)
+    expect(letters()).toEqual([5, 0])
+    rects.mockClear()
+    // Reports of boxes that keep their place sideways, as when the window
+    // scrolls, read no layout.
+    io.report(node('title'), rect(900, 40, 200, 600), none)
+    io.report(node('body'), rect(960, 100, -9999, 600), none)
+    io.report(node('title'), boxes.title as DOMRect, boxes.title as DOMRect)
+    expect(rects).not.toHaveBeenCalled()
+    // The body slides into the window, which changes no size.
+    boxes.body = rect(160, 100, 200, 600)
+    io.report(node('body'), boxes.body, boxes.body)
+    expect(rects).toHaveBeenCalled()
+    expect(letters()).toEqual([5, 8])
+    measurer.stop()
+  })
+})
+
 describe('text added later', () => {
   // As in 'reports': the text is stacked in the window 100 px apart, in
   // document order, and elementFromPoint answers from the same boxes. The
@@ -897,7 +1002,7 @@ describe('text added later', () => {
         this: Element,
       ) {
         const top = Math.max(texts().indexOf(this), 0) * 100
-        return { top, left: 0, width: 500, height: 100 } as DOMRect
+        return rect(top, 100, 0, 500)
       }),
       // The single timer is captured, so that a test fires it by hand.
       spyOn(globalThis, 'setTimeout').mockImplementation(((fire: () => void, delay: number) => {

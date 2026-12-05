@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import { coveredStrips } from './coverage.js'
 import type { Text } from './text.js'
 import type { View } from './zone.js'
@@ -6,7 +6,8 @@ import type { View } from './zone.js'
 // jsdom has no layout and no elementFromPoint. These tests give each element
 // a box in window coordinates and answer elementFromPoint from those boxes,
 // so that what they check is the sampling and the merging. Real hit testing
-// is tested in Playwright.
+// is tested in Playwright. Each text element's box sideways is what
+// getBoundingClientRect() gives when the check runs.
 
 /** An element on the fake page and its box in window coordinates, `[top, bottom)`. */
 type Box = [node: Element, top: number, bottom: number]
@@ -17,13 +18,25 @@ const hit = mock((_x: number, y: number): Element | null => {
   return boxes.find(([, top, bottom]) => y >= top && y < bottom)?.[0] ?? document.body
 })
 
+/** Each element's left and width in the window, as getBoundingClientRect() gives them. */
+let sideways: Map<Element, [left: number, width: number]>
+let rects: ReturnType<typeof spyOn>
+
 beforeEach(() => {
   boxes = []
+  sideways = new Map()
   hit.mockClear()
   document.elementFromPoint = hit
+  rects = spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element,
+  ) {
+    const [left, width] = sideways.get(this) ?? [0, 0]
+    return { left, width, right: left + width } as DOMRect
+  })
 })
 
 afterEach(() => {
+  rects.mockRestore()
   delete (document as Partial<Document>).elementFromPoint
   document.body.textContent = ''
 })
@@ -39,14 +52,30 @@ const element = (tag = 'p') => document.body.appendChild(document.createElement(
 
 /**
  * A text element at `top`–`bottom` in the window, behind any box added
- * before it. Its geometry is cached in document coordinates, as `measure()`
- * caches it.
+ * before it, and at `left` with `width` sideways, inside the elements
+ * `clips` that clip it sideways. Its geometry is cached in document
+ * coordinates, as `measure()` caches it.
  */
-const text = (top: number, bottom: number, centerX = 500): Text => {
+const text = (
+  top: number,
+  bottom: number,
+  left = 200,
+  width = 600,
+  clips: Element[] = [],
+): Text => {
   const node = element()
   boxes.push([node, top, bottom])
+  sideways.set(node, [left, width])
   const height = bottom - top
-  return { node, letters: 100, top: top + scrollY, height, centerX, credited: [], available: [] }
+  return { node, letters: 100, top: top + scrollY, height, clips, credited: [], available: [] }
+}
+
+/** An element that clips the text inside it sideways, at `left` with `width`, with a border of 2 px. */
+const clip = (left: number, width: number) => {
+  const node = element('div')
+  node.style.borderWidth = '2px'
+  sideways.set(node, [left, width])
+  return node
 }
 
 /** Something on top of the text from `top` to `bottom` in the window. */
@@ -117,15 +146,41 @@ describe('coveredStrips', () => {
     expect(sampled()).toEqual([4])
   })
 
-  it('samples down the centre line, clamped into the window', () => {
-    const xs = (centerX: number) => {
+  it('samples down the centre of the part of the box inside the window', () => {
+    const xs = (left: number, width: number) => {
       hit.mockClear()
-      coveredStrips([text(0, 20, centerX)], view, whole)
+      coveredStrips([text(0, 20, left, width)], view, whole)
       return hit.mock.calls.map(([x]) => x)
     }
-    expect(xs(300)).toEqual([300])
-    expect(xs(-40)).toEqual([0])
-    expect(xs(5000)).toEqual([window.innerWidth - 1])
+    expect(xs(200, 600)).toEqual([500])
+    // Half beside the window on the left, and on the right. A paragraph
+    // wider than the window is sampled in the window's middle.
+    expect(xs(-400, 800)).toEqual([200])
+    expect(xs(600, 800)).toEqual([812])
+    expect(xs(-200, 1424)).toEqual([512])
+  })
+
+  it('samples down the centre of the part inside the boxes that clip it sideways', () => {
+    // A carousel's padding box is 174–850, and 60 % of a slide has come in.
+    const carousel = clip(172, 680)
+    coveredStrips([text(0, 20, 444, 680, [carousel])], view, whole)
+    expect(hit.mock.calls.map(([x]) => x)).toEqual([647])
+  })
+
+  it('gives no strip for a box that no longer shows at all, and tests no point in it', () => {
+    cover(0, 768)
+    // Slid out of the window since the geometry was measured, and out of
+    // its carousel.
+    const carousel = clip(172, 680)
+    const texts = [text(0, 200, 1100, 300), text(200, 400, 852, 680, [carousel])]
+    expect(coveredStrips(texts, view, whole)).toEqual([])
+    expect(hit).not.toHaveBeenCalled()
+  })
+
+  it('reads the boxes of the text in the zone only', () => {
+    const texts = [text(100, 300), text(600, 700)]
+    coveredStrips(texts, view, [0, 455])
+    expect(rects.mock.contexts).toEqual([texts[0]?.node])
   })
 
   it("samples a strip thinner than a pixel at the window's bottom edge on its last row", () => {

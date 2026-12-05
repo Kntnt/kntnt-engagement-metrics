@@ -5,6 +5,7 @@ import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
+import { moved } from './sight.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -16,6 +17,25 @@ import type { Strip } from './zone.js'
  * later*).
  */
 const rescanDelay = 500
+
+/**
+ * The intersection observer's thresholds (ADR-0016). A box shows when more
+ * than half of its width does, so it reports a box crossing half, and just
+ * above half, so that one that stopped at exactly half is reported as it
+ * moves on. In Chromium a box that only touches the edge of a clip counts as
+ * intersecting at a ratio of 0, so a slide moved from in sight to beside it
+ * crossed no threshold of 0. One just above 0 is crossed.
+ */
+const thresholds = [0.001, 0.5, 0.501]
+
+/**
+ * The intersection observer's root margin: the window, stretched far above
+ * and below it. Text that keeps its place sideways then keeps its ratio as
+ * the window scrolls, so scrolling reports nothing, and Chromium can skip
+ * the computation. The window's sides are kept, for text beside them is out
+ * of sight.
+ */
+const rootMargin = '100000px 0px'
 
 /** The settings that `start()` and `rescan()` find the text with. */
 const finding = ['root', 'text', 'exclude', 'observe'] as const
@@ -54,6 +74,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // can cancel the wait.
   let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
+  // Tells when text comes into sight sideways or leaves it without any
+  // change in size, as a slide or a panel moved by a transform does.
+  let sight: IntersectionObserver | undefined
   // The page's frame whose size the observer watches, if any.
   let framed: Element | undefined
   let presence: Presence | undefined
@@ -61,7 +84,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
-  let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
+  let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0, sights: new Map() }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
@@ -212,13 +235,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   /**
    * Observes the sizes of the document, the text root, the text and the
    * page's frame, so that anything that can move the text or the frame
-   * re-measures it. With config.observe, it also watches the text root for
-   * added text.
+   * re-measures it, and whether the text and its parts are in sight
+   * (ADR-0016). With config.observe, it also watches the text root for added
+   * text.
    */
   const watch = (root: Element) => {
     observer?.disconnect()
+    sight?.disconnect()
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
+    }
+    for (const text of clock.texts) {
+      for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
     }
     framed = undefined
     follow()
@@ -284,6 +312,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
     observer = new ResizeObserver(() => update(remeasure))
+    // Measured again only where a report disagrees with the latest
+    // measurement (ADR-0016). Reports come when a box crosses a threshold,
+    // whether or not it showed then, and also at the start, and most say
+    // what the measurement found.
+    sight = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => moved(entry, view.sights.get(entry.target), view))) {
+          update(remeasure)
+        }
+      },
+      { rootMargin, threshold: thresholds },
+    )
     // Measured before watching, which watches the frame it finds.
     view = measure(texts)
     watch(root)
@@ -299,6 +339,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     summarise()
     controller?.abort()
     observer?.disconnect()
+    sight?.disconnect()
     mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined

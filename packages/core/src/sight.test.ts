@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'bun:test'
+import { inSight, moved, type Sight } from './sight.js'
+import type { View } from './zone.js'
+
+// A carousel narrower than the window, as in carousel.html at 1024 px: the
+// carousel clips its slides sideways to 172–852, and each slide is as wide
+// as the carousel. The slides lie 191–411 px from the window's top.
+
+/** A rect in window coordinates, as an observer entry gives it. */
+const rect = (left: number, width: number, top = 191, height = 220) => ({
+  left,
+  right: left + width,
+  width,
+  top,
+  bottom: top + height,
+  height,
+})
+
+/** No rect: what the observer gives where nothing of the box shows. */
+const none = rect(0, 0, 0, 0)
+
+/** An observer entry for a box and the part of it that shows. */
+const entry = (box: ReturnType<typeof rect>, seen = none) =>
+  ({ boundingClientRect: box, intersectionRect: seen }) as unknown as IntersectionObserverEntry
+
+/** A slide as the latest measurement found it: in the carousel's space, shown or not. */
+const slide = (shows: boolean): Sight => ({ space: [172, 852], size: 680, shows })
+
+const view: View = { scrollY: 0, windowHeight: 768, maxScroll: 0 }
+
+describe('inSight', () => {
+  it('is true when more than half of the box shows', () => {
+    expect(inSight(rect(444, 680), 408, 680, 0)).toBe(true)
+    expect(inSight(rect(580, 680), 272, 680, 0)).toBe(false)
+    // Exactly half is not more than half.
+    expect(inSight(rect(512, 680), 340, 680, 0)).toBe(false)
+  })
+
+  it('is true for a box wider than its space that fills more than half of it', () => {
+    // A paragraph of 1400 px, centred in a window of 1024 px.
+    expect(inSight(rect(-188, 1400), 1024, 1024, 0)).toBe(true)
+    expect(inSight(rect(600, 1400), 424, 1024, 0)).toBe(false)
+  })
+
+  it('is true for a box with no width, which has nothing to cut', () => {
+    expect(inSight(rect(-9999, 0), 0, 1024, 0)).toBe(true)
+  })
+
+  it('is false for a box entirely above the top of the page', () => {
+    // The window is scrolled 500 px, so the page's top is at -500.
+    expect(inSight(rect(172, 300, -10_200, 40), 300, 1024, -500)).toBe(false)
+    expect(inSight(rect(172, 300, -520, 40), 300, 1024, -500)).toBe(true)
+  })
+})
+
+describe('moved', () => {
+  it('is false for a box that keeps its place sideways, as when the window scrolls', () => {
+    // The shown slide, scrolled out of the window's top or bottom, or in it.
+    const scrolled = { ...view, scrollY: 1000 }
+    expect(moved(entry(rect(172, 680, -400)), slide(true), scrolled)).toBe(false)
+    expect(moved(entry(rect(172, 680, 900)), slide(true), view)).toBe(false)
+    expect(moved(entry(rect(172, 680), rect(172, 680)), slide(true), view)).toBe(false)
+    // A hidden slide beside it.
+    expect(moved(entry(rect(852, 680, 900)), slide(false), view)).toBe(false)
+  })
+
+  it('is true for a slide that crosses half of its width, either way', () => {
+    // 60 % of the second slide in, and 40 % of the first.
+    expect(moved(entry(rect(444, 680), rect(444, 408)), slide(false), view)).toBe(true)
+    expect(moved(entry(rect(-236, 680), rect(172, 272)), slide(true), view)).toBe(true)
+    // 40 % of the second slide in, which still does not show.
+    expect(moved(entry(rect(580, 680), rect(580, 272)), slide(false), view)).toBe(false)
+  })
+
+  it('is true for a slide that touches the carousel’s edge after it showed', () => {
+    // The observer gives a rect of no width beside the clip.
+    const touching = { ...rect(852, 0), height: 220 }
+    expect(moved(entry(rect(852, 680), touching), slide(true), view)).toBe(true)
+  })
+
+  it('compares a box clipped away from top to bottom with the space as last measured', () => {
+    // The shown slide inside a fold, or scrolled out of the page's frame:
+    // still in its place sideways.
+    expect(moved(entry(rect(172, 680)), slide(true), view)).toBe(false)
+    // A slide moved out of the carousel while clipped away.
+    expect(moved(entry(rect(-508, 680)), slide(true), view)).toBe(true)
+  })
+
+  it('takes a box wider than its space to show when it fills more than half of the space', () => {
+    const wide: Sight = { space: [0, 1024], size: 1024, shows: true }
+    expect(moved(entry(rect(-188, 1400), rect(0, 1024)), wide, view)).toBe(false)
+  })
+
+  it('is true for a box that moves out of a space no longer where it was measured', () => {
+    // A panel that waited beside the window has no space in it, and shows
+    // as soon as anything of it is in sight, so that it is measured again.
+    const waiting: Sight = { space: [1024, 1024], size: 0, shows: false }
+    expect(moved(entry(rect(1000, 280), rect(1000, 24)), waiting, view)).toBe(true)
+  })
+
+  it('is false for text above the top of the page that stays there', () => {
+    const above: Sight = { space: [0, 1024], size: 1024, shows: false }
+    const box = rect(172, 300, -10_000, 40)
+    expect(moved(entry(box, box), above, view)).toBe(false)
+    // Inside the page's frame, text scrolled up lies above the page's top,
+    // and the rule is left out.
+    const framed: View = { ...view, frame: { top: 0, bottom: 768, fixed: true } }
+    expect(moved(entry(box, box), { ...above, shows: true }, framed)).toBe(false)
+  })
+
+  it('tells nothing of a box with no size, or one the latest measurement did not look at', () => {
+    expect(moved(entry(none), slide(true), view)).toBe(false)
+    expect(moved(entry(rect(172, 680, 191, 0)), slide(true), view)).toBe(false)
+    expect(moved(entry(rect(-9999, 680), rect(0, 0)), undefined, view)).toBe(false)
+  })
+})
