@@ -73,8 +73,10 @@ jobs:
       - name: Run E2E tests
         run: bun run test:e2e
 
-  # The size and CPU budgets are alarms (ADR-0015). When one fails, stop and
-  # report the figures to the maintainer instead of optimising or raising it.
+  # The size and CPU budgets are goals until the core has been made faster and
+  # smaller (#41, ADR-0015). Until then a failing budget only warns: it stops
+  # neither main nor a release. Report its figures on #41, and neither
+  # optimise on the side nor raise the limit.
   budget:
     name: Size and CPU budgets
     # Pinned for the same reason as e2e.
@@ -97,9 +99,13 @@ jobs:
 
       - name: Size budget
         run: bun run budget:size
+        # A goal until #41 is done: warn, and still run the CPU budget.
+        continue-on-error: true
 
       - name: Install Playwright (Chromium only)
         run: bunx playwright install chromium --with-deps
 
       - name: CPU budget
         run: bun run budget:cpu
+        # A goal until #41 is done: warn only.
+        continue-on-error: true

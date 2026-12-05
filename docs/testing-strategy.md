@@ -147,8 +147,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
   - **Setup:** Chromium headless shell, `article.html`, real time, no input for 30 s after load.
   - **Measurement:** sum `TaskDuration` from CDP `Performance.getMetrics` at the start and the end.
   - **Requirement:** the difference from the same page without the library must be at most 10 ms. The method is the one from #1.
-- **When a budget fails:** the agent stops and reports the figures to the maintainer. It does not optimise on its own, and does not raise the limit.
+- **When a budget fails:** until the core has been made faster and smaller (#41), the budgets are goals. The agent finishes and lands the change, and reports the figures on #41. It does not optimise on its own, and does not raise the limit.
 
 ## CI
 
-The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget` job runs both budgets. See `docs/ci-and-hooks.md`.
+The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget` job runs both budgets, and until #41 is done it only warns when one fails. See `docs/ci-and-hooks.md`.

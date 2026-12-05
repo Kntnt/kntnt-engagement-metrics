@@ -35,7 +35,7 @@ bun run budget       # The size and CPU budgets
 
 The Git hooks run the fast ones for you: lint and the type check before each commit, the tests and the build before each push. CI runs them all, in the jobs `check`, `e2e` and `budget`, on every push to `main` and every pull request. [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes the hooks and the workflows.
 
-**The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)). The core may be at most 6.5 KB compressed, and may use at most 10 ms more CPU than a page without it during 30 idle seconds. If your change breaks a budget, say so in the pull request, with the figures, and leave the decision to the maintainer. Do not raise the limit, and do not optimise aggressively to get under it: that risks breaking or degrading the measurement.
+**The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)). The core may be at most 6.5 KB compressed, and may use at most 10 ms more CPU than a page without it during 30 idle seconds. If your change breaks a budget, say so in the pull request, with the figures. Until the core has been made faster and smaller (#41), the budgets are goals, and breaking one does not block the change. Do not raise the limit, and do not optimise aggressively to get under it: that risks breaking or degrading the measurement.
 
 ## Testing
 

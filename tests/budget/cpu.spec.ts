@@ -7,8 +7,9 @@ import { type Browser, type CDPSession, expect, test } from '@playwright/test'
  * load. CPU is the sum of TaskDuration from CDP's Performance.getMetrics,
  * as in #1.
  *
- * The budget is an alarm, not a target: when it fails, stop and report the
- * figures to the maintainer. Do not optimise, and do not raise the limit.
+ * Until the core has been made faster and smaller (#41), the budget is a
+ * goal: when it fails, finish the change and report the figures on #41. Do
+ * not optimise on the side, and do not raise the limit.
  */
 const limit = 10
 const idle = 30_000

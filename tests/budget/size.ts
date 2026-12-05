@@ -4,8 +4,9 @@
  * 6656 bytes, with 3072 bytes as the goal. Build first (`bun run
  * budget:size` does).
  *
- * The budget is an alarm, not a target: when it fails, stop and report the
- * figures to the maintainer. Do not optimise, and do not raise the limit.
+ * Until the core has been made faster and smaller (#41), the budget is a
+ * goal: when it fails, finish the change and report the figures on #41. Do
+ * not optimise on the side, and do not raise the limit.
  */
 const limit = 6656
 const goal = 3072

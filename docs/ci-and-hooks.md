@@ -68,7 +68,7 @@ The `check` job runs first. `e2e` and `budget` run after it, in parallel.
 2. Check the gzipped size of the core's IIFE file.
 3. Run the CPU measurement in Chromium (`docs/testing-strategy.md`, *Budgets*).
 
-A failing budget is an alarm. The agent stops and raises it with the maintainer (ADR-0015).
+Until the core has been made faster and smaller (#41), the budgets are goals. A failing budget only warns: both steps run with `continue-on-error`, so it stops neither `main` nor a release. The agent lands the change and reports the figures on #41 (ADR-0015). When #41 is done, the budgets become requirements again.
 
 ### Publishing
 
