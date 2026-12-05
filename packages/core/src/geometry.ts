@@ -34,6 +34,26 @@ export function measure(texts: Text[]): View {
   // The band that the clips leave inside each element looked at so far in
   // this batch, shared by the text inside it.
   const clips = new Map<Element, Strip>()
+  // The page's frame clips nothing (ADR-0016): the innermost element around
+  // all the text that scrolls on its own or is fixed, as in an app shell or
+  // a smooth-scroll wrapper. Like <body> and <html>, it stands in for the
+  // window, and no text follows it to be covered by its clip. Cut to its
+  // view, only the text in view at the latest measurement would count, for
+  // the core follows only the window's scroll. clipAround() stops at its
+  // band, so the elements around it clip nothing either, while folds inside
+  // it still clip. The text is in document order, so only the elements from
+  // the one around both the first and the last text upwards hold all of it,
+  // and only their styles are read.
+  const last = texts.at(-1)?.node ?? null
+  for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
+    const style = node.contains(last) && getComputedStyle(node)
+    // overflow-y auto or scroll, or position fixed: no value of the one
+    // property holds a word of the other's.
+    if (style && /auto|scroll|fixed/.test(style.overflowY + style.position)) {
+      clips.set(node, unclipped)
+      break
+    }
+  }
   for (const text of texts) {
     const rect = text.node.getBoundingClientRect()
     // The box cut to the clips of the elements around it (ADR-0016), so that
@@ -167,7 +187,9 @@ const unclipped: Strip = [-Infinity, Infinity]
  * from top to bottom count: text clipped sideways, as in a carousel, counts.
  *
  * A box that scrolls on its own clips to where it is scrolled when the
- * geometry is measured. Scrolling inside it is not followed.
+ * geometry is measured. Scrolling inside it is not followed. A box around all
+ * the text that scrolls on its own or is fixed is the page's frame, which
+ * measure() makes clip nothing before any text is measured.
  *
  * @param inner - The element inside the clips: a text element, the holder
  *   of a part's text, or an element around one of them.
