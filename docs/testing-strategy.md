@@ -62,7 +62,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
   - a box clipped away from top to bottom is compared with the space it was last measured in;
   - a box with no size, or one the measurement did not look at, tells nothing.
-- **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read.
+- **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
@@ -103,6 +103,7 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`shell.html`:** a long article, several screens high, in the page's frame that `?case=` names: a box with `height: 100vh; overflow-y: auto` that the text scrolls in while the window stands still, as in an app shell, or a fixed wrapper with `overflow: hidden` whose content the page's script moves up by a transform as far as the window has scrolled, as GSAP's ScrollSmoother does. Inside the frame, a fold with `max-height: 0; overflow: hidden` holds a paragraph that the page can open. Two cases put the text in a box too small to be the frame instead: a fold with `max-height: 0; overflow: auto` around the whole article, and a box two lines high that scrolls on its own around the article's last paragraph, the page's only text. Two more put the article in a "Read more" preview 400 px high, inside it in a wrapper whose `overflow-y` computes to `auto` but which never scrolls: one with `overflow-x: hidden`, one a clearfix with `overflow: auto`.
 - **`carousel.html`:** a short article with a carousel of four slides between its lead and its last paragraph, each slide a picture with a caption. It fits in the window. `?case=` picks the carousel: slides moved by a transform inside `overflow: hidden` (the default), a carousel that scrolls sideways with scroll snapping, one as wide as the window with padded slides, or one whose slides are three quarters of its width, so that a third of the next slide shows. The slides change by themselves every `?autoplay=` ms, 3000 by default, 0 for never, and each change takes `?transition=` ms, 500 by default, 0 for at once. `window.show(index)` moves to a slide, and where a transform moves the slides, a fraction moves that share of the way.
 - **`app-shell.html`:** a long article, several screens high, in an app shell: the window does not scroll, and the article scrolls in the page's frame, a box between a header 60 px high and a bottom bar 56 px high, both inside the window. `?case=no-bar` leaves out the bottom bar, and `?case=scrolling-window` lets the window scroll, with the frame 80 % of its height and a footer below it. `window.bar(show)` collapses the bottom bar or shows it again, which resizes the frame but not the text.
+- **`pointer-events.html`:** a short article with a title, a lead and a last paragraph of 80 letters each, and between them a paragraph of 160 letters. `?case=` picks what the hit test skips: `pointer-events: none` on the paragraph (`text`) or on the article (`article`), `visibility: hidden` on the paragraph (`hidden`), or `pointer-events: none` on the paragraph below a fixed header, with room below the article to scroll it under the header (`header`). It fits in the window, except with the header.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -114,6 +115,9 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Slow scroller: 20 px/s throughout | The clock keeps running; reading time grows |
 | Fixed header | Text under the header is never credited (check `inspect()`) |
 | Cookie banner left open over the text | Covered text earns nothing until the banner closes |
+| Text with `pointer-events: none`, on a paragraph and on the article | No covered strip; every text element is credited in full; the reading ratio reaches 1 with every reading ratio milestone; once the text is credited, 2 idle minutes make no hit test |
+| A paragraph with `pointer-events: none` under a fixed header | The strip under the header is covered and is not credited while the header is there; the rest of the paragraph is credited |
+| A paragraph under `visibility: hidden` | No covered strip; it is credited |
 | Page that cannot scroll | Zone = whole window; scroll depth = 1 at once; reading ratio can reach 1 |
 | Hidden at load | Nothing is credited until the page is visible |
 | Tab switch | Hidden time is not credited; a summary is emitted on each hide, and their sum = `floor(readingTime)` |
