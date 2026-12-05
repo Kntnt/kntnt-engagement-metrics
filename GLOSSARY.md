@@ -5,7 +5,7 @@ A browser library that estimates how much of a page's text a visitor actually re
 ## Measurement
 
 **Text**:
-The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root. Only rendered letters count, so a closed accordion, even one inside a list item or one folded away with CSS, is left out while it is closed. Text clipped away by an element's `overflow`, such as the hidden lines of a "Read more" preview, is not rendered.
+The elements whose letters are measured. By default these are the paragraphs, list items, headings, quotes and captions in the text root. Only rendered letters count, so a closed accordion, even one inside a list item or one folded away with CSS, is left out while it is closed. Text clipped away by an element's `overflow`, such as the hidden lines of a "Read more" preview, is not rendered. Nor is text out of sight beside the window, or beside a box that clips it, such as the hidden slides of a carousel, until more than half of it shows.
 _Avoid_: content, content elements, paragraphs
 
 **Text root**:
@@ -21,7 +21,7 @@ The number of letters per minute the visitor is assumed to read.
 _Avoid_: reading rate, words per minute, cpm
 
 **Reading zone**:
-The part of the window where text can earn reading time. By default it runs from 10 % to 80 % of the window's height, and it reaches an edge where the page cannot scroll further. Covered text is not in it.
+The part of the window where text can earn reading time. By default it runs from 10 % to 80 % of the window's height, and it reaches an edge where the page cannot scroll further. Where all the text is in a box that stands in for the window, as in an app shell, the zone ends at that box's edges. Covered text is not in it.
 _Avoid_: viewport, reading area, attention zone
 
 **Covered text**:
