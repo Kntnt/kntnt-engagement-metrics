@@ -47,12 +47,13 @@ export function measure(texts: Text[]): View {
     const [top, height] = cut(rect.top, rect.height, clipAround(text.node, clips))
     // The letters were counted once per part when the text was found, so
     // only how much of each part is rendered is decided again. An element
-    // whose cut box is too low to be read counts as not rendered (ADR-0016).
-    // With no height it is never in the zone, and the covered-text check
-    // cannot hit a box of 1 px, so its letters could never be credited and
-    // would hold the reading ratio below 1.
+    // whose cut box is too low to be read, which cut() leaves no height,
+    // counts as not rendered (ADR-0016). With no height it is never in the
+    // zone, and the covered-text check cannot hit a box of 1 px, so its
+    // letters could never be credited and would hold the reading ratio
+    // below 1.
     let letters = 0
-    if (height > unreadable)
+    if (height)
       for (const [part, count] of text.parts) letters += count * renderedShare(part, clips)
     // Whole letters, as the parts were counted in. A share that layout
     // leaves a hair off 1, or that moves by a fraction of a pixel between
@@ -92,9 +93,9 @@ export function measure(texts: Text[]): View {
  *   around both the first and the last text upwards hold all of it, so only
  *   their styles are read.
  * @param windowHeight - The window's height, in pixels.
- * @returns The frame, or null if the page has none.
+ * @returns The frame, or nothing if the page has none.
  */
-function frame(texts: Text[], windowHeight: number): Element | null {
+function frame(texts: Text[], windowHeight: number): Element | undefined {
   const last = texts.at(-1)?.node ?? null
   for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
     if (!node.contains(last)) continue
@@ -107,7 +108,6 @@ function frame(texts: Text[], windowHeight: number): Element | null {
     )
       return node
   }
-  return null
 }
 
 /**
@@ -174,24 +174,12 @@ function renderedShare(part: Element, clips: Map<Element, Strip>): number {
     top -= holder.scrollTop
     height = holder.scrollHeight
   }
-  return height ? shownShare(cut(top, height, clip)[1], height, style) : 1
-}
-
-/**
- * The share of a text that its clips show, with letters spread evenly over
- * the text's height (ADR-0016).
- *
- * @param shown - The height of the text that the clips show.
- * @param height - The text's height.
- * @param style - The computed style of the element that holds the text.
- * @returns 0 for text shown over at most 1 px, 1 for text that the clips cut
- *   by less than half a line, and otherwise the share shown.
- */
-function shownShare(shown: number, height: number, style: CSSStyleDeclaration): number {
-  // Text shown too low to be read is not rendered, as in measure(). The
-  // share that the pixel of text for screen readers only leaves of a long
-  // text would round to a letter.
-  if (shown <= unreadable) return 0
+  // The share of the text that the clips show, with letters spread evenly
+  // over its height. Text shown too low to be read, which cut() leaves no
+  // height, is not rendered, as in measure(): the share that the pixel of
+  // text for screen readers only leaves of a long text would round to a
+  // letter. Text with no height of its own has nothing to cut, and counts.
+  const shown = cut(top, height, clip)[1]
   // A clip that cuts away less than half a line cuts nothing. With a tight
   // line height the glyphs run past the line box, and Chromium counts them
   // in the scroll height and makes an inline box taller than its line, so a
@@ -199,17 +187,10 @@ function shownShare(shown: number, height: number, style: CSSStyleDeclaration): 
   // A hidden line is about a font size high, and that overhang is less than
   // half of it. The font size is read only when the clips cut, for a clip
   // that cuts nothing, such as a clearfix's, is common.
-  return shown < height && height - shown >= Number.parseFloat(style.fontSize) / 2
+  return shown < height && (!shown || height - shown >= Number.parseFloat(style.fontSize) / 2)
     ? shown / height
     : 1
 }
-
-/**
- * The height in pixels of text that cannot be read (ADR-0016): text shown
- * over this or less, such as text folded to nothing, or clipped to the box of
- * 1 px that hides text for screen readers only, counts as not rendered.
- */
-const unreadable = 1
 
 /**
  * No clip: the whole page. Where no element clips, the band is this strip
@@ -277,15 +258,23 @@ const clipsOwn = (style: CSSStyleDeclaration): boolean =>
   style.overflowY !== 'visible' && style.display !== 'contents' && style.display !== 'inline'
 
 /**
- * The part of a span inside a clip.
+ * The part of a span inside a clip, if it is high enough to be read.
  *
  * @param top - The span's top, in window coordinates.
  * @param height - The span's height.
  * @param clip - The clip, `[top, bottom]` in window coordinates.
- * @returns The top and height of what is left, of height 0 if nothing is.
- *   A span that the clip does not cut keeps its height exactly.
+ * @returns The top and height of what is left, of height 0 if that is too
+ *   low to be read. A higher span that the clip does not cut keeps its
+ *   height exactly.
  */
 function cut(top: number, height: number, [from, to]: Strip): [top: number, height: number] {
+  // The height in pixels of text that cannot be read (ADR-0016): text shown
+  // over this or less, such as text folded to nothing, or clipped to the box
+  // of 1 px that hides text for screen readers only, counts as not rendered.
+  // Both a text element's box and the text of a part are cut here, so
+  // neither needs to compare with it.
+  const unreadable = 1
   const start = Math.max(top, from)
-  return [start, Math.max(0, Math.min(height - (start - top), to - start))]
+  const inside = Math.min(height - (start - top), to - start)
+  return [start, inside > unreadable ? inside : 0]
 }
