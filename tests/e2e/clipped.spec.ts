@@ -1,5 +1,17 @@
 import { expect, type Page, test } from '@playwright/test'
-import { inspect, open, type PageInspection, record, reports, seconds } from './helpers.js'
+import {
+  count,
+  inspect,
+  item,
+  letters,
+  minutes,
+  open,
+  openCase,
+  ratioMilestones,
+  ratioReports,
+  record,
+  seconds,
+} from './helpers.js'
 
 // Text that an element's overflow clips away is not rendered, and partly
 // clipped text counts its visible share (ADR-0016). clipped.html fits in the
@@ -15,20 +27,6 @@ interface Fixture {
 interface Measured {
   KntntEngagementMetrics: { measurer: { rescan(): void } }
 }
-
-/** The default reading ratio milestones, from docs/api-contracts.md. */
-const ratioMilestones = [25, 50, 75, 90].map((value) => `readingRatio ${value}`)
-
-const minutes = (n: number) => n * 60_000
-
-/** Letters as the library counts them in plain English text. */
-const count = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
-
-/** Letters of the elements `selector` matches, from the page's own text. */
-const letters = (page: Page, selector: string) =>
-  page.$$eval(selector, (nodes) =>
-    nodes.reduce((sum, node) => sum + (node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0),
-  )
 
 /**
  * Letters of the element `selector` matches whose box overlaps the box of
@@ -80,13 +78,6 @@ const lettersInWindow = (page: Page) =>
 /** The text that is shown in every case: the title, the lead and the paragraph after the case. */
 const shownText = (page: Page) => letters(page, '#title, #lead, #after')
 
-/** The text element with `id` in an inspection. */
-const item = (inspection: PageInspection, id: string) =>
-  inspection.text.find((text) => text.id === id)
-
-/** Opens clipped.html with the case `name` in place. */
-const openCase = (page: Page, name: string) => open(page, 'clipped', { query: { case: name } })
-
 /** Opens or closes the case's fold, as the page's own script does. */
 const fold = (page: Page, open: boolean) =>
   page.evaluate((open) => (window as unknown as Fixture).fold(open), open)
@@ -97,10 +88,6 @@ const rendered = (page: Page, total: number) =>
 
 /** Stops the page's clock, so that nothing is credited while the test looks. */
 const pause = async (page: Page) => page.clock.pauseAt(await page.evaluate(() => Date.now()))
-
-/** The reading ratio milestones reported so far. */
-const ratioReports = async (page: Page) =>
-  (await reports(page)).filter((report) => report.startsWith('readingRatio'))
 
 /** The folded cases, with the letters of the text in them that is shown while they are folded. */
 const folded = [
@@ -118,7 +105,7 @@ for (const { name, how, shown: question } of folded) {
   test(`text folded by ${how} earns nothing, and the text after it is not covered`, async ({
     page,
   }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     await record(page)
     const shown = (await shownText(page)) + question
 
@@ -140,7 +127,7 @@ for (const { name, how, shown: question } of folded) {
 test('a "Read more" preview counts the lines it shows, and once opened the rest is credited', async ({
   page,
 }) => {
-  await openCase(page, 'preview')
+  await openCase(page, 'clipped', 'preview')
   await record(page)
   const shown = await shownText(page)
   const all = await letters(page, '#clipped')
@@ -193,7 +180,7 @@ for (const { name, how, clip } of [
   test(`a paragraph cut to two lines by ${how} counts the letters of those lines`, async ({
     page,
   }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     const shown = await shownText(page)
     const lines = await lettersAbove(page, '#clipped', clip)
     expect(lines).toBeGreaterThan(0)
@@ -222,7 +209,7 @@ for (const { name, how, clip } of [
   test(`a line that does not wrap, cut by ${how}, counts the letters that show`, async ({
     page,
   }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     await record(page)
     const shown = await shownText(page)
     const all = await letters(page, '#clipped')
@@ -250,7 +237,7 @@ for (const { name, how, clip } of [
 test('a line in a box that scrolls on its own sideways counts the letters in view as it is scrolled', async ({
   page,
 }) => {
-  await openCase(page, 'scroll-sideways')
+  await openCase(page, 'clipped', 'scroll-sideways')
   const all = await letters(page, '#clipped')
   const atStart = await lettersAcross(page, '#clipped', '#clipped')
   expect(Math.abs((item(await inspect(page), 'clipped')?.letters ?? 0) - atStart)).toBeLessThan(
@@ -275,7 +262,7 @@ test('a line in a box that scrolls on its own sideways counts the letters in vie
 test('a cut line widened until it fits counts all its letters, and its credit stays', async ({
   page,
 }) => {
-  await openCase(page, 'widen')
+  await openCase(page, 'clipped', 'widen')
   await record(page)
   const shown = await shownText(page)
   const all = await letters(page, '#clipped')
@@ -316,7 +303,7 @@ test('a cut line widened until it fits counts all its letters, and its credit st
 
 for (const { name, how } of folded) {
   test(`text folded by ${how} is credited once opened, and once only`, async ({ page }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     await record(page)
     const shown = await shownText(page)
     const all = await letters(page, '#clipped')
@@ -376,7 +363,7 @@ for (const { name, how, wider } of [
   { name: 'fits', how: 'a line in italics that does not wrap but fits its box', wider: false },
 ]) {
   test(`${how} counts all its letters`, async ({ page }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     const shown = await shownText(page)
     const all = await letters(page, '#clipped')
     if (wider !== undefined) {
@@ -399,7 +386,7 @@ for (const { name, how, wider } of [
 // a sighted reader (ADR-0016). The usual class clips it to a box of 1 px.
 
 test('text for screen readers only inside a paragraph does not count', async ({ page }) => {
-  await openCase(page, 'sr-part')
+  await openCase(page, 'clipped', 'sr-part')
   await record(page)
   const shown = await shownText(page)
   // The paragraph's letters that the eye sees.
@@ -417,7 +404,7 @@ test('text for screen readers only inside a paragraph does not count', async ({ 
 })
 
 test('a paragraph for screen readers only has no letters, and covers nothing', async ({ page }) => {
-  await openCase(page, 'sr-element')
+  await openCase(page, 'clipped', 'sr-element')
   await record(page)
   const shown = await shownText(page)
 

@@ -298,6 +298,36 @@ export async function box(page: Page, selector: string): Promise<[number, number
 /** Seconds that reading `letters` takes at the default reading speed. */
 export const seconds = (letters: number) => (letters / readingSpeed) * 60
 
+/** Milliseconds in `n` minutes, for page.clock.runFor(). */
+export const minutes = (n: number) => n * 60_000
+
+/** The default reading ratio milestones, from docs/api-contracts.md, as reports() names them. */
+export const ratioMilestones = [25, 50, 75, 90].map((value) => `readingRatio ${value}`)
+
+/** The reading ratio milestones reported so far. */
+export const ratioReports = async (page: Page) =>
+  (await reports(page)).filter((report) => report.startsWith('readingRatio'))
+
+/** Letters as the library counts them in plain English text. */
+export const count = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+
+/** Letters of the elements `selector` matches, from the page's own text. */
+export const letters = (page: Page, selector: string) =>
+  page.$$eval(selector, (nodes) =>
+    nodes.reduce((sum, node) => sum + (node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0),
+  )
+
+/** The text element with `id` in an inspection. */
+export const item = (inspection: PageInspection, id: string) =>
+  inspection.text.find((text) => text.id === id)
+
+/**
+ * Opens `fixture` with the case `name` in place, which the fixture reads
+ * from `?case=`, and with any settings for the measurer.
+ */
+export const openCase = (page: Page, fixture: string, name: string, config: Partial<Config> = {}) =>
+  open(page, fixture, { config, query: { case: name } })
+
 /** The page's count of the covered-text check's hit tests, once the test counts them. */
 interface HitTests {
   hitTests: number
@@ -321,3 +351,32 @@ export const countHitTests = (page: Page) =>
 /** The hit tests counted since countHitTests(). */
 export const hitTests = (page: Page) =>
   page.evaluate(() => (window as unknown as HitTests).hitTests)
+
+/** The page's count of the geometry's measurements, once the test counts them. */
+interface Measurements {
+  measurements: number
+}
+
+/**
+ * Counts the geometry's measurements from now on, by counting how often the
+ * document's scroll height is read: once in every measurement, and nowhere
+ * else in the core. measurements() reads the count.
+ */
+export const countMeasurements = (page: Page) =>
+  page.evaluate(() => {
+    const counted = window as unknown as Measurements
+    const html = document.documentElement
+    const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')
+    counted.measurements = 0
+    Object.defineProperty(html, 'scrollHeight', {
+      configurable: true,
+      get() {
+        counted.measurements++
+        return height?.get?.call(html)
+      },
+    })
+  })
+
+/** The measurements counted since countMeasurements(). */
+export const measurements = (page: Page) =>
+  page.evaluate(() => (window as unknown as Measurements).measurements)

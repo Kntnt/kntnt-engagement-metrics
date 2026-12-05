@@ -2,13 +2,16 @@ import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
   box,
+  count,
   countHitTests,
   creditedIn,
   hitTests,
   inspect,
+  item,
   lettersIn,
+  minutes,
   open,
-  type PageInspection,
+  openCase,
   record,
   reports,
   scrollTo,
@@ -41,24 +44,12 @@ const milestones = [
   ...[25, 50, 75, 100].map((value) => `scrollDepth ${value}`),
 ]
 
-const minutes = (n: number) => n * 60_000
-
 /**
  * About the letters in half a line of shell.html's article, whose column
  * holds some 60 on a line: more than a clip that cuts away less than half
  * the font size, and so cuts nothing, can add to a paragraph.
  */
 const halfLine = 30
-
-/** The text element with `id` in an inspection. */
-const item = (inspection: PageInspection, id: string) =>
-  inspection.text.find((text) => text.id === id)
-
-/** Opens shell.html with its article in the box `name`. */
-const openCase = (page: Page, name: string) => open(page, 'shell', { query: { case: name } })
-
-/** Letters as the library counts them in plain English text. */
-const count = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
 
 /** Letters of the article's text that is not folded away, from the page's own text. */
 const shownLetters = async (page: Page) =>
@@ -117,7 +108,7 @@ const milestoneReports = async (page: Page) =>
 test('app shell: all the text counts, and idling credits only what the window shows', async ({
   page,
 }) => {
-  await openCase(page, 'app')
+  await openCase(page, 'shell', 'app')
   await record(page)
   const all = await shownLetters(page)
 
@@ -139,7 +130,7 @@ for (const name of ['app', 'smooth']) {
   test(`${name}: a fold inside the frame still clips its text, and only its text`, async ({
     page,
   }) => {
-    await openCase(page, name)
+    await openCase(page, 'shell', name)
     const { counted, own } = await counts(page)
     expect(item(await inspect(page), 'folded')?.letters).toBe(0)
     expect(counted).toEqual(own)
@@ -150,7 +141,7 @@ for (const name of ['app', 'smooth']) {
 test('smooth-scroll wrapper: all the text counts, and a reader reads it to the end', async ({
   page,
 }) => {
-  await openCase(page, 'smooth')
+  await openCase(page, 'shell', 'smooth')
   await record(page)
   const all = await shownLetters(page)
   const { height, maxScroll } = await viewport(page)
@@ -184,7 +175,7 @@ test('smooth-scroll wrapper: all the text counts, and a reader reads it to the e
 test('smooth-scroll wrapper: the text keeps its place as the window scrolls and when measured again', async ({
   page,
 }) => {
-  await openCase(page, 'smooth')
+  await openCase(page, 'shell', 'smooth')
   const all = await shownLetters(page)
   await scrollTo(page, 1000)
 
@@ -211,7 +202,7 @@ test('smooth-scroll wrapper: the text keeps its place as the window scrolls and 
 test('a small box that scrolls on its own around the only text cuts it to its view', async ({
   page,
 }) => {
-  await openCase(page, 'small')
+  await openCase(page, 'shell', 'small')
   // The letters in the box's view, from the page's own layout.
   const shown = await lettersIn(page, await box(page, '#small'))
   expect(shown).toBeGreaterThan(0)
@@ -227,7 +218,7 @@ test('a small box that scrolls on its own around the only text cuts it to its vi
 })
 
 test('a fold that scrolls on its own around all the text clips it away', async ({ page }) => {
-  await openCase(page, 'auto-fold')
+  await openCase(page, 'shell', 'auto-fold')
   const folded = await inspect(page)
   expect(folded.text.length).toBeGreaterThan(0)
   expect(folded.letters.total).toBe(0)
@@ -242,7 +233,7 @@ for (const name of ['x-hidden', 'clearfix']) {
   test(`${name}: a wrapper that never scrolls, in a preview around all the text, is not the frame`, async ({
     page,
   }) => {
-    await openCase(page, name)
+    await openCase(page, 'shell', name)
     // The letters in the preview's view, from the page's own layout.
     const shown = await lettersIn(page, await box(page, '#preview'))
     expect(shown).toBeGreaterThan(0)
@@ -270,7 +261,7 @@ test("app shell: no sliver of text at the window's bottom edge is taken to be co
   // The text runs on past the window's bottom from a top at a fraction of
   // a pixel, so the last 20 px strip that the covered-text check samples
   // there can be thinner than a pixel.
-  await openCase(page, 'app')
+  await openCase(page, 'shell', 'app')
   expect((await inspect(page)).covered).toEqual([])
 
   // With nothing covered, the check stops once the text in the window is

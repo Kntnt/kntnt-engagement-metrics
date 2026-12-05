@@ -1,12 +1,19 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
+  count,
   countHitTests,
+  countMeasurements,
   hitTests,
   inspect,
+  item,
+  letters,
+  measurements,
+  minutes,
   open,
-  type PageInspection,
+  openCase,
+  ratioMilestones,
+  ratioReports,
   record,
-  reports,
   seconds,
 } from './helpers.js'
 
@@ -16,33 +23,8 @@ import {
 // and carousel.html fit in the window, so their zone is the whole window and
 // all the text in sight is credited within a minute.
 
-/** The default reading ratio milestones, from docs/api-contracts.md. */
-const ratioMilestones = [25, 50, 75, 90].map((value) => `readingRatio ${value}`)
-
-const minutes = (n: number) => n * 60_000
-
-/** Letters as the library counts them in plain English text. */
-const count = (text: string) => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
-
-/** Letters of the elements `selector` matches, from the page's own text. */
-const letters = (page: Page, selector: string) =>
-  page.$$eval(selector, (nodes) =>
-    nodes.reduce((sum, node) => sum + (node.textContent?.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0),
-  )
-
-/** The text element with `id` in an inspection. */
-const item = (inspection: PageInspection, id: string) =>
-  inspection.text.find((text) => text.id === id)
-
-/** The reading ratio milestones reported so far. */
-const ratioReports = async (page: Page) =>
-  (await reports(page)).filter((report) => report.startsWith('readingRatio'))
-
 /** The text that clipped.html shows in every case: the title, the lead and the paragraph after the case. */
 const shownText = (page: Page) => letters(page, '#title, #lead, #after')
-
-/** Opens clipped.html with the case `name` in place. */
-const openCase = (page: Page, name: string) => open(page, 'clipped', { query: { case: name } })
 
 /** The heading that the cases at -9999px move out of sight. */
 const heading = 'Skip straight to the content'
@@ -51,9 +33,9 @@ for (const [name, where] of [
   ['left', 'left of the window'],
   ['right', 'right of the window'],
   ['top', 'above the top of the page'],
-]) {
+] as const) {
   test(`a heading moved ${where} has no letters and covers nothing`, async ({ page }) => {
-    await openCase(page, name)
+    await openCase(page, 'clipped', name)
     await record(page)
     const shown = await shownText(page)
     expect(count(heading)).toBe(24)
@@ -77,7 +59,7 @@ for (const [name, where] of [
 }
 
 test('a span moved left of the window inside a paragraph adds no letters', async ({ page }) => {
-  await openCase(page, 'left-part')
+  await openCase(page, 'clipped', 'left-part')
   const shown = await shownText(page)
   // The paragraph's letters that the eye sees.
   const visible = (await letters(page, '#clipped')) - (await letters(page, '#clipped span'))
@@ -94,7 +76,7 @@ test('a heading whose text is moved aside by text-indent counts, as before', asy
   // Its box stays in sight, so its letters count and are credited, though
   // nobody can see them. Finding the text's own position would cost more
   // than it saves (ADR-0016).
-  await openCase(page, 'indent')
+  await openCase(page, 'clipped', 'indent')
   const shown = await shownText(page)
 
   await page.clock.runFor(minutes(1))
@@ -107,7 +89,7 @@ test('a heading whose text is moved aside by text-indent counts, as before', asy
 })
 
 test('a paragraph wider than the window counts all its letters', async ({ page }) => {
-  await openCase(page, 'wide')
+  await openCase(page, 'clipped', 'wide')
   const shown = await shownText(page)
   const all = await letters(page, '#clipped')
   const { width, window } = await page.$eval('#clipped', (node) => ({
@@ -146,7 +128,7 @@ const rendered = (page: Page) => page.waitForTimeout(250)
 test('a fixed panel that slides in counts once more than half of it is in, and is credited', async ({
   page,
 }) => {
-  await openCase(page, 'panel')
+  await openCase(page, 'clipped', 'panel')
   await record(page)
   const shown = await shownText(page)
   const panel = await letters(page, '#clipped')
@@ -265,31 +247,6 @@ test('a carousel moved by a transition counts the slide it moves to', async ({ p
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 
-/** The measurements of the geometry since countMeasurements(), once the test counts them. */
-interface Measurements {
-  measurements: number
-}
-
-/**
- * Counts the geometry's measurements from now on, by counting how often the
- * document's scroll height is read: once in every measurement, and nowhere
- * else in the core.
- */
-const countMeasurements = (page: Page) =>
-  page.evaluate(() => {
-    const counted = window as unknown as Measurements
-    const html = document.documentElement
-    const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')
-    counted.measurements = 0
-    Object.defineProperty(html, 'scrollHeight', {
-      configurable: true,
-      get() {
-        counted.measurements++
-        return height?.get?.call(html)
-      },
-    })
-  })
-
 test('scrolling a long article to the bottom and back measures nothing', async ({ page }) => {
   // Most reports would come from text that keeps its place sideways while
   // the window scrolls, and must not lead to a measurement. Before text out
@@ -310,5 +267,5 @@ test('scrolling a long article to the bottom and back measures nothing', async (
     )
   }
   await rendered(page)
-  expect(await page.evaluate(() => (window as unknown as Measurements).measurements)).toBe(0)
+  expect(await measurements(page)).toBe(0)
 })

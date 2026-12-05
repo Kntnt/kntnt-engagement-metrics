@@ -6,7 +6,9 @@ import {
   hitTests,
   inspect,
   lettersIn,
-  open,
+  minutes,
+  openCase,
+  ratioMilestones,
   record,
   reports,
   scrollTo,
@@ -21,21 +23,12 @@ import {
 // and #case of 160. It fits in the window, so its zone is the whole window
 // and all its text is credited within a minute.
 
-const minutes = (n: number) => n * 60_000
-
 // The check samples one point in every 20 px of text, so the edge of a
 // covered strip can lie up to 10 px from the edge of what covers it.
 const sampling = 10
 
-/** The default reading ratio milestones, from docs/api-contracts.md. */
-const ratioMilestones = [25, 50, 75, 90].map((value) => `readingRatio ${value}`)
-
 /** The text elements of pointer-events.html, in document order, and their letters. */
 const letters = { title: 80, lead: 80, case: 160, after: 80 }
-
-/** Opens pointer-events.html with the case `name`. */
-const openCase = (page: Page, name: string, config = {}) =>
-  open(page, 'pointer-events', { config, query: { case: name } })
 
 /** Every text element has its letters and is credited in full, and the reading ratio is 1. */
 async function expectAllRead(page: Page) {
@@ -54,7 +47,7 @@ const skipped = [
 
 for (const { name, how } of skipped) {
   test(`${how}: the text is credited, and an idle page stops checking`, async ({ page }) => {
-    await openCase(page, name)
+    await openCase(page, 'pointer-events', name)
     await record(page)
 
     await page.clock.runFor(minutes(1))
@@ -73,7 +66,7 @@ for (const { name, how } of skipped) {
 test('visibility: hidden on the paragraph: it is not covered, and it is credited', async ({
   page,
 }) => {
-  await openCase(page, 'hidden')
+  await openCase(page, 'pointer-events', 'hidden')
   await page.clock.runFor(minutes(1))
   await expectAllRead(page)
 })
@@ -84,7 +77,7 @@ test('pointer-events: none on a paragraph under a fixed header: only the text un
   // The zone is the whole window, so that it reaches under the header, as
   // in covered.spec.ts. The page is scrolled so that the header lies over
   // the top 40 px of the paragraph with pointer-events: none.
-  await openCase(page, 'header', { readingZone: [0, 1] })
+  await openCase(page, 'pointer-events', 'header', { readingZone: [0, 1] })
   const [, headerBottom] = await box(page, '.site-header')
   const [caseTop] = await box(page, '#case')
   await scrollTo(page, caseTop - headerBottom + 40)
