@@ -6,7 +6,16 @@
   <title>The night ferry's timetable</title>
   <script src="/kntnt-engagement-metrics.min.js" defer></script>
   <style>
-    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    /* Times New Roman, because the tests compare the core's count with the
+       letters on the lines that a clip shows, so the text must break into
+       the same lines wherever they run. macOS has it, and on Linux, as on
+       CI, fontconfig puts Liberation Serif in its place, which has the same
+       metrics and which Playwright installs with Chromium's dependencies.
+       Georgia is missing on Linux, where the paragraph broke elsewhere. The
+       paragraph's last line is well filled: the core spreads a paragraph's
+       letters evenly over its height, so with a nearly empty last line its
+       count for two lines would fall more than 15 % short of their letters. */
+    body { margin: 0; font: 18px/1.6 'Times New Roman', serif; color: #222; }
     main { max-width: 680px; margin: 0 auto; padding: 24px; }
     h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
     /* Text for screen readers only, hidden from the eye as Tailwind's
@@ -28,17 +37,17 @@
 
   <!-- Folded with max-height, as many CSS-animated accordions are. -->
   <template id="max-height">
-    <div class="fold" style="max-height: 0; overflow: hidden" data-open="max-height: none"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+    <div class="fold" style="max-height: 0; overflow: hidden" data-open="max-height: none"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div>
   </template>
 
   <!-- Folded with height. -->
   <template id="height">
-    <div class="fold" style="height: 0; overflow: hidden" data-open="height: auto"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+    <div class="fold" style="height: 0; overflow: hidden" data-open="height: auto"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div>
   </template>
 
   <!-- Folded with a grid row of 0fr around a child that clips. -->
   <template id="grid">
-    <div class="fold" style="display: grid; grid-template-rows: 0fr" data-open="grid-template-rows: 1fr"><div style="overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div></div>
+    <div class="fold" style="display: grid; grid-template-rows: 0fr" data-open="grid-template-rows: 1fr"><div style="overflow: hidden"><p id="clipped">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div></div>
   </template>
 
   <!-- An FAQ item: one text element with a question that is shown and an
@@ -51,33 +60,33 @@
   <!-- "Read more": the container shows the first two lines of the
        paragraph, 2 × 1.6em, and opens to show the rest. -->
   <template id="preview">
-    <div class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+    <div class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div>
   </template>
 
   <!-- A teaser cut to two lines by its own -webkit-line-clamp. -->
   <template id="clamp">
-    <p id="clipped" class="fold" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden" data-open="-webkit-line-clamp: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+    <p id="clipped" class="fold" style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden" data-open="-webkit-line-clamp: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p>
   </template>
 
   <!-- A teaser cut to two lines by its own max-height. -->
   <template id="own-max-height">
-    <p id="clipped" class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+    <p id="clipped" class="fold" style="max-height: 3.2em; overflow: hidden" data-open="max-height: none">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p>
   </template>
 
   <!-- A preview whose paragraph has a float that runs on below it: the
        float makes the paragraph's content taller, but not its text. -->
   <template id="float">
-    <div class="fold" style="max-height: 3.2em; overflow: hidden"><p id="clipped" style="margin: 0"><span style="float: right; width: 120px; height: 600px"></span>The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+    <div class="fold" style="max-height: 3.2em; overflow: hidden"><p id="clipped" style="margin: 0"><span style="float: right; width: 120px; height: 600px"></span>The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div>
   </template>
 
   <!-- A box that scrolls on its own, two lines high. -->
   <template id="scroller">
-    <div class="fold" style="height: 3.2em; overflow-y: auto"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p></div>
+    <div class="fold" style="height: 3.2em; overflow-y: auto"><p id="clipped" style="margin: 0">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p></div>
   </template>
 
   <!-- A paragraph with borders and overflow: hidden, which clips nothing. -->
   <template id="bordered">
-    <p id="clipped" style="overflow: hidden; border: 6px solid #ccc">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night.</p>
+    <p id="clipped" style="overflow: hidden; border: 6px solid #ccc">The timetable changes twice a year, in April and in October, when the summer ship is taken out of service or brought back. In winter a crossing can be cancelled at short notice when a storm comes in from the west, and passengers with a booking are told by text message. The ship then stays in the harbour until the wind drops, and its cabins can be used as a hotel for the night. Breakfast is served on board before the ship sails.</p>
   </template>
 
   <!-- One line, clipped only sideways where it runs past its container. -->
@@ -110,9 +119,9 @@
 
   <!-- A heading that clips its own text, with a line height of 1, so that
        the glyphs run past the line box in most fonts, but by less than half
-       a font size in fonts whose content area is up to 1.5 em: Georgia's
-       is about 1.14 em, and Noto Serif's, a fallback on Linux, about
-       1.36 em. -->
+       a font size in fonts whose content area is up to 1.5 em: that of
+       Times New Roman, and of Liberation Serif in its place on Linux, is
+       about 1.11 em. -->
   <template id="tight-text">
     <h2 id="clipped" style="overflow: hidden; line-height: 1">When the timetable changes</h2>
   </template>
