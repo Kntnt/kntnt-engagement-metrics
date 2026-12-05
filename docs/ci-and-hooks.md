@@ -35,7 +35,7 @@ Use sparingly — CI will still catch problems.
 
 ## GitHub Actions CI
 
-> **Status:** this section specifies the target for 2.0.0. All three jobs are in place. The size check measures the core's IIFE file, `packages/core/dist/kntnt-engagement-metrics.min.js`. Locally, `bun run budget` runs both budgets.
+> **Status:** this section specifies the target for 2.0.0. All the jobs are in place. The size check measures the core's IIFE file, `packages/core/dist/kntnt-engagement-metrics.min.js`. Locally, `bun run budget` runs both budgets, the CPU budget's scenarios one after another.
 
 The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`.
 
@@ -47,7 +47,7 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 
 ### Pipeline
 
-The `check` job runs first. `e2e` and `budget` run after it, in parallel.
+The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs run after it, in parallel, and `budget` runs once the budget jobs are done.
 
 #### Job 1: `check`
 
@@ -62,20 +62,31 @@ The `check` job runs first. `e2e` and `budget` run after it, in parallel.
 2. `bunx playwright install chromium`.
 3. `bun run test:e2e`, which builds all four packages and then runs Playwright.
 
-#### Job 3: `budget`
+#### Job 3: `budget-size`
 
-1. Build.
-2. Check the gzipped size of the core's IIFE file.
-3. Run the CPU measurement in Chromium (`docs/testing-strategy.md`, *Budgets*).
+1. Install Bun and the dependencies.
+2. `bun run budget:size`, which builds the core and checks the gzipped size of its IIFE file.
 
-Until the core has been made faster and smaller (#41), the budgets are goals. A failing budget only warns: both steps run with `continue-on-error`, so it stops neither `main` nor a release. The agent lands the change and reports the figures on #41 (ADR-0015). When #41 is done, the budgets become requirements again.
+#### Jobs 4 to 7: `budget-cpu`
+
+The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take about 14 minutes one after another. A matrix shares them out over four machines, so that the budget takes less than 10 minutes of wall-clock time: load and idle, reading and fast scrolling, the carousel, and the app shell, each about 3 to 4 minutes after some 2 minutes of setup. Each machine measures its scenarios with and without the library, alternating, and no run is compared with a run on another machine. Each job:
+
+1. installs Bun and the dependencies, builds, and runs `bunx playwright install chromium`;
+2. runs Playwright on `tests/budget/` with `--grep` for its scenarios;
+3. keeps its rows, which the reporter writes to the file that `CPU_RESULTS` names, as an artifact.
+
+#### Job 8: `budget`
+
+Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. A scenario that no machine measured is named below the table.
+
+Until the core has been made faster and smaller (#41), the budgets are goals. A failing budget only warns: every budget step runs with `continue-on-error`, so it stops neither `main` nor a release. The agent lands the change and reports the figures on #41 (ADR-0015). When #41 is done, the budgets become requirements again.
 
 ### Publishing
 
 The workflow `.github/workflows/release.yml` runs when a GitHub release is published (ADR-0013). It:
 
 1. checks that the release tag equals the version in every `package.json`;
-2. runs `check`, `e2e` and `budget`, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
+2. runs `check`, `e2e` and the budget jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
 3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
 4. attaches the four IIFE files and their SRI hashes to the release.
 
@@ -93,7 +104,7 @@ npm checks none of these fields when they are saved. A mistake shows up only whe
 
 ### Branch protection (manual setup on GitHub)
 
-Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date.
+Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them.
 
 ### `--frozen-lockfile`
 

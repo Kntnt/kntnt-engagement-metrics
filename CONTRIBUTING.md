@@ -33,9 +33,9 @@ bun run test:e2e     # End-to-end tests in Chromium (Playwright)
 bun run budget       # The size and CPU budgets
 ```
 
-The Git hooks run the fast ones for you: lint and the type check before each commit, the tests and the build before each push. CI runs them all, in the jobs `check`, `e2e` and `budget`, on every push to `main` and every pull request. [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes the hooks and the workflows.
+The Git hooks run the fast ones for you: lint and the type check before each commit, the tests and the build before each push. CI runs them all, in the job `check`, the job `e2e` and the budget jobs, on every push to `main` and every pull request. [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes the hooks and the workflows.
 
-**The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)). The core may be at most 6.5 KB compressed, and may use at most 10 ms more CPU than a page without it during 30 idle seconds. If your change breaks a budget, say so in the pull request, with the figures. Until the core has been made faster and smaller (#41), the budgets are goals, and breaking one does not block the change. Do not raise the limit, and do not optimise aggressively to get under it: that risks breaking or degrading the measurement.
+**The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)). The core may be at most 6.5 KB compressed, and may use at most 10 ms more CPU than a page without it during 30 idle seconds. Five more scenarios, such as reading and scrolling, are measured without a limit for now. If your change breaks a budget, say so in the pull request, with the figures. Until the core has been made faster and smaller (#41), the budgets are goals, and breaking one does not block the change. Do not raise the limit, and do not optimise aggressively to get under it: that risks breaking or degrading the measurement.
 
 ## Testing
 
@@ -46,7 +46,7 @@ Tests are written first, and each goes at the lowest level that covers the behav
 | Unit | `bun test` | `packages/*/src/*.test.ts` | The pure modules: settings, letter counting, the reading zone, the clock, scrolling, reporting, and the add-ons' mapping of reports to events. |
 | Component | `bun test` with jsdom | `packages/*/src/*.test.ts` | Wiring that needs a DOM but no layout: the script tags, the namespace, receivers and DOM events, finding the text. |
 | End-to-end | Playwright in Chromium | `tests/e2e/` | All four script-tag files on real pages with real layout: readers, skimmers, covered text, hidden tabs, single-page apps, and Matomo and GA4 stubs. |
-| Budgets | a script, and Playwright over CDP | `tests/budget/` | The core's size and its CPU use on an idle page. |
+| Budgets | a script, and Playwright over CDP | `tests/budget/` | The core's size, and its CPU use in six scenarios, from loading the page to an idle app shell. |
 
 jsdom has no layout, so **anything that depends on positions is tested in Playwright**, not in jsdom. [`docs/testing-strategy.md`](docs/testing-strategy.md) lists the scenarios and the fixtures.
 
@@ -72,7 +72,7 @@ jsdom has no layout, so **anything that depends on positions is tested in Playwr
 
 1. Branch from `main`, with a prefix for the kind of change: `feat/`, `fix/`, `docs/` or `refactor/`. Keep each pull request to a single concern.
 2. Make sure the quality gates pass locally.
-3. Open the pull request against `main`. CI runs `check`, `e2e` and `budget`, and all three must be green.
+3. Open the pull request against `main`. CI runs `check`, `e2e` and the budget jobs, and all of them must be green.
 4. Describe what changed and why, and link any related issue.
 
 Releases are made by the maintainer. Publishing a GitHub release runs the gates again and publishes the four packages to npm with provenance, as [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes.

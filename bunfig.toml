@@ -4,4 +4,7 @@ exact = true
 
 [test]
 preload = ["./test-preload.ts"]
-root = "packages"
+# The packages' unit and component tests, and those of the test tooling in
+# tests/. Playwright runs the *.spec.ts files there, not bun test.
+root = "."
+pathIgnorePatterns = ["tests/**/*.spec.ts"]

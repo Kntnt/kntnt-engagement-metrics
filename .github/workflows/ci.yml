@@ -74,13 +74,13 @@ jobs:
         run: bun run test:e2e
 
   # The size and CPU budgets are goals until the core has been made faster and
-  # smaller (#41, ADR-0015). Until then a failing budget only warns: it stops
-  # neither main nor a release. Report its figures on #41, and neither
-  # optimise on the side nor raise the limit.
-  budget:
-    name: Size and CPU budgets
-    # Pinned for the same reason as e2e.
-    runs-on: ubuntu-24.04
+  # smaller (#41, ADR-0015). Until then a failing budget only warns: every
+  # budget step runs with continue-on-error, so it stops neither main nor a
+  # release. Report the figures on #41, and neither optimise on the side nor
+  # raise the limit.
+  budget-size:
+    name: Size budget
+    runs-on: ubuntu-latest
     needs: check
 
     steps:
@@ -99,13 +99,104 @@ jobs:
 
       - name: Size budget
         run: bun run budget:size
-        # A goal until #41 is done: warn, and still run the CPU budget.
+        # A goal until #41 is done: warn only.
         continue-on-error: true
+
+  # The CPU budget's six scenarios take some 14 minutes one after another, so
+  # they are spread over four machines, which keeps the budget's wall-clock
+  # time under 10 minutes. Each machine measures its scenarios with and
+  # without the library, alternating, and no run is compared with a run on
+  # another machine. The budget job below prints their rows as one table.
+  budget-cpu:
+    name: "CPU budget: ${{ matrix.label }}"
+    # Pinned for the same reason as e2e.
+    runs-on: ubuntu-24.04
+    needs: check
+    strategy:
+      # Every machine measures to the end, whatever another one finds.
+      fail-fast: false
+      matrix:
+        # `scenarios` picks tests in tests/budget/cpu.spec.ts by their titles.
+        include:
+          - label: load and idle
+            scenarios: load|idle
+          - label: reading and fast scrolling
+            scenarios: reading|fast scrolling
+          - label: carousel
+            scenarios: carousel
+          - label: app shell
+            scenarios: app shell
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
 
       - name: Install Playwright (Chromium only)
         run: bunx playwright install chromium --with-deps
 
       - name: CPU budget
-        run: bun run budget:cpu
+        run: bunx playwright test --config tests/budget/playwright.config.ts --grep " (${SCENARIOS})\$"
+        env:
+          SCENARIOS: ${{ matrix.scenarios }}
+          # Where tests/budget/cpu-reporter.ts writes this machine's rows.
+          CPU_RESULTS: cpu-results/${{ strategy.job-index }}.json
         # A goal until #41 is done: warn only.
+        continue-on-error: true
+
+      - name: Keep the rows for the table
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpu-results-${{ strategy.job-index }}
+          path: cpu-results/${{ strategy.job-index }}.json
+          if-no-files-found: warn
+          retention-days: 7
+          # A job that is re-run replaces its rows.
+          overwrite: true
+
+  budget:
+    name: CPU budget table
+    runs-on: ubuntu-latest
+    needs: [budget-size, budget-cpu]
+    # Also when a machine failed, to show what the others measured.
+    if: ${{ !cancelled() && needs.budget-cpu.result != 'skipped' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Gather the rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cpu-results-*
+          merge-multiple: true
+          path: cpu-results
+        # The next step names any scenario that is missing.
+        continue-on-error: true
+
+      # Needs no dependencies: the script and the module it imports use only
+      # Bun and Node's built-ins. It also adds the table to the job summary.
+      - name: CPU budget table
+        run: bun tests/budget/cpu-table.ts cpu-results/*.json
+        # A goal until #41 is done: a missing scenario only warns.
         continue-on-error: true

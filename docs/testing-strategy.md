@@ -8,7 +8,7 @@
 
 | Level | Scope | Tool | Location |
 |---|---|---|---|
-| Unit | Pure modules | `bun test` | `packages/*/src/*.test.ts` |
+| Unit | Pure modules, and the test tooling's | `bun test` | `packages/*/src/*.test.ts`, `tests/*/*.test.ts` |
 | Component | Wiring that needs a DOM but no layout | `bun test` with jsdom | `packages/*/src/*.test.ts` |
 | End-to-end | All IIFE files in Chromium with real layout | Playwright | `tests/e2e/` |
 | Budgets | Size and CPU (ADR-0015) | a script and Playwright over CDP | `tests/budget/` |
@@ -61,6 +61,11 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
 - **Add-ons, `tool`:**
   - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
+- **The CPU budget's table** (`tests/budget/table.ts`):
+  - the median of an odd and of an even number of runs;
+  - a row's difference is that of its two medians, and only a scenario with a limit shows one;
+  - the rows in the scenarios' order, whatever order they come in, and a limit that is exceeded marked;
+  - the scenarios that have no row.
 
 ## Component tests (jsdom)
 
@@ -87,6 +92,8 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`more.html`:** a short story whose rest, a long paragraph, is under `display: none` until "Read more" shows it, and a paragraph folded to height 0 until the page unfolds it. It fits in the window, also with both shown.
 - **`clipped.html`:** one case of text clipped by an element's `overflow`, chosen with `?case=`, between a lead and a paragraph after it: a paragraph folded by a container with `max-height: 0`, `height: 0` or a grid row of `0fr`, an answer folded inside a list item, a "Read more" preview of two lines, a paragraph cut to two lines by its own `-webkit-line-clamp` or `max-height`, or by a box two lines high that scrolls on its own, a line clipped only sideways, `overflow: hidden` on an inline element and on one with `display: contents`, a heading that clips its own text at a tight line height, also with its text in a link, and text for screen readers only, as a span in a paragraph and as a paragraph of its own. It fits in the window, also with the case opened.
 - **`shell.html`:** a long article, several screens high, in the page's frame that `?case=` names: a box with `height: 100vh; overflow-y: auto` that the text scrolls in while the window stands still, as in an app shell, or a fixed wrapper with `overflow: hidden` whose content the page's script moves up by a transform as far as the window has scrolled, as GSAP's ScrollSmoother does. Inside the frame, a fold with `max-height: 0; overflow: hidden` holds a paragraph that the page can open. Two cases put the text in a box too small to be the frame instead: a fold with `max-height: 0; overflow: auto` around the whole article, and a box two lines high that scrolls on its own around the article's last paragraph, the page's only text. Two more put the article in a "Read more" preview 400 px high, inside it in a wrapper whose `overflow-y` computes to `auto` but which never scrolls: one with `overflow-x: hidden`, one a clearfix with `overflow: auto`.
+- **`carousel.html`:** a short article with a carousel of four slides between its lead and its last paragraph, each slide a picture with a caption. It fits in the window. `?case=` picks the carousel: slides moved by a transform inside `overflow: hidden` (the default), a carousel that scrolls sideways with scroll snapping, one as wide as the window with padded slides, or one whose slides are three quarters of its width, so that a quarter of the next slide shows. The slides change by themselves every `?autoplay=` ms, 3000 by default, 0 for never, and each change takes `?transition=` ms, 500 by default, 0 for at once. `window.show(index)` moves to a slide, and a fraction moves part of the way where a transform moves the slides.
+- **`app-shell.html`:** a long article, several screens high, in an app shell: the window does not scroll, and the article scrolls in the page's frame, a box between a header 60 px high and a bottom bar 56 px high, both inside the window. `?case=no-bar` leaves out the bottom bar, and `?case=scrolling-window` lets the window scroll, with the frame 80 % of its height and a footer below it. `window.bar(show)` collapses the bottom bar or shows it again, which resizes the frame but not the text.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -143,12 +150,26 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 ## Budgets (ADR-0015)
 
 - **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 6656 bytes. The goal is 3072.
-- **CPU:**
-  - **Setup:** Chromium headless shell, `article.html`, real time, no input for 30 s after load.
-  - **Measurement:** sum `TaskDuration` from CDP `Performance.getMetrics` at the start and the end.
-  - **Requirement:** the difference from the same page without the library must be at most 10 ms. The method is the one from #1.
+- **CPU:** the main-thread task time of a page with the library, less that of the same page with the core's script-tag file served empty, in six scenarios.
+  - **Measurement:** Chromium headless shell, real time, a window of 1024 × 768 and a new browser context for each run. Task time is the sum of `TaskDuration` from CDP `Performance.getMetrics`, read at the start and the end of the scenario's span. The method is the one from #1.
+  - **Scenarios:**
+
+    | Scenario | Page | Span |
+    |---|---|---|
+    | Load | `article.html` | From navigation until 2 s after `load`: finding the text, counting letters, the geometry measured at load and the first covered-text check. |
+    | Idle | `article.html` | 30 s with no input, after load. |
+    | Reading | `article.html` | After load, down a third of the window at a time to the bottom, with a pause of 3 s after each step. Each step is a jump, so the clock runs throughout. |
+    | Fast scrolling | `article.html` | After load, to the bottom and back, about 2 s each way with a step every frame, and 1 s after. |
+    | Carousel | `carousel.html` | 30 s with no input, after load, while the slides change by themselves every 3 s. |
+    | App shell | `app-shell.html`, with a reading speed of 20,000 | 30 s with no input, from 8 s after load. At that speed the text in the window is credited in about 3 s, so the span starts on a page with nothing left to read. |
+
+  - **Runs:** each scenario runs several times, alternating without and with the library, one browser at a time: five times each way for load and fast scrolling, which are short, and three for the others. A median of each way is less noisy than one run, which varies by several milliseconds.
+  - **Checks:** every run checks that the library runs in the run with it and is absent in the run without it. In the runs with it, app shell also checks that the text in the window was credited before the span, and reading that the clock still runs at its end.
+  - **The table:** `bun run budget:cpu` prints one row per scenario: the median milliseconds with the library and without it, the difference of the two medians, the limit, and the number of runs each way. Each scenario's figures are also in its test's annotations. `--grep` picks scenarios by name, as in `--grep " (load|idle)$"`.
+  - **Limit:** idle's difference must be at most 10 ms. The other scenarios have no limit until #41 sets them from real figures.
+  - **Run time:** run one after another, the scenarios take about 14 minutes. CI shares them out over four machines (`docs/ci-and-hooks.md`).
 - **When a budget fails:** until the core has been made faster and smaller (#41), the budgets are goals. The agent finishes and lands the change, and reports the figures on #41. It does not optimise on its own, and does not raise the limit.
 
 ## CI
 
-The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget` job runs both budgets, and until #41 is done it only warns when one fails. See `docs/ci-and-hooks.md`.
+The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget-size` job runs the size budget, four `budget-cpu` jobs share the CPU budget's scenarios, and the `budget` job prints their table. Until #41 is done, a failing budget only warns. See `docs/ci-and-hooks.md`.
