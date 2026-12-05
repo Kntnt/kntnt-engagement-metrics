@@ -43,8 +43,9 @@ export const overlap = (box: Box, [from, to]: Strip): number =>
  * at all, for letters are spread over the height only. A box wider than the
  * space it is shown in is in sight when it fills more than half of that
  * space, so a paragraph wider than the window counts. A box with no width
- * has nothing to cut. A box entirely above the top of the page is out of
- * sight too, for the window can never be scrolled to it.
+ * has nothing to cut. A box entirely above the top of the page, or of the
+ * page's frame's content, is out of sight too, for it can never be scrolled
+ * to.
  *
  * @param box - The box, in window coordinates.
  * @param visible - How much of its width lies inside the window and the
@@ -57,15 +58,18 @@ export const inSight = (box: Box, visible: number, size: number, top: number): b
   box.bottom > top && (!box.width || visible > Math.min(box.width, size) / 2)
 
 /**
- * The top of the page, in window coordinates. Inside the page's frame, text
- * scrolled up in it lies above the top of the page, though the frame can
- * scroll to it, so no text there is above the page (ADR-0016).
+ * The top of the page, in window coordinates, above which text can never be
+ * scrolled to (ADR-0016). Where the page has a frame, it is the top of the
+ * frame's content: text scrolled up in the frame lies above the top of the
+ * document, but the frame can scroll back to it, while it can never scroll
+ * to text above its content.
  *
  * @param view - The window's place on the page, and the page's frame.
- * @returns `-scrollY`, or `-Infinity` where the page has a frame.
+ * @returns The top of the document, or of the frame's content, as the
+ *   window is scrolled now.
  */
 export const pageTop = ({ scrollY, frame }: Pick<View, 'scrollY' | 'frame'>): number =>
-  frame ? -Infinity : -scrollY
+  (frame?.contentTop ?? 0) - scrollY
 
 /**
  * Whether an intersection observer's report disagrees with the latest

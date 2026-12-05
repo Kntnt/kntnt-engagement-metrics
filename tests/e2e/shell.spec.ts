@@ -421,3 +421,62 @@ test('a frame that is not fixed, in a window that scrolls, moves the zone with i
     expect(Math.abs(zone.bottom - (frameBottom - y))).toBeLessThan(1)
   }
 })
+
+test("app shell: a heading above the top of the frame's content has no letters, and the rest keeps its figures", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  // The same app shell without the heading, in a context of its own, so
+  // that its clock runs apart from this page's.
+  const context = await browser.newContext({ baseURL, viewport: { width: 1024, height } })
+  const plain = await context.newPage()
+  await open(plain, 'app-shell')
+  await open(page, 'app-shell', { query: { case: 'above' } })
+
+  // The frame can never scroll to the heading, so it is not rendered, and
+  // the text in the frame counts as on the page without it.
+  const start = await inspect(page)
+  expect(item(start, 'above')?.letters).toBe(0)
+  expect(start.covered).toEqual([])
+  expect(start.letters.total).toBe((await inspect(plain)).letters.total)
+
+  // Idle, both read the text in the frame, and only that.
+  await page.clock.runFor(minutes(3))
+  await plain.clock.runFor(minutes(3))
+  const [idle, alone] = [await inspect(page), await inspect(plain)]
+  expect(idle.covered).toEqual([])
+  expect(idle.zone).toEqual(alone.zone)
+  expect(idle.stoppedBy).toBe('zone-empty')
+  expect(idle.letters.total).toBe(alone.letters.total)
+  // Within a rounding error, for the two pages settle at different moments.
+  expect(idle.letters.credited).toBeCloseTo(alone.letters.credited, 6)
+  expect(idle.metrics.readingTime).toBeCloseTo(alone.metrics.readingTime, 6)
+  expect(idle.metrics.readingRatio).toBeCloseTo(alone.metrics.readingRatio, 6)
+  expect(idle.metrics.scrollDepth).toBeCloseTo(alone.metrics.scrollDepth, 6)
+  await context.close()
+})
+
+test('app shell: text scrolled up inside the frame still counts, for the frame can scroll back to it', async ({
+  page,
+}) => {
+  await open(page, 'app-shell', { query: { case: 'above' } })
+  const before = await inspect(page)
+  expect(item(before, 'title')?.letters).toBeGreaterThan(0)
+
+  // The visitor scrolls the frame far down, which the core does not follow,
+  // and the window's size event measures the text again where the frame
+  // shows it: the title and the paragraphs after it now lie above the
+  // frame's top, and the window's.
+  await page.evaluate(() => {
+    document.getElementById('frame')?.scrollTo(0, 2000)
+    window.dispatchEvent(new Event('resize'))
+  })
+  expect((await box(page, '#title'))[1]).toBeLessThan(0)
+  const scrolled = await inspect(page)
+  expect(scrolled.text.map(({ id, letters }) => [id, letters])).toEqual(
+    before.text.map(({ id, letters }) => [id, letters]),
+  )
+  expect(item(scrolled, 'above')?.letters).toBe(0)
+  expect(scrolled.covered).toEqual([])
+})

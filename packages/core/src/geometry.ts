@@ -175,6 +175,13 @@ function sees(node: Element, rect: DOMRect, { x }: Band, batch: Batch): boolean 
  * scrolls, so its box is kept in window coordinates. Any other moves with
  * the page, like its text, so its box is kept in document coordinates.
  *
+ * The top of its content lies above its box by as far as it is scrolled.
+ * Text above that, as at `top: -9999px`, can never be scrolled into the
+ * frame, while text scrolled up in it can. The content of a fixed frame is
+ * taken to move with the page, as a smooth-scroll wrapper moves it, like the
+ * text's positions, so its top in the window, where it lies when the page is
+ * not scrolled, is its top in the document too.
+ *
  * @param node - The page's frame.
  * @param scrollY - The scroll position the geometry is read at.
  * @returns The frame and its box.
@@ -182,7 +189,7 @@ function sees(node: Element, rect: DOMRect, { x }: Band, batch: Batch): boolean 
 function frameBox(node: Element, scrollY: number): Frame & { node: Element } {
   const fixed = getComputedStyle(node).position === 'fixed'
   const top = node.getBoundingClientRect().top + node.clientTop + (fixed ? 0 : scrollY)
-  return { node, fixed, top, bottom: top + node.clientHeight }
+  return { node, fixed, top, bottom: top + node.clientHeight, contentTop: top - node.scrollTop }
 }
 
 /**

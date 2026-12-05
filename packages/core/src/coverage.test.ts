@@ -226,7 +226,7 @@ describe('coveredStrips', () => {
     // and the text runs on below it from 691.5, so its last strip is
     // 711.5–712. Chromium takes the strip's middle to 712, on the bar.
     cover(712, 768)
-    const shell: View = { ...view, frame: { top: 60, bottom: 712, fixed: true } }
+    const shell: View = { ...view, frame: { top: 60, bottom: 712, fixed: true, contentTop: 60 } }
     expect(coveredStrips([text(691.5, 900)], shell, [60, 712])).toEqual([])
     expect(sampled()).toEqual([701.5, 711])
   })
@@ -235,7 +235,7 @@ describe('coveredStrips', () => {
     // The frame is 60–712 in the document, and the window is scrolled to 600,
     // so the frame ends at 112 in the window.
     cover(112, 768)
-    const moving: View = { ...view, frame: { top: 60, bottom: 712, fixed: false } }
+    const moving: View = { ...view, frame: { top: 60, bottom: 712, fixed: false, contentTop: 60 } }
     expect(coveredStrips([text(91.5, 300)], moving, [76.8, 112])).toEqual([])
     expect(sampled()).toEqual([101.5, 111])
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { inSight, moved, type Sight } from './sight.js'
+import { inSight, moved, pageTop, type Sight } from './sight.js'
 import type { View } from './zone.js'
 
 // A carousel narrower than the window, as in carousel.html at 1024 px: the
@@ -53,6 +53,25 @@ describe('inSight', () => {
   })
 })
 
+describe('pageTop', () => {
+  it('is the top of the document on a page without a frame', () => {
+    expect(pageTop({ scrollY: 500 })).toBe(-500)
+  })
+
+  it("is the top of the frame's content, above the frame by as far as it is scrolled", () => {
+    // An app shell's frame below a header 60 px high, scrolled 2000 px.
+    const shell = { top: 60, bottom: 712, fixed: false, contentTop: -1940 }
+    expect(pageTop({ scrollY: 0, frame: shell })).toBe(-1940)
+    // A frame that is not fixed moves with the page, and its content with it.
+    expect(pageTop({ scrollY: 300, frame: shell })).toBe(-2240)
+  })
+
+  it('moves the content of a fixed frame with the page, as a smooth-scroll wrapper does', () => {
+    const wrapper = { top: 0, bottom: 768, fixed: true, contentTop: 0 }
+    expect(pageTop({ scrollY: 1000, frame: wrapper })).toBe(-1000)
+  })
+})
+
 describe('moved', () => {
   it('is false for a box that keeps its place sideways, as when the window scrolls', () => {
     // The shown slide, scrolled out of the window's top or bottom, or in it.
@@ -102,10 +121,14 @@ describe('moved', () => {
     const above: Sight = { space: [0, 1024], size: 1024, shows: false }
     const box = rect(172, 300, -10_000, 40)
     expect(moved(entry(box, box), above, view)).toBe(false)
-    // Inside the page's frame, text scrolled up lies above the page's top,
-    // and the rule is left out.
-    const framed: View = { ...view, frame: { top: 0, bottom: 768, fixed: true } }
-    expect(moved(entry(box, box), { ...above, shows: true }, framed)).toBe(false)
+    // Inside the page's frame, scrolled 12000 px, text scrolled up in it lies
+    // above the window's top, but below the top of the frame's content, to
+    // which the frame can scroll back.
+    const scrolled: View = {
+      ...view,
+      frame: { top: 0, bottom: 768, fixed: false, contentTop: -12_000 },
+    }
+    expect(moved(entry(box, box), { ...above, shows: true }, scrolled)).toBe(false)
   })
 
   it('tells nothing of a box with no size, or one the latest measurement did not look at', () => {

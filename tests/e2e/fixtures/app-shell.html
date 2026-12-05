@@ -96,6 +96,9 @@
     // the bottom bar. ?case=scrolling-window lets the window scroll: the
     // header, the frame at 80 % of the window's height, the bottom bar and a
     // footer as high as the window follow one another down the page.
+    // ?case=above puts a heading for screen readers, #above, at
+    // top: -9999px before the title, above the top of the frame's content,
+    // where the frame can never scroll to it.
     // window.bar(show) collapses the bottom bar or shows it again, as an app
     // that hides it while the visitor reads, which resizes the frame but not
     // the text.
@@ -103,6 +106,13 @@
     const bar = document.getElementById('bottom-bar')
     if (name === 'no-bar') bar.remove()
     if (name === 'scrolling-window') document.body.classList.add('scrolling-window')
+    if (name === 'above') {
+      const heading = document.createElement('h2')
+      heading.id = 'above'
+      heading.style.cssText = 'position: absolute; top: -9999px'
+      heading.textContent = 'Skip straight to the content'
+      document.getElementById('title').before(heading)
+    }
     window.bar = (show) => bar.classList.toggle('collapsed', !show)
   </script>
 </body>

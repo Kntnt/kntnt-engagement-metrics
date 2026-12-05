@@ -21,6 +21,12 @@ export interface Frame {
   readonly top: number
   readonly bottom: number
   readonly fixed: boolean
+  /**
+   * The top of its scrollable content, where it shows when the frame is
+   * scrolled to its top, in document coordinates. The frame can never scroll
+   * to text above it (ADR-0016).
+   */
+  readonly contentTop: number
 }
 
 /** The window's place on the page, as of the latest measurement or scroll. */
