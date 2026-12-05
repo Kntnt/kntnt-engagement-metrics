@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The harbour in four seasons</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
+    /* A carousel of four slides in the text, each a picture with a
+       caption. Only one slide shows at a time: the others lie beside it,
+       clipped away sideways by the carousel. */
+    .carousel { overflow: hidden; margin: 24px 0; }
+    .track { display: flex; }
+    .slide { flex: 0 0 100%; box-sizing: border-box; margin: 0; }
+    .picture { height: 160px; }
+    .slide:nth-child(1) .picture { background: linear-gradient(135deg, #a8dadc, #457b9d); }
+    .slide:nth-child(2) .picture { background: linear-gradient(135deg, #f1faee, #2a9d8f); }
+    .slide:nth-child(3) .picture { background: linear-gradient(135deg, #e9c46a, #e76f51); }
+    .slide:nth-child(4) .picture { background: linear-gradient(135deg, #e0e1dd, #1d3557); }
+    figcaption { padding-top: 8px; font-size: 0.9em; color: #444; }
+    /* Scrolled sideways from slide to slide, snapping to each, instead of
+       moved by a transform. */
+    .carousel.scroll-snap { overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+    .scroll-snap .slide { scroll-snap-align: start; }
+    /* As wide as the window, with each slide padded so that its picture
+       and caption line up with the text. */
+    .carousel.wide { width: 100vw; margin-left: calc(50% - 50vw); }
+    .wide .slide { padding: 0 max(24px, calc(50vw - 316px)); }
+    /* Each slide three quarters of the carousel's width, so that a quarter
+       of the next slide shows beside it: less than half of it. */
+    .peek .slide { flex-basis: 75%; padding-right: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="story">
+      <h1 id="title">The harbour in four seasons</h1>
+      <p id="lead">The photographer came back to the same quay four times in one year, at the same hour of the morning, to see how much a small harbour changes while its boats and its people stay the same.</p>
+      <div class="carousel" id="carousel">
+        <div class="track" id="track">
+          <figure class="slide"><div class="picture"></div><figcaption id="caption-1">Spring: the first boats go back in the water, and the yard behind the fish market smells of fresh paint and tar for the whole of April.</figcaption></figure>
+          <figure class="slide"><div class="picture"></div><figcaption id="caption-2">Summer: the quay belongs to the visitors, who queue for the island ferry, and the fishermen land their catch before the first of them arrives.</figcaption></figure>
+          <figure class="slide"><div class="picture"></div><figcaption id="caption-3">Autumn: the storms move the boats to the inner basin, and nets that have been out all summer are hung up to dry along the harbour wall.</figcaption></figure>
+          <figure class="slide"><div class="picture"></div><figcaption id="caption-4">Winter: ice closes the outer harbour in a cold year, and the only boat that still goes out is the pilot's, whose engine can be heard from the square.</figcaption></figure>
+        </div>
+      </div>
+      <p id="after">The four pictures hang in the harbour office now, one for each season, and the harbour master says that visitors always ask which of them was taken first.</p>
+    </article>
+  </main>
+
+  <script>
+    // The page's own script, as a site's carousel would be. ?case= picks the
+    // carousel: transform (the default), scroll-snap, wide or peek. The
+    // slides change by themselves every ?autoplay= ms, 3000 by default, and
+    // 0 turns that off. Each change takes ?transition= ms, 500 by default,
+    // and 0 makes it instant. window.show(index) moves to a slide, as a
+    // button would. In the cases moved by a transform, a fraction moves part
+    // of the way: show(0.4) shows 40 % of the second slide's width.
+    const query = new URLSearchParams(location.search)
+    const name = query.get('case') ?? 'transform'
+    const autoplay = Number(query.get('autoplay') ?? 3000)
+    const transition = Number(query.get('transition') ?? 500)
+    const carousel = document.getElementById('carousel')
+    const track = document.getElementById('track')
+    const slides = track.children.length
+    if (name !== 'transform') carousel.classList.add(name)
+    // A slide's width as a share of the track's, which translateX's
+    // percentages are of.
+    const width = name === 'peek' ? 75 : 100
+    if (transition) track.style.transition = `transform ${transition}ms ease`
+    let current = 0
+    window.show = (index) => {
+      current = index
+      if (name === 'scroll-snap') {
+        carousel.scrollTo({
+          left: index * carousel.clientWidth,
+          behavior: transition ? 'smooth' : 'instant',
+        })
+      } else {
+        track.style.transform = `translateX(${-index * width}%)`
+      }
+    }
+    if (autoplay) setInterval(() => window.show((Math.round(current) + 1) % slides), autoplay)
+  </script>
+</body>
+</html>

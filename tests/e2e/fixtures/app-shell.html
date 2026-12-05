@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The last winter at the lighthouse</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    /* An app shell: the window does not scroll. A header and a bottom bar
+       stay in the window, and the article scrolls in the box between them,
+       which is the page's frame (ADR-0016). */
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    .bar { flex: none; display: flex; align-items: center; gap: 24px; padding: 0 24px; overflow: hidden; background: #1d3557; color: #fff; font: 16px/1 system-ui, sans-serif; }
+    .bar a { color: #fff; text-decoration: none; }
+    #header { height: 60px; }
+    #bottom-bar { height: 56px; justify-content: space-around; }
+    #bottom-bar.collapsed { height: 0; }
+    #frame { flex: 1; min-height: 0; overflow-y: auto; }
+    article { max-width: 680px; margin: 0 auto; padding: 24px 24px 48px; }
+    h1 { font-size: 2em; line-height: 1.2; margin: 0 0 16px; }
+    #footer { display: none; height: 100vh; margin: 0; padding: 24px; background: #f1faee; font: 15px/1.5 system-ui, sans-serif; }
+    /* ?case=scrolling-window: the page is higher than the window, which
+       scrolls, and the frame, which is not fixed, moves with it. */
+    body.scrolling-window { height: auto; display: block; }
+    .scrolling-window #frame { height: 80vh; }
+    .scrolling-window #footer { display: block; }
+  </style>
+</head>
+<body>
+  <header class="bar" id="header">
+    <a href="#">The Keeper's Log</a>
+    <a href="#">Stories</a>
+    <a href="#">Map</a>
+  </header>
+  <main id="frame">
+    <article id="story">
+      <h1 id="title">The last winter at the lighthouse</h1>
+      <p>For a hundred and twelve years a keeper lived on the rock at the mouth of the fjord, and for the last thirty of them it was the same man. When the light was made automatic, he was asked to stay one more winter, to see that the new machinery could manage without him.</p>
+      <p>The rock is small enough to walk around in four minutes. It holds the tower, the keeper's house, a store for paraffin that has not been used since the light was electrified, and a boathouse whose slipway the ice lifts a little further out of line every spring.</p>
+      <h2>A day on the rock</h2>
+      <p>His day began before dawn with the weather report, read from the instruments on the gallery and sent to the mainland by radio. Wind, pressure, visibility and the state of the sea were written in a ledger that had been kept without a break since the first keeper arrived.</p>
+      <p>After the report came the lamp. Even after the light was electrified, the lens had to be cleaned every morning, because salt and soot from passing ships dulled it within a day. He climbed the hundred and four steps with a bucket of warm water and a cloth that he would let nobody else wash.</p>
+      <p>The rest of the morning went to the engine that charged the batteries, to the roof that the autumn storms had loosened, and to the long list of small repairs that a house on a bare rock in the sea never stops asking for. In the afternoon he fished, if the sea allowed it, or read.</p>
+      <ul>
+        <li>The radio was checked every evening at six, whether or not there was anything to say.</li>
+        <li>The boat was hauled up whenever the forecast gave more than a strong breeze.</li>
+        <li>Fresh water came from a cistern under the house, filled by the rain from the roof.</li>
+      </ul>
+      <p>Supplies came by boat once a fortnight in summer and whenever the weather allowed in winter. In a bad year that could mean six weeks without a visit, and the store room was kept with that in mind: flour, tinned fish, coffee, candles, and a crate of oranges that he was told to eat whether he liked them or not.</p>
+      <h2>The light itself</h2>
+      <p>The lens was made in Paris in the eighteen nineties, a beehive of glass prisms taller than a man, which gathered the light of a single lamp and threw it twenty nautical miles out to sea. It floated on a bath of mercury, so that a push with one finger was enough to set two tonnes of glass turning.</p>
+      <p>For most of its life the lens was turned by clockwork. A weight hung down the middle of the tower on a steel cable, and every few hours the keeper wound it back up with a crank, through the night and every night, so that the beam would sweep the sea at exactly the rate printed on the charts.</p>
+      <p>That rate was the light's name. Every lighthouse on the coast flashed in its own pattern, and a ship's officer who counted the seconds between the flashes could tell from the chart which light he was looking at, and from that where his ship was. A light that turned too fast or too slow could put a ship on the rocks.</p>
+      <p>The paraffin lamp was replaced by an electric one in the nineteen fifties, when a cable was laid along the bottom of the fjord. The clockwork stayed, because the board saw no reason to replace something that worked, and the keeper went on winding the weight every night until the automatic light took over.</p>
+      <h2>The keepers before him</h2>
+      <p>The logbooks show eleven keepers in all, and most of them stayed a long time. The rock was hard on newcomers, who were often gone within a year, but those who stayed past the first winter tended to stay for decades, and several of them asked to be buried in sight of the light.</p>
+      <p>The second keeper raised six children on the rock and taught them himself until they were old enough to row to the school on the mainland. His wife kept goats on the patch of grass behind the house, and the logbook for those years records the goats as faithfully as the weather.</p>
+      <p>The fifth keeper was the only one to lose the light. On a night in the autumn of nineteen twenty the lamp failed in a gale, and he kept a hand lantern burning in the gallery window until dawn. No ship was lost, and the board sent him a letter of thanks and a bill for the broken glass.</p>
+      <p>During the second war the rock had soldiers as well as a keeper. The light was ordered dark for long periods, and was lit only when a convoy was expected, at times that came by telephone in a code that changed every week. The keeper was not told what the ships were carrying, and did not ask.</p>
+      <h2>The new machinery</h2>
+      <p>The automatic light arrived in pieces in late September. Two engineers spent a fortnight on the rock installing it, and slept in the spare room that had not been used since the keeper's children left for school on the mainland. They brought their own coffee, which he thought was a poor sign.</p>
+      <p>The new lamp was a cluster of small bulbs that switched itself on at dusk, turned the lens with an electric motor, and replaced a failed bulb by rotating the next one into place. A sensor watched the light, and a message went to the mainland if anything went wrong that the machine could not put right itself.</p>
+      <p>For the first weeks he kept his own watch as if nothing had changed. He sat up through the first long night of the season and watched the new light come on by itself a few minutes before the old one would have been lit, and turn without a sound until morning, when it went out again.</p>
+      <p>The engineers had said that the machine would need him less and less, and they were right. In November a storm tore the radio aerial from the gallery and the light did not miss a turn. In December a bulb failed on the longest night of the year, and the next one was in place before he had reached the stairs.</p>
+      <h2>Winter</h2>
+      <p>The winter was a hard one. The fjord froze further out than anyone could remember, and for three weeks in January the supply boat could not reach the rock at all. A helicopter dropped a sack of post and fresh bread, and he wrote in the ledger that the bread had been worth the noise.</p>
+      <p>He spent the long evenings sorting a century of papers. There were letters from the lighthouse board about the price of paraffin, inventories of every spoon and blanket in the house, and the logbooks of the keepers before him, written in hands that grew easier to read as the years went on.</p>
+      <blockquote>The first keeper wrote that the rock was no place for a family. The second brought his wife and six children, and stayed for forty years.</blockquote>
+      <p>Among the papers was a photograph of the rock in winter, taken from the mainland some time before the first war. The tower was the same, the house a little smaller, and on the ice between the rock and the shore stood a line of people who had walked out to visit the keeper on a Sunday.</p>
+      <p>He walked across the ice himself once that winter, in February, when the cold had settled so hard that the fishermen were driving their cars out to their holes. It took him an hour and a half, and he was back before dark, because the light, he said, would not care either way, but he would.</p>
+      <p>In town he called on the harbour master, who had known him for thirty years and had never once seen him on land in winter. They drank coffee in the harbour office and talked about the ice, the price of fish and the new light, which the harbour master said he could not tell from the old one.</p>
+      <h2>What the town remembers</h2>
+      <p>The town has always measured its winters by the light. Old people still say that a winter was hard if the light could be seen from the square for more than a month, because that meant the fog had stayed away and the cold had come down clear and still over the fjord.</p>
+      <p>Children were told that the keeper could see everything that happened in the harbour, and that he wrote it down in his book. It was not quite true, but the ledger does record the comings and goings of every boat that passed the rock, and more than one family has found a grandfather in it.</p>
+      <p>When the news came that the light was to be made automatic, the town held a meeting in the church hall. Some wanted the board to keep a keeper on the rock at the town's own cost, and some thought the money would be better spent on the school. In the end they wrote a letter, and the board wrote back.</p>
+      <h2>Leaving</h2>
+      <p>The boat that came for him in April was the first of the season. He had packed his books, his ledger and the cloth he used for the lens into two crates, and he left the rest of the house as the board had asked: swept, aired, and with the shutters closed against the spray.</p>
+      <p>The ledger went to the museum in town, where it lies open in a glass case at the last page he wrote. The final entry records the wind, the pressure and the state of the sea, as every entry before it did, and then one line more: the light is lit, and there is nobody here to see it.</p>
+      <p>The rock is still there, and so is the light, turning every night from dusk to dawn. A technician comes out twice a year to change the bulbs and to look over the motor, and stays no longer than the tide allows. The house is kept shut, and the gulls have taken the boathouse for their own.</p>
+      <p id="last">Visitors can take the summer boat from the harbour and spend an hour on the rock between June and August. The tower is open to anyone who can manage the hundred and four steps, and on a clear day the view from the gallery reaches the islands at the far end of the fjord.</p>
+    </article>
+  </main>
+  <nav class="bar" id="bottom-bar">
+    <a href="#">Home</a>
+    <a href="#">Search</a>
+    <a href="#">Saved</a>
+    <a href="#">Profile</a>
+  </nav>
+  <footer id="footer">The Keeper's Log is a small publication about lighthouses and the people who kept them.</footer>
+
+  <script>
+    // The page's own script, as an app's would be. ?case=no-bar leaves out
+    // the bottom bar. ?case=scrolling-window lets the window scroll: the
+    // header, the frame at 80 % of the window's height, the bottom bar and a
+    // footer as high as the window follow one another down the page.
+    // window.bar(show) collapses the bottom bar or shows it again, as an app
+    // that hides it while the visitor reads, which resizes the frame but not
+    // the text.
+    const name = new URLSearchParams(location.search).get('case')
+    const bar = document.getElementById('bottom-bar')
+    if (name === 'no-bar') bar.remove()
+    if (name === 'scrolling-window') document.body.classList.add('scrolling-window')
+    window.bar = (show) => bar.classList.toggle('collapsed', !show)
+  </script>
+</body>
+</html>
