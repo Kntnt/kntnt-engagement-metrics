@@ -6,7 +6,10 @@
   <title>The harbour in four seasons</title>
   <script src="/kntnt-engagement-metrics.min.js" defer></script>
   <style>
-    body { margin: 0; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+    /* Times New Roman, so that the page lays out alike on macOS and on CI's
+       Linux, where fontconfig puts the metric-compatible Liberation Serif in
+       its place. Georgia is missing on Linux. */
+    body { margin: 0; font: 18px/1.6 'Times New Roman', serif; color: #222; }
     main { max-width: 680px; margin: 0 auto; padding: 24px; }
     h1 { font-size: 1.8em; line-height: 1.2; margin: 0 0 16px; }
     /* A carousel of four slides in the text, each a picture with a
@@ -28,9 +31,9 @@
     /* As wide as the window, with each slide padded so that its picture
        and caption line up with the text. */
     .carousel.wide { width: 100vw; margin-left: calc(50% - 50vw); }
-    .wide .slide { padding: 0 max(24px, calc(50vw - 316px)); }
-    /* Each slide three quarters of the carousel's width, so that a quarter
-       of the next slide shows beside it: less than half of it. */
+    .wide .slide { padding: 0 max(24px, calc(50vw - 340px)); }
+    /* Each slide three quarters of the carousel's width, so that a third of
+       the next slide shows beside it: less than half of it. */
     .peek .slide { flex-basis: 75%; padding-right: 16px; }
   </style>
 </head>
@@ -57,8 +60,8 @@
     // slides change by themselves every ?autoplay= ms, 3000 by default, and
     // 0 turns that off. Each change takes ?transition= ms, 500 by default,
     // and 0 makes it instant. window.show(index) moves to a slide, as a
-    // button would. In the cases moved by a transform, a fraction moves part
-    // of the way: show(0.4) shows 40 % of the second slide's width.
+    // button would. In the cases moved by a transform, a fraction moves that
+    // share of the way: show(0.4) moves 40 % of the way to the second slide.
     const query = new URLSearchParams(location.search)
     const name = query.get('case') ?? 'transform'
     const autoplay = Number(query.get('autoplay') ?? 3000)

@@ -8,8 +8,11 @@
   <style>
     /* An app shell: the window does not scroll. A header and a bottom bar
        stay in the window, and the article scrolls in the box between them,
-       which is the page's frame (ADR-0016). */
-    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 18px/1.6 Georgia, 'Times New Roman', serif; color: #222; }
+       which is the page's frame (ADR-0016). Times New Roman, so that the
+       page lays out alike on macOS and on CI's Linux, where fontconfig puts
+       the metric-compatible Liberation Serif in its place. Georgia is
+       missing on Linux. */
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; font: 18px/1.6 'Times New Roman', serif; color: #222; }
     .bar { flex: none; display: flex; align-items: center; gap: 24px; padding: 0 24px; overflow: hidden; background: #1d3557; color: #fff; font: 16px/1 system-ui, sans-serif; }
     .bar a { color: #fff; text-decoration: none; }
     #header { height: 60px; }
