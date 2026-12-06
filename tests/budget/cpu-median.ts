@@ -15,11 +15,17 @@
  * Exits with 1 when a scenario has no row in some run, and names it, because
  * its median then is of fewer runs.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { medianCaption, medians, medianTable, type Row, unmeasured } from './table.js'
+import { printTable, readRows } from './print.js'
+import { medianCaption, medians, medianTable } from './table.js'
 
-/** The rows files of one run: the file given, or the JSON files in the directory given. */
+/**
+ * The rows files of one run.
+ *
+ * @param path - A rows file, or a directory that holds rows files at any depth.
+ * @returns The file given, or the JSON files in the directory given, sorted.
+ */
 const files = (path: string): string[] =>
   statSync(path).isDirectory()
     ? readdirSync(path, { recursive: true, encoding: 'utf8' })
@@ -34,24 +40,16 @@ if (!paths.length) {
   process.exit(2)
 }
 
-const runs = paths.map((path) =>
-  files(path).flatMap((file) => JSON.parse(readFileSync(file, 'utf8')) as Row[]),
-)
+const runs = paths.map((path) => readRows(files(path)))
 const rows = medians(runs)
-const missing = unmeasured(rows)
 const fewer = rows.filter((row) => row.differences.length < runs.length)
-console.log(
-  [
-    medianCaption(runs.length),
-    '',
-    medianTable(rows),
-    ...(missing.length ? ['', `Not measured: ${missing.join(', ')}.`] : []),
-    ...(fewer.length
-      ? [
-          '',
-          `Measured in fewer runs: ${fewer.map((row) => `${row.scenario} (${row.differences.length})`).join(', ')}.`,
-        ]
-      : []),
-  ].join('\n'),
-)
-if (missing.length || fewer.length) process.exit(1)
+printTable({
+  caption: medianCaption(runs.length),
+  table: medianTable(rows),
+  rows,
+  gaps: fewer.length
+    ? [
+        `Measured in fewer runs: ${fewer.map((row) => `${row.scenario} (${row.differences.length})`).join(', ')}.`,
+      ]
+    : [],
+})

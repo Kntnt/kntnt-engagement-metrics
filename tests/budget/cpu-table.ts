@@ -9,23 +9,9 @@
  * Exits with 1 when a scenario has no row, because a job failed before it
  * measured it.
  */
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
-import { caption, type Row, table, unmeasured } from './table.js'
+import { existsSync } from 'node:fs'
+import { printTable, readRows } from './print.js'
+import { caption, table } from './table.js'
 
-const rows: Row[] = process.argv
-  .slice(2)
-  .filter((path) => existsSync(path))
-  .flatMap((path) => JSON.parse(readFileSync(path, 'utf8')) as Row[])
-
-const missing = unmeasured(rows)
-const report = [
-  caption,
-  '',
-  table(rows),
-  ...(missing.length ? ['', `Not measured: ${missing.join(', ')}.`] : []),
-].join('\n')
-console.log(report)
-
-const summary = process.env.GITHUB_STEP_SUMMARY
-if (summary) appendFileSync(summary, `${report}\n`)
-if (missing.length) process.exit(1)
+const rows = readRows(process.argv.slice(2).filter((path) => existsSync(path)))
+printTable({ caption, table: table(rows), rows })
