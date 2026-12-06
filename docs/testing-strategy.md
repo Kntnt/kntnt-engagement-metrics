@@ -42,6 +42,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - credits nothing while not present, while hidden, or before `fastScrollUntil`;
   - the next-event time is the earliest of text running out, a milestone and the covered-text check;
   - with a time jump larger than the available text, only the available text is credited;
+  - text above or below the zone has nothing available, without the zone's interval arithmetic, and only the text in the zone is credited and sets the next event;
   - the reading ratio counts only rendered text on both sides, never exceeds 1 when credited text is hidden, and falls when text opens.
 - **`scroll`:**
   - the 2018 averaging: no decision before `scrollAverage`;
@@ -62,7 +63,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
   - a box clipped away from top to bottom is compared with the space it was last measured in;
   - a box with no size, or one the measurement did not look at, tells nothing.
-- **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered.
+- **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered; two checks find the same strips only when every strip is the same, to the last bit, so that a check that finds the same strips as the one before settles nothing more.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
@@ -88,7 +89,9 @@ Only what needs a DOM but no layout:
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
 - the intersection observer watches each text element and each part, with a threshold just above 0 and thresholds at half and just above it, and a report measures the geometry again only when it disagrees with the latest measurement. jsdom has no `IntersectionObserver`, so the tests stub it;
 - finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text;
-- the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio.
+- the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
+- after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
+- a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size.
 
 ## End-to-end tests (Playwright)
 
