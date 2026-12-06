@@ -28,7 +28,9 @@ const rescanDelay = 500
  * crossed no threshold of 0. One just above 0 is crossed. The ratios are
  * shares of the box's area, so a box wider than its space, or partly
  * clipped from top to bottom, can come into sight or leave it at another
- * ratio, and is then noticed only at the next measurement. A known limit.
+ * ratio. It is then noticed at the next measurement, or at the observer's
+ * first reports after a pause for a transform transition, which compare
+ * every box with the latest measurement. A known limit.
  */
 const thresholds = [0.001, 0.5, 0.501]
 
