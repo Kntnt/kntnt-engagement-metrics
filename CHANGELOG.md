@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inspect()` reports the letters of the text that is shown, for each piece of text and in total, and in total the credited letters of the same text.
 - `inspect()` gives each piece of text its box as measured, cut to the clips around it, and the overlay draws that box, so that a "Read more" preview is drawn as far as it is shown and folded text is not drawn.
 - The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
+- The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
 
 ## [2.0.0] – 2026-12-04
 
