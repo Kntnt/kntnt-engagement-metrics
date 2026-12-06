@@ -52,10 +52,12 @@ const viewport = { width: 1024, height: 768 }
 const coreFile = '/kntnt-engagement-metrics.min.js'
 
 /**
- * Counting runs per scenario, after the timed runs. One is enough: run on
- * the same commit, load, idle and app shell count the same in every run, and
- * so does the carousel, but for the page's style recalculations, which vary
- * by about 2 %. Fast scrolling's hit tests vary by about 1 %, and reading's
+ * Counting runs per scenario, after the timed runs. One is enough, because
+ * the counts hardly vary between runs of the same commit. In three runs on
+ * CI's Linux runners, fast scrolling's hit tests and the carousel's style
+ * recalculations varied by at most about 1 %, and the other counts were the
+ * same in every run. On a Mac, the carousel's style recalculations varied by
+ * about 2 %, fast scrolling's hit tests by about 1 %, and reading's hit tests
  * by up to 20 %, as the clock's checks fall. Each counting run of the long
  * scenarios adds half a minute or more.
  */
