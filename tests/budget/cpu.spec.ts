@@ -1,6 +1,6 @@
 import { type Browser, type CDPSession, expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
-import { type Name, row, rowAnnotation } from './table.js'
+import { type Counts, type Name, row, rowAnnotation } from './table.js'
 
 /**
  * The CPU budget (ADR-0015, docs/testing-strategy.md). Each scenario is the
@@ -11,6 +11,14 @@ import { type Name, row, rowAnnotation } from './table.js'
  * One run is noisy by several milliseconds, so each scenario runs several
  * times, alternating without and with the library, and reports the median
  * of each. cpu-reporter.ts prints all the scenarios as one table.
+ *
+ * Time is noisy, so each scenario also counts the work behind it, which
+ * hardly depends on how busy the machine is: the core's geometry
+ * measurements, hit tests and computed-style reads, and the page's layouts
+ * and style recalculations (#45). Counting costs time of its own, so the
+ * counts come from runs with the library that are not timed, and the core is
+ * not changed for them: countCalls() wraps the browser's functions before
+ * the core loads.
  *
  * Only the idle scenario has a limit: the library may use at most 10 ms
  * more over 30 idle seconds after load. #41 sets the others once real
@@ -39,6 +47,18 @@ interface Scenario {
 
 /** The window the tests use everywhere. */
 const viewport = { width: 1024, height: 768 }
+
+/** The core's script-tag file, as the test server serves it. */
+const coreFile = '/kntnt-engagement-metrics.min.js'
+
+/**
+ * Counting runs per scenario, after the timed runs. One is enough: run on
+ * the same commit, four of the six scenarios count the same in every run,
+ * fast scrolling's hit tests vary by less than 1 % and reading's by about
+ * 10 %, which depend on when the clock's checks fall. Each counting run of
+ * the long scenarios adds half a minute or more.
+ */
+const countingRuns = 1
 
 /** The window's global with the page's measurer, which the core's script tag created. */
 interface CoreGlobal {
@@ -147,15 +167,90 @@ const budgetScenarios: readonly Scenario[] = [
 ]
 
 /**
- * Seconds of main-thread task time since Performance.enable.
+ * Chromium's metrics of the page since Performance.enable, by name:
+ * TaskDuration, the seconds of main-thread task time, and LayoutCount and
+ * RecalcStyleCount, the layouts and style recalculations, among others.
  *
  * @param cdp - A CDP session on the page, with Performance enabled.
- * @returns The sum of TaskDuration so far.
+ * @returns Each metric's value so far.
  */
-async function taskDuration(cdp: CDPSession): Promise<number> {
+async function pageMetrics(cdp: CDPSession): Promise<Readonly<Record<string, number>>> {
   const { metrics } = await cdp.send('Performance.getMetrics')
-  return metrics.find((metric) => metric.name === 'TaskDuration')?.value ?? Number.NaN
+  return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]))
 }
+
+/** The core's calls that a counting run counts in the page. */
+interface Calls {
+  measurements: number
+  hitTests: number
+  styleReads: number
+}
+
+/** The property of the window where countCalls() keeps its counts. */
+const callsKey = '__kntntBudgetCalls'
+
+/**
+ * Counts the core's calls of the browser functions that its work costs, from
+ * outside the core, which is not changed for counting. Runs in the page as
+ * an init script, before any of the page's scripts, so that the load
+ * scenario's counts start with the core's. A call counts only when the core
+ * makes it, which its script-tag file in the stack tells, so neither the
+ * page's own calls nor the scenario's count.
+ *
+ * - **Geometry measurements** are reads of the document's scroll height,
+ *   which each measurement makes once, to cache maxScroll (docs/algorithm.md,
+ *   Geometry). The e2e tests count them the same way.
+ * - **Hit tests** are calls of document.elementFromPoint, which only the
+ *   covered-text check makes.
+ * - **Computed-style reads** are calls of getComputedStyle.
+ *
+ * Capturing a stack on each call costs time, which is why the counting runs
+ * are not timed.
+ *
+ * @param options - Where to keep the counts, and the core's file, which tells its calls.
+ */
+function countCalls({ key, file }: { key: string; file: string }): void {
+  const calls: Calls = { measurements: 0, hitTests: 0, styleReads: 0 }
+  Object.defineProperty(window, key, { value: calls })
+  const byCore = () => new Error().stack?.includes(file) === true
+  const getStyle = window.getComputedStyle
+  window.getComputedStyle = (element, pseudo) => {
+    if (byCore()) calls.styleReads++
+    return getStyle.call(window, element, pseudo)
+  }
+  const hitTest = Document.prototype.elementFromPoint
+  Document.prototype.elementFromPoint = function (this: Document, x: number, y: number) {
+    if (byCore()) calls.hitTests++
+    return hitTest.call(this, x, y)
+  }
+  const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')
+  Object.defineProperty(Element.prototype, 'scrollHeight', {
+    configurable: true,
+    enumerable: true,
+    get(this: Element) {
+      if (this === document.documentElement && byCore()) calls.measurements++
+      return height?.get?.call(this)
+    },
+  })
+}
+
+/**
+ * The core's calls that countCalls() has counted in the page so far.
+ *
+ * @param page - The page.
+ * @returns The counts, all 0 on a page that has none, such as the
+ *   about:blank that the load scenario starts on.
+ */
+const countedCalls = (page: Page) =>
+  page.evaluate(
+    (key): Calls =>
+      (window as unknown as Record<string, Calls | undefined>)[key] ?? {
+        measurements: 0,
+        hitTests: 0,
+        styleReads: 0,
+      },
+    callsKey,
+  )
 
 /**
  * Checks that the library runs on the page, or that it does not.
@@ -171,7 +266,7 @@ async function expectRunning(page: Page, library: boolean): Promise<void> {
 }
 
 /**
- * Milliseconds of main-thread CPU over one run of the scenario.
+ * Milliseconds of main-thread CPU over one timed run of the scenario.
  *
  * @param browser - The browser, in which the run gets a context of its own.
  * @param baseURL - The test server's address.
@@ -185,16 +280,74 @@ async function cpu(
   scenario: Scenario,
   library: boolean,
 ): Promise<number> {
+  const { start, end } = await run(browser, baseURL, scenario, library ? 'with' : 'without')
+  return (metric(end, 'TaskDuration') - metric(start, 'TaskDuration')) * 1000
+}
+
+/**
+ * What the core does over one counting run of the scenario: a run with the
+ * library that counts its work instead of timing it.
+ *
+ * @param browser - The browser, in which the run gets a context of its own.
+ * @param baseURL - The test server's address.
+ * @param scenario - The scenario.
+ * @returns The counts over the scenario's measured span.
+ */
+async function count(browser: Browser, baseURL: string, scenario: Scenario): Promise<Counts> {
+  const { start, end } = await run(browser, baseURL, scenario, 'counting')
+  const added = (name: keyof Calls) => (end.calls?.[name] ?? 0) - (start.calls?.[name] ?? 0)
+  const grown = (name: string) => metric(end, name) - metric(start, name)
+  return {
+    measurements: added('measurements'),
+    hitTests: added('hitTests'),
+    styleReads: added('styleReads'),
+    layouts: grown('LayoutCount'),
+    styleRecalcs: grown('RecalcStyleCount'),
+  }
+}
+
+/** How a run of a scenario goes: timed without the library or with it, or counting with it. */
+type Way = 'without' | 'with' | 'counting'
+
+/** What a run reads at the start and at the end of its span. */
+interface Reading {
+  /** Chromium's metrics of the page, from pageMetrics(). */
+  readonly metrics: Readonly<Record<string, number>>
+  /** The core's calls, read only in a counting run. */
+  readonly calls?: Calls
+}
+
+/** A metric of Chromium's in a reading, or NaN if it lacks one. */
+const metric = (reading: Reading, name: string) => reading.metrics[name] ?? Number.NaN
+
+/**
+ * Runs the scenario once, and reads the page at the start and at the end of
+ * its measured span.
+ *
+ * @param browser - The browser, in which the run gets a context of its own.
+ * @param baseURL - The test server's address.
+ * @param scenario - The scenario.
+ * @param way - Timed without the library or with it, or counting with it.
+ * @returns The readings at the start and at the end of the span.
+ */
+async function run(
+  browser: Browser,
+  baseURL: string,
+  scenario: Scenario,
+  way: Way,
+): Promise<{ start: Reading; end: Reading }> {
+  const library = way !== 'without'
   const context = await browser.newContext({ baseURL, viewport })
   try {
     const page = await context.newPage()
     // Without the library, the core's script-tag file is served empty, so the
     // two pages differ in nothing else.
     if (!library) {
-      await page.route('**/kntnt-engagement-metrics.min.js', (route) =>
+      await page.route(`**${coreFile}`, (route) =>
         route.fulfill({ contentType: 'text/javascript', body: '' }),
       )
     }
+    if (way === 'counting') await page.addInitScript(countCalls, { key: callsKey, file: coreFile })
     if (!scenario.fromNavigation) {
       await page.goto(scenario.url)
       await scenario.before?.(page, library)
@@ -202,18 +355,22 @@ async function cpu(
     }
 
     // For load, the session is opened on about:blank, before the page, and its
-    // task time runs on across the navigation, which stays in the same
-    // renderer. The others open it on the loaded page.
+    // metrics run on across the navigation, which stays in the same renderer.
+    // The others open it on the loaded page.
     const cdp = await context.newCDPSession(page)
     await cdp.send('Performance.enable')
-    const start = await taskDuration(cdp)
+    const read = async (): Promise<Reading> => ({
+      metrics: await pageMetrics(cdp),
+      ...(way === 'counting' && { calls: await countedCalls(page) }),
+    })
+    const start = await read()
     if (scenario.fromNavigation) await page.goto(scenario.url)
     await scenario.during(page)
-    const end = await taskDuration(cdp)
+    const end = await read()
 
     if (scenario.fromNavigation) await expectRunning(page, library)
     if (library) await scenario.after?.(page)
-    return (end - start) * 1000
+    return { start, end }
   } finally {
     await context.close()
   }
@@ -224,10 +381,17 @@ const listRuns = (values: readonly number[]) => values.map((value) => value.toFi
 
 for (const scenario of budgetScenarios) {
   test(scenario.name, async ({ browser, baseURL }) => {
-    const runs = { withLibrary: [] as number[], withoutLibrary: [] as number[] }
+    const runs = {
+      withLibrary: [] as number[],
+      withoutLibrary: [] as number[],
+      counts: [] as Counts[],
+    }
     for (let run = 0; run < scenario.runs; run++) {
       runs.withoutLibrary.push(await cpu(browser, baseURL ?? '', scenario, false))
       runs.withLibrary.push(await cpu(browser, baseURL ?? '', scenario, true))
+    }
+    for (let run = 0; run < countingRuns; run++) {
+      runs.counts.push(await count(browser, baseURL ?? '', scenario))
     }
 
     const figures = row(scenario.name, runs, scenario.limit)
@@ -236,13 +400,18 @@ for (const scenario of budgetScenarios) {
       `${figures.withoutLibrary.toFixed(2)} ms without, difference ${figures.difference.toFixed(2)} ms` +
       `${scenario.limit === undefined ? '' : ` (limit ${scenario.limit})`}, ` +
       `median of ${figures.runs} runs each.`
+    const { measurements, hitTests, styleReads, layouts, styleRecalcs } = figures.counts
+    const counted =
+      `Counted, ${scenario.name}: ${measurements} geometry measurements, ${hitTests} hit tests, ` +
+      `${styleReads} computed-style reads, ${layouts} layouts, ${styleRecalcs} style recalculations.`
     console.log(
-      `${summary} Runs with the library: ${listRuns(runs.withLibrary)}; without: ${listRuns(runs.withoutLibrary)}.`,
+      `${summary} Runs with the library: ${listRuns(runs.withLibrary)}; without: ${listRuns(runs.withoutLibrary)}. ${counted}`,
     )
     test
       .info()
       .annotations.push(
         { type: 'budget', description: summary },
+        { type: 'counts', description: counted },
         { type: rowAnnotation, description: JSON.stringify(figures) },
       )
     if (scenario.limit !== undefined) {

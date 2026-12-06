@@ -13,8 +13,8 @@ export default defineConfig({
   // One browser at a time: two measured side by side would slow each other.
   workers: 1,
   fullyParallel: false,
-  // A scenario runs several times with and without the library. The longest,
-  // the app shell, takes about 4 minutes.
+  // A scenario runs several times with and without the library, and once
+  // more to count. The longest, the app shell, takes about 5 minutes.
   timeout: 10 * 60_000,
   reporter: [['list'], ['./cpu-reporter.ts']],
   use: {

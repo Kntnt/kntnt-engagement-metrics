@@ -28,12 +28,36 @@ export const rowAnnotation = 'cpu-row'
 
 /** The line printed above the table. */
 export const caption =
-  'CPU per scenario: median milliseconds of main-thread task time, with the library and without it (ADR-0015).'
+  'CPU per scenario (ADR-0015): median milliseconds of main-thread task time with the library and without it, ' +
+  "and what a run with the library that counts instead of timing saw: the core's geometry measurements, " +
+  "hit tests and computed-style reads, and the page's layouts and style recalculations."
 
-/** Milliseconds of main-thread task time in each run of one scenario. */
+/**
+ * What the core does over one run's span, counted in a run with the library
+ * that is not timed. Unlike time, the counts hardly depend on how busy the
+ * machine is.
+ */
+export interface Counts {
+  /** Geometry measurements: the batch of layout reads (docs/algorithm.md, Geometry). */
+  readonly measurements: number
+  /** Hit tests: the covered-text check's calls of `document.elementFromPoint`. */
+  readonly hitTests: number
+  /** Computed-style reads: the core's calls of `getComputedStyle`. */
+  readonly styleReads: number
+  /** Layouts of the page, from CDP's `LayoutCount`. */
+  readonly layouts: number
+  /** Style recalculations of the page, from CDP's `RecalcStyleCount`. */
+  readonly styleRecalcs: number
+}
+
+/** The runs of one scenario. */
 export interface Runs {
+  /** Milliseconds of main-thread task time in each timed run with the library. */
   readonly withLibrary: readonly number[]
+  /** The same without it. */
   readonly withoutLibrary: readonly number[]
+  /** What the core did in each counting run. */
+  readonly counts: readonly Counts[]
 }
 
 /** One scenario's row in the table. */
@@ -49,6 +73,8 @@ export interface Row {
   readonly limit: number | null
   /** Runs with the library, each matched by one without. */
   readonly runs: number
+  /** The median of each count over the counting runs. */
+  readonly counts: Counts
 }
 
 /**
@@ -70,6 +96,24 @@ export function row(scenario: Name, runs: Runs, limit: number | null = null): Ro
     difference: withLibrary - withoutLibrary,
     limit,
     runs: runs.withLibrary.length,
+    counts: medianCounts(runs.counts),
+  }
+}
+
+/**
+ * The median of each count, as of the times.
+ *
+ * @param counts - The counts of several runs.
+ * @returns Each count's median, or NaN when there are no runs.
+ */
+function medianCounts(counts: readonly Counts[]): Counts {
+  const of = (name: keyof Counts) => median(counts.map((run) => run[name]))
+  return {
+    measurements: of('measurements'),
+    hitTests: of('hitTests'),
+    styleReads: of('styleReads'),
+    layouts: of('layouts'),
+    styleRecalcs: of('styleRecalcs'),
   }
 }
 
@@ -101,31 +145,66 @@ export function unmeasured(rows: readonly Row[], order: readonly Name[] = scenar
   return order.filter((scenario) => !rows.some((row) => row.scenario === scenario))
 }
 
-/** A column of the table. */
-interface Column {
+/** What the table prints of a scenario. */
+type Measured = Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts'>
+
+/** A column of a table. */
+interface Column<T> {
   readonly heading: string
-  readonly cell: (row: Row) => string
+  readonly cell: (row: T) => string
   /** Figures are right-aligned, so that their decimal points line up. */
   readonly figure: boolean
 }
 
-const columns: readonly Column[] = [
-  {
-    heading: 'Scenario',
-    cell: (row) => row.scenario.charAt(0).toUpperCase() + row.scenario.slice(1),
-    figure: false,
-  },
+const scenarioColumn: Column<Measured> = {
+  heading: 'Scenario',
+  cell: (row) => row.scenario.charAt(0).toUpperCase() + row.scenario.slice(1),
+  figure: false,
+}
+
+const differenceColumn: Column<Measured> = {
+  heading: 'Difference (ms)',
+  cell: (row) => row.difference.toFixed(1),
+  figure: true,
+}
+
+const limitColumn: Column<Measured> = {
+  heading: 'Limit (ms)',
+  // Marked here, because CI prints the table apart from the failing test.
+  cell: (row) =>
+    row.limit === null ? '' : `${row.limit}${row.difference > row.limit ? ', exceeded' : ''}`,
+  figure: true,
+}
+
+/**
+ * A count as printed: whole, unless it is the median of an even number of
+ * runs that differ.
+ */
+const countCell = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
+
+/** The columns of the counts, which the table prints after the times. */
+const countColumns: readonly Column<Measured>[] = (
+  [
+    ['Measurements', 'measurements'],
+    ['Hit tests', 'hitTests'],
+    ['Style reads', 'styleReads'],
+    ['Layouts', 'layouts'],
+    ['Style recalcs', 'styleRecalcs'],
+  ] as const
+).map(([heading, name]) => ({
+  heading,
+  cell: (row: Measured) => countCell(row.counts[name]),
+  figure: true,
+}))
+
+const columns: readonly Column<Row>[] = [
+  scenarioColumn,
   { heading: 'With (ms)', cell: (row) => row.withLibrary.toFixed(1), figure: true },
   { heading: 'Without (ms)', cell: (row) => row.withoutLibrary.toFixed(1), figure: true },
-  { heading: 'Difference (ms)', cell: (row) => row.difference.toFixed(1), figure: true },
-  {
-    heading: 'Limit (ms)',
-    // Marked here, because CI prints the table apart from the failing test.
-    cell: (row) =>
-      row.limit === null ? '' : `${row.limit}${row.difference > row.limit ? ', exceeded' : ''}`,
-    figure: true,
-  },
+  differenceColumn,
+  limitColumn,
   { heading: 'Runs', cell: (row) => String(row.runs), figure: true },
+  ...countColumns,
 ]
 
 /**
@@ -136,7 +215,23 @@ const columns: readonly Column[] = [
  * @returns The table, a line for the headings, one for the alignment, and one per row.
  */
 export function table(rows: readonly Row[], order: readonly Name[] = scenarios): string {
-  const rank = (row: Row) => order.indexOf(row.scenario)
+  return render(rows, columns, order)
+}
+
+/**
+ * Rows as one Markdown table, in the scenarios' order.
+ *
+ * @param rows - The rows, in any order.
+ * @param columns - The table's columns.
+ * @param order - The scenarios' order, which the table follows.
+ * @returns The table, a line for the headings, one for the alignment, and one per row.
+ */
+function render<T extends Pick<Row, 'scenario'>>(
+  rows: readonly T[],
+  columns: readonly Column<T>[],
+  order: readonly Name[],
+): string {
+  const rank = (row: T) => order.indexOf(row.scenario)
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b))
   const cells = sorted.map((row) => columns.map((column) => column.cell(row)))
   const widths = columns.map((column, i) =>
