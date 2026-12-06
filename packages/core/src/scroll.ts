@@ -24,6 +24,11 @@ export interface Scroll {
    * latest event. Infinity when no scroll is under way or `scrollend` ends it.
    */
   ends: number
+  /**
+   * A scroll ended while a fast scroll stopped the clock, and the check for
+   * covered text that it would have made waits for the release.
+   */
+  checkAtRelease: boolean
 }
 
 /**
@@ -39,6 +44,7 @@ export function createScroll(fallback: boolean): Scroll {
     fastScrollUntil: 0,
     fallback,
     ends: Number.POSITIVE_INFINITY,
+    checkAtRelease: false,
   }
 }
 
@@ -95,3 +101,30 @@ export function scrollEnded(scroll: Scroll, now: number): boolean {
   scroll.ends = Number.POSITIVE_INFINITY
   return true
 }
+
+/**
+ * Whether the end of a scroll checks for covered text now, as the page has
+ * stopped moving under whatever covers it (ADR-0003). While a fast scroll
+ * stops the clock, it leaves the check for the release instead, which the
+ * timer runs: no text is credited until then, and a script that scrolls step
+ * by step ends a scroll at every step, each a check of its own. The clock
+ * starts again with strips checked at the release.
+ *
+ * @param scroll - The state, updated in place.
+ * @param now - `performance.now()`.
+ * @returns True if the end checks now.
+ */
+export function scrollEndChecks(scroll: Scroll, now: number): boolean {
+  if (now >= scroll.fastScrollUntil) return true
+  scroll.checkAtRelease = true
+  return false
+}
+
+/**
+ * When the check left for a fast scroll's release is due.
+ *
+ * @param scroll - The state.
+ * @returns The release, or Infinity while no check waits for it.
+ */
+export const releaseCheckAt = (scroll: Scroll): number =>
+  scroll.checkAtRelease ? scroll.fastScrollUntil : Number.POSITIVE_INFINITY

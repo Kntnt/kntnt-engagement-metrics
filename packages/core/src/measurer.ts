@@ -4,7 +4,7 @@ import { coveredStrips, sameStrips } from './coverage.js'
 import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
-import { createScroll, scrollEnded, scrolled } from './scroll.js'
+import { createScroll, releaseCheckAt, scrollEndChecks, scrollEnded, scrolled } from './scroll.js'
 import { sightChanged, slides } from './sight.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
@@ -110,8 +110,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
-  // A scroll ended during a fast scroll, and its check waits for the release.
-  let checkAtRelease = false
   // With config.observe: what watches the text root for added text, and
   // when the text is to be found again.
   let mutations: MutationObserver | undefined
@@ -154,7 +152,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     if (visible && checkNow(flags, now)) {
       checked = now
-      checkAtRelease = false
+      // Also the check left for a fast scroll's release, if one was.
+      scroll.checkAtRelease = false
       const strips = coveredStrips(clock.texts, view, clock.zone)
       // Most checks find the strips as they were. Settling again would then
       // compute just what the settle before the check did.
@@ -189,7 +188,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       checked + settings.coverageInterval - now,
     )
     const never = Number.POSITIVE_INFINITY
-    const release = visible && checkAtRelease ? scroll.fastScrollUntil : never
+    const release = visible ? releaseCheckAt(scroll) : never
     const guard = visible ? observeAt : never
     const added = visible ? rescanAt : never
     return Math.min(now + next, scroll.ends, release, guard, added)
@@ -210,7 +209,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const checkNow = (flags: number, now: number): boolean =>
     !!(flags & recheck) ||
     (!!(flags & timed) &&
-      ((checkAtRelease && now >= scroll.fastScrollUntil) ||
+      (now >= releaseCheckAt(scroll) ||
         ((!clock.stoppedBy || clock.coveredOnly) && now >= checked + settings.coverageInterval)))
 
   /**
@@ -226,19 +225,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
-   * The end of a scroll settles the clock and checks for covered text, now
-   * that the page has stopped moving under whatever covers it. During a fast
-   * scroll, the check waits for the release, which the timer is set for: no
-   * text is credited until then, and a script that scrolls step by step ends
-   * a scroll at every step, each a check of its own. The clock starts again
-   * with strips checked at the release.
+   * The end of a scroll settles the clock and checks for covered text, or,
+   * during a fast scroll, leaves the check for the release, which the timer
+   * is set for.
    */
-  const scrollEnd = () => {
-    if (performance.now() < scroll.fastScrollUntil) {
-      checkAtRelease = true
-      update()
-    } else update(recheck)
-  }
+  const scrollEnd = () => update(scrollEndChecks(scroll, performance.now()) ? recheck : 0)
 
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
@@ -425,7 +416,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     document.fonts?.ready.then(() => update(remeasure))
     covered = []
     checked = Number.NEGATIVE_INFINITY
-    checkAtRelease = false
     rescanAt = Number.POSITIVE_INFINITY
     update(recheck)
   }

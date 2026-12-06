@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { createScroll, type Scroll, scrollEnded, scrolled } from './scroll.js'
+import {
+  createScroll,
+  releaseCheckAt,
+  type Scroll,
+  scrollEndChecks,
+  scrollEnded,
+  scrolled,
+} from './scroll.js'
 
 // Settings for these tests: fast from 50 px/s, averaged over 200 ms,
 // released 500 ms after the last fast sample.
@@ -136,5 +143,38 @@ describe('the end of a scroll', () => {
         [390, 3],
       ]),
     ).toEqual([true, false])
+  })
+})
+
+describe('the check at the end of a scroll', () => {
+  it('runs at once while no fast scroll stops the clock', () => {
+    const scroll = createScroll(false)
+    expect(scrollEndChecks(scroll, 1000)).toBe(true)
+    expect(releaseCheckAt(scroll)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('waits for the release while a fast scroll stops the clock', () => {
+    const scroll = createScroll(false)
+    // 10 px in 200 ms is 50 px/s, fast: the clock stops until 1700 ms.
+    feed(scroll, [
+      [1000, 0],
+      [1200, 10],
+    ])
+    expect(scrollEndChecks(scroll, 1500)).toBe(false)
+    expect(scrollEndChecks(scroll, 1600)).toBe(false)
+    expect(releaseCheckAt(scroll)).toBe(1700)
+    // Every later fast sample moves the release, and the check with it.
+    feed(scroll, [[1400, 30]])
+    expect(releaseCheckAt(scroll)).toBe(1900)
+  })
+
+  it('runs at once from the release on', () => {
+    const scroll = createScroll(false)
+    feed(scroll, [
+      [1000, 0],
+      [1200, 10],
+    ])
+    expect(scrollEndChecks(scroll, 1700)).toBe(true)
+    expect(releaseCheckAt(scroll)).toBe(Number.POSITIVE_INFINITY)
   })
 })

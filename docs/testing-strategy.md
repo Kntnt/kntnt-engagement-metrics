@@ -48,7 +48,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the 2018 averaging: no decision before `scrollAverage`;
   - a speed at or above the threshold sets `fastScrollUntil`, and every later fast sample extends it;
   - a slow scroll never does;
-  - the end of a scroll comes from `scrollend` or from the 150 ms fallback.
+  - the end of a scroll comes from `scrollend` or from the 150 ms fallback;
+  - the end of a scroll checks for covered text at once, except while a fast scroll stops the clock, when it leaves the check for the release, which every later fast sample moves.
 - **`reporting`:**
   - nothing before the threshold;
   - at the threshold, every milestone already reached is emitted in the specified order;
