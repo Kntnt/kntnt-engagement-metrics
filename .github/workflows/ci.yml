@@ -107,11 +107,12 @@ jobs:
         # A goal until #41 is done: warn only.
         continue-on-error: true
 
-  # The CPU budget's six scenarios take some 14 minutes one after another, so
-  # they are spread over four machines, which keeps the budget's wall-clock
-  # time under 10 minutes. Each machine measures its scenarios with and
-  # without the library, alternating, and no run is compared with a run on
-  # another machine. The budget job below prints their rows as one table.
+  # The CPU budget's six scenarios take some 16 minutes one after another,
+  # their counting runs included, so they are spread over four machines,
+  # which keeps the budget's wall-clock time under 10 minutes. Each machine
+  # measures its scenarios with and without the library, alternating, and no
+  # run is compared with a run on another machine. The budget job below
+  # prints their rows, times and counts, as one table.
   budget-cpu:
     name: "CPU budget: ${{ matrix.label }}"
     # Pinned for the same reason as e2e.

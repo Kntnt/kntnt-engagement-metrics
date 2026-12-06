@@ -73,6 +73,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and only a scenario with a limit shows one;
   - the rows in the scenarios' order, whatever order they come in, and a limit that is exceeded marked;
+  - each count is the median of the counting runs, and the table prints it, whole unless it is the median of an even number of runs;
+  - the median of three runs: per scenario, the median of the differences and of each count, and each run's difference, also when a run lacks the scenario, and its table;
   - the scenarios that have no row.
 
 ## Component tests (jsdom)
@@ -196,12 +198,20 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
     | App shell | `app-shell.html`, with a reading speed of 20,000 | 30 s with no input, from 8 s after load. At that speed the text in the window is credited in about 3 s, so the span starts on a page with nothing left to read. |
 
   - **Runs:** each scenario runs several times, alternating without and with the library, one browser at a time: five times each way for load and fast scrolling, which are short, and three for the others. A median of each way is less noisy than one run, which varies by several milliseconds.
+  - **Counts:** time is noisy, so each scenario also counts the work behind it, over the same span, in one more run with the library. That run counts instead of being timed, because counting costs time of its own. The counts hardly depend on how busy the machine is, so an agent can steer by them while it works (#41):
+    - **geometry measurements,** counted as the core's reads of the document's scroll height, which each measurement makes once, as the e2e tests count them;
+    - **hit tests,** the core's calls of `document.elementFromPoint`;
+    - **computed-style reads,** the core's calls of `getComputedStyle`;
+    - **layouts and style recalculations,** `LayoutCount` and `RecalcStyleCount` from CDP `Performance.getMetrics`. These are the page's, so they include its own, such as the style recalculations of the carousel's transitions.
+
+    The core is not changed for counting. An init script wraps the browser's functions before the core loads, and counts a call only when the core's script-tag file is in its stack, so the page's and the scenario's own calls do not count. Run on the same commit on a Mac, most counts were the same in every run. Fast scrolling's hit tests and the carousel's style recalculations varied by about 2 %, and reading's hit tests, which depend on when the clock's checks fall, by up to 20 %.
   - **Checks:** every run checks that the library runs in the run with it and is absent in the run without it. In the runs with it, app shell also checks that the text in the window was credited before the span, and reading that the clock still runs at its end.
-  - **The table:** `bun run budget:cpu` prints one row per scenario: the median milliseconds with the library and without it, the difference of the two medians, the limit, and the number of runs each way. Each scenario's figures are also in its test's annotations. `--grep` picks scenarios by name, as in `--grep " (load|idle)$"`.
+  - **The table:** `bun run budget:cpu` prints one row per scenario: the median milliseconds with the library and without it, the difference of the two medians, the limit, the number of runs each way, and the counts. Counts get no limits until #47 sets them. Each scenario's figures are also in its test's annotations. `--grep` picks scenarios by name, as in `--grep " (load|idle)$"`.
+  - **The median of three runs:** one run's difference varies by several milliseconds between two runs of the same core, on CI as on a Mac, so #41 judges its targets by the median of three runs of the budget on CI. `bun tests/budget/cpu-median.ts <run> <run> <run>` prints one table of them: per scenario, the median of the three differences, each run's difference, the limit and the median of each count. Each `<run>` is one run's rows: a file that `CPU_RESULTS` named, or a directory of a CI run's artifacts (`docs/ci-and-hooks.md`).
   - **Limit:** idle's difference must be at most 10 ms. The other scenarios have no limit until #41 sets them from real figures.
-  - **Run time:** run one after another, the scenarios take about 14 minutes. CI shares them out over four machines (`docs/ci-and-hooks.md`).
+  - **Run time:** run one after another, the scenarios take about 16 minutes, of which the counting runs take about 2. CI shares them out over four machines (`docs/ci-and-hooks.md`).
 - **When a budget fails:** until the core has been made faster and smaller (#41), the budgets are goals. The agent finishes and lands the change, and reports the figures on #41. It does not optimise on its own, and does not raise the limit.
 
 ## CI
 
-The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget-size` job runs the size budget, four `budget-cpu` jobs share the CPU budget's scenarios, and the `budget` job prints their table. Until #41 is done, a failing budget only warns. See `docs/ci-and-hooks.md`.
+The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget-size` job runs the size budget, four `budget-cpu` jobs share the CPU budget's scenarios, and the `budget` job prints their table. CI can also be started by hand on any branch, so that the budget can be measured before a change lands. Until #41 is done, a failing budget only warns. See `docs/ci-and-hooks.md`.

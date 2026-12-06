@@ -53,10 +53,11 @@ const coreFile = '/kntnt-engagement-metrics.min.js'
 
 /**
  * Counting runs per scenario, after the timed runs. One is enough: run on
- * the same commit, four of the six scenarios count the same in every run,
- * fast scrolling's hit tests vary by less than 1 % and reading's by about
- * 10 %, which depend on when the clock's checks fall. Each counting run of
- * the long scenarios adds half a minute or more.
+ * the same commit, load, idle and app shell count the same in every run, and
+ * so does the carousel, but for the page's style recalculations, which vary
+ * by about 2 %. Fast scrolling's hit tests vary by about 1 %, and reading's
+ * by up to 20 %, as the clock's checks fall. Each counting run of the long
+ * scenarios adds half a minute or more.
  */
 const countingRuns = 1
 

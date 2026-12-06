@@ -37,7 +37,7 @@ Use sparingly — CI will still catch problems.
 
 > **Status:** this section specifies the target for 2.0.0. All the jobs are in place. The size check measures the core's IIFE file, `packages/core/dist/kntnt-engagement-metrics.min.js`. Locally, `bun run budget` runs both budgets, the CPU budget's scenarios one after another.
 
-The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`.
+The workflow `.github/workflows/ci.yml` runs on every push to `main` and on every pull request targeting `main`. The release workflow calls it (`workflow_call`), and it can be started by hand on any branch (`workflow_dispatch`, see *Measuring a branch on CI*).
 
 ### Hardening
 
@@ -69,17 +69,34 @@ The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs 
 
 #### Jobs 4 to 7: `budget-cpu`
 
-The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take about 14 minutes one after another. A matrix shares them out over four machines, so that the budget takes less than 10 minutes of wall-clock time: load and idle, reading and fast scrolling, the carousel, and the app shell, each about 3 to 4 minutes after some 2 minutes of setup. Each machine measures its scenarios with and without the library, alternating, and no run is compared with a run on another machine. Each job:
+The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take about 16 minutes one after another, their counting runs included. A matrix shares them out over four machines, so that the budget takes less than 10 minutes of wall-clock time: load and idle, reading and fast scrolling, the carousel, and the app shell, each about 3.5 to 4.5 minutes after some 2 minutes of setup. Each machine measures its scenarios with and without the library, alternating, and no run is compared with a run on another machine. Each job:
 
 1. installs Bun and the dependencies, builds, and runs `bunx playwright install chromium`;
-2. runs Playwright on `tests/budget/` with `--grep` for its scenarios;
-3. keeps its rows, which the reporter writes to the file that `CPU_RESULTS` names, as an artifact.
+2. runs Playwright on `tests/budget/` with `--grep` for its scenarios, which also runs each scenario's counting run;
+3. keeps its rows, with the times and the counts, which the reporter writes to the file that `CPU_RESULTS` names, as an artifact.
 
 #### Job 8: `budget`
 
 Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. A scenario that no machine measured is named below the table.
 
 Until the core has been made faster and smaller (#41), the budgets are goals. A failing budget only warns: every budget step runs with `continue-on-error`, so it stops neither `main` nor a release. The agent lands the change and reports the figures on #41 (ADR-0015). When #41 is done, the budgets become requirements again.
+
+### Measuring a branch on CI
+
+Work lands on `main` without pull requests, so an agent that wants CI's figures for a change before it lands starts CI by hand on its branch. The run has every job of a push, the budget jobs included, and the `budget` job's summary shows the table. One run's CPU figures vary by several milliseconds, so start three, and judge by the table of their medians (`docs/testing-strategy.md`, *Budgets*):
+
+```bash
+# Push the branch first: CI runs what is on GitHub.
+gh workflow run ci.yml --ref <branch>           # three times
+gh run list --workflow ci.yml --branch <branch> --event workflow_dispatch --limit 3
+gh run watch <run-id>                           # until each is done
+
+# Each run's rows into a directory of its own, outside the checkout.
+gh run download <run-id> --pattern 'cpu-results-*' --dir <dir>/<run-id>
+bun tests/budget/cpu-median.ts <dir>/<run-id-1> <dir>/<run-id-2> <dir>/<run-id-3>
+```
+
+The artifacts are kept for 7 days. `cpu-median.ts` names any scenario that a run lacks, because a machine failed, and exits with 1; re-run that run's failed jobs (`gh run rerun <run-id> --failed`) and download it again.
 
 ### Publishing
 
