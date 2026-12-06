@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
-import { coveredStrips } from './coverage.js'
+import { coveredStrips, sameStrips } from './coverage.js'
 import type { Text } from './text.js'
-import type { View } from './zone.js'
+import type { Strip, View } from './zone.js'
 
 // jsdom has no layout and no elementFromPoint. These tests give each element
 // a box in window coordinates and answer elementFromPoint from those boxes,
@@ -244,5 +244,19 @@ describe('coveredStrips', () => {
     cover(0, 768)
     expect(coveredStrips([text(100, 100)], view, whole)).toEqual([])
     expect(sampled()).toEqual([])
+  })
+})
+
+describe('sameStrips', () => {
+  it('tells strips that are the same from strips that differ in any way', () => {
+    const header: Strip = [0, 64]
+    const banner: Strip = [700, 768]
+    expect(sameStrips([], [])).toBe(true)
+    expect(sameStrips([header, banner], [[0, 64], banner])).toBe(true)
+    expect(sameStrips([header], [])).toBe(false)
+    expect(sameStrips([], [header])).toBe(false)
+    expect(sameStrips([header], [header, banner])).toBe(false)
+    expect(sameStrips([header], [[0, 64.5]])).toBe(false)
+    expect(sameStrips([header], [[1, 64]])).toBe(false)
   })
 })

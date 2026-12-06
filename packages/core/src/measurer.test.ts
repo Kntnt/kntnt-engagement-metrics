@@ -819,6 +819,19 @@ describe('covered text', () => {
     measurer.stop()
   })
 
+  it('keeps crediting as before after a check that finds the same strips', () => {
+    const measurer = measuring()
+    // The check at 3 s finds the banner still over the title.
+    now = 3000
+    timer?.()
+    expect(measurer.inspect().covered).toEqual([[100, 140]])
+    expect(measurer.inspect().stoppedBy).toBeNull()
+    // So the time goes on to the body alone, a letter a second.
+    now = 5000
+    expect(credited(measurer)).toEqual([[], [[0, 0.625]]])
+    measurer.stop()
+  })
+
   it('checks every coverageInterval while covered text is all that stops the clock', () => {
     const measurer = measuring()
     // The timer fires when due, as in a browser. The checks at 3 and 6 s

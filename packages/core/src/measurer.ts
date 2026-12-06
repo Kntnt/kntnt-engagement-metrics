@@ -1,6 +1,6 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
-import { coveredStrips } from './coverage.js'
+import { coveredStrips, sameStrips } from './coverage.js'
 import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
@@ -136,8 +136,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     if (visible && checkNow(flags, now)) {
       checked = now
-      covered = coveredStrips(clock.texts, view, clock.zone)
-      settle(clock, moment())
+      const strips = coveredStrips(clock.texts, view, clock.zone)
+      // Most checks find the strips as they were. Settling again would then
+      // compute just what the settle before the check did.
+      if (!sameStrips(strips, covered)) {
+        covered = strips
+        settle(clock, moment())
+      }
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)

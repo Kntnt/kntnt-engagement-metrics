@@ -87,6 +87,17 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
 const visible = (node: Element, hit: Element | null): boolean =>
   !!hit && (node.contains(hit) || hit.contains(node))
 
+/**
+ * Whether two checks found the same covered strips. Most checks find what
+ * the one before them did, and then the settle has nothing new to apply.
+ *
+ * @param a - Covered strips, sorted from the top.
+ * @param b - Other covered strips, sorted from the top.
+ * @returns True if they are the same strips, to the last bit.
+ */
+export const sameStrips = (a: readonly Strip[], b: readonly Strip[]): boolean =>
+  a.length === b.length && a.every(([start, end], i) => start === b[i]?.[0] && end === b[i]?.[1])
+
 /** Sorts strips from the top and merges those that touch or overlap. */
 function merge(strips: Strip[]): Strip[] {
   const merged: Strip[] = []
