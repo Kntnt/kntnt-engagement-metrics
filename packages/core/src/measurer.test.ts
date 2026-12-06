@@ -26,7 +26,7 @@ class FakeResizeObserver {
  */
 class FakeIntersectionObserver {
   static latest: FakeIntersectionObserver | undefined
-  readonly observed: Element[] = []
+  observed: Element[] = []
   disconnected = false
   constructor(
     readonly callback: (entries: IntersectionObserverEntry[]) => void,
@@ -38,11 +38,17 @@ class FakeIntersectionObserver {
   observe(target: Element) {
     if (!this.observed.includes(target)) this.observed.push(target)
   }
+  /** Stops observing every element, as in a browser. */
   disconnect() {
     this.disconnected = true
+    this.observed = []
   }
-  /** Reports `target` with its box and the part of it that shows, as the browser would. */
+  /**
+   * Reports `target` with its box and the part of it that shows, as the
+   * browser would, but only while it is observed.
+   */
   report(target: Element, box: DOMRect, seen: DOMRect) {
+    if (!this.observed.includes(target)) return
     this.callback([
       { target, boundingClientRect: box, intersectionRect: seen } as IntersectionObserverEntry,
     ])
@@ -1081,6 +1087,185 @@ describe('text coming into sight', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
     expect(letters()).toEqual([5, 8])
     measurer.stop()
+  })
+
+  describe('while a transition moves a box by a transform', () => {
+    // Chromium runs the main thread on every frame of such a transition
+    // while anything is observed for sight, so nothing is (ADR-0016). The
+    // timer is captured, so that a test fires it when due.
+    let now: number
+    let visibility: DocumentVisibilityState
+    let timer: (() => void) | undefined
+    let fireAt: number | undefined
+    let stubs: { mockRestore(): void }[]
+
+    beforeEach(() => {
+      now = 0
+      visibility = 'visible'
+      timer = undefined
+      fireAt = undefined
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      })
+      stubs = [
+        spyOn(performance, 'now').mockImplementation(() => now),
+        spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
+          timer = callback
+          fireAt = now + ms
+          return 0
+        }) as unknown as typeof setTimeout),
+        spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
+          fireAt = undefined
+        }),
+      ]
+    })
+
+    afterEach(() => {
+      for (const stub of stubs) stub.mockRestore()
+      delete (document as { visibilityState?: unknown }).visibilityState
+    })
+
+    /** Runs the clock on to `end`, firing the timer whenever it is due. */
+    const runUntil = (end: number) => {
+      while (fireAt !== undefined && fireAt <= end) {
+        now = fireAt
+        fireAt = undefined
+        timer?.()
+      }
+      now = end
+    }
+
+    /** Dispatches a transition event of `propertyName` on `target`, as the browser does. */
+    const transition = (type: string, target: EventTarget, propertyName = 'transform') =>
+      target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { propertyName }))
+
+    const element = () => document.body.appendChild(document.createElement('div'))
+
+    const starting = () => {
+      const measurer = createMeasurer()
+      measurer.start()
+      const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
+      return { measurer, observed: () => io.observed.map((node) => node.id) }
+    }
+
+    it('observes nothing while one runs, and the text and its parts again once the last ends', () => {
+      const { measurer, observed } = starting()
+      expect(observed()).toEqual(['title', 'body'])
+      const [track, button] = [element(), element()]
+      transition('transitionrun', track)
+      expect(observed()).toEqual([])
+      transition('transitionrun', button, 'scale')
+      transition('transitionend', track)
+      expect(observed()).toEqual([])
+      // Finding the text again meanwhile observes nothing either.
+      measurer.rescan()
+      expect(observed()).toEqual([])
+      transition('transitioncancel', button, 'scale')
+      expect(observed()).toEqual(['title', 'body'])
+      measurer.stop()
+    })
+
+    it('measures what came into sight while it ran, from the first reports after it', () => {
+      const { measurer } = starting()
+      const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
+      const letters = () => measurer.inspect().text.map((text) => text.letters)
+      const track = element()
+      transition('transitionrun', track)
+      // The body slides into the window, which changes no size. Nothing
+      // observes it, so nothing reports it.
+      boxes.body = rect(160, 100, 200, 600)
+      io.report(node('body'), boxes.body, boxes.body)
+      expect(letters()).toEqual([5, 0])
+      // Observed again, the body is reported as it is now.
+      transition('transitionend', track)
+      io.report(node('body'), boxes.body, boxes.body)
+      expect(letters()).toEqual([5, 8])
+      measurer.stop()
+    })
+
+    it('is not paused by other properties, nor ended by an end with no start', () => {
+      const { measurer, observed } = starting()
+      const track = element()
+      transition('transitionrun', track, 'opacity')
+      transition('transitionrun', track, 'left')
+      expect(observed()).toEqual(['title', 'body'])
+      // The end of a transition that began before the core started.
+      transition('transitionend', track)
+      expect(observed()).toEqual(['title', 'body'])
+      measurer.stop()
+    })
+
+    it('sees the end of a transition whose element stops it from bubbling', () => {
+      const { measurer, observed } = starting()
+      const track = element()
+      track.addEventListener('transitionend', (event) => event.stopPropagation())
+      transition('transitionrun', track)
+      transition('transitionend', track)
+      expect(observed()).toEqual(['title', 'body'])
+      measurer.stop()
+    })
+
+    describe('the guard', () => {
+      it('observes again 2 s after the pause began when a transition is removed with its element', () => {
+        const { measurer, observed } = starting()
+        const toast = element()
+        transition('transitionrun', toast)
+        // Removed while it runs, its cancel cannot reach the document.
+        toast.remove()
+        transition('transitioncancel', toast)
+        runUntil(1999)
+        expect(observed()).toEqual([])
+        runUntil(2000)
+        expect(observed()).toEqual(['title', 'body'])
+        // The next transition pauses as before, and its end observes again.
+        const track = element()
+        transition('transitionrun', track)
+        expect(observed()).toEqual([])
+        transition('transitionend', track)
+        expect(observed()).toEqual(['title', 'body'])
+        measurer.stop()
+      })
+
+      it('is not put off by transitions that start during the pause', () => {
+        const { measurer, observed } = starting()
+        const [toast, track] = [element(), element()]
+        transition('transitionrun', toast)
+        toast.remove()
+        runUntil(1500)
+        transition('transitionrun', track)
+        runUntil(2000)
+        expect(observed()).toEqual(['title', 'body'])
+        // The end of a transition forgotten by the guard changes nothing.
+        transition('transitionend', track)
+        expect(observed()).toEqual(['title', 'body'])
+        measurer.stop()
+      })
+
+      it('sets no timer while the page is hidden, and observes once it is shown', () => {
+        const { measurer, observed } = starting()
+        transition('transitionrun', element())
+        visibility = 'hidden'
+        document.dispatchEvent(new Event('visibilitychange'))
+        expect(fireAt).toBeUndefined()
+        runUntil(60_000)
+        expect(observed()).toEqual([])
+        visibility = 'visible'
+        document.dispatchEvent(new Event('visibilitychange'))
+        runUntil(60_001)
+        expect(observed()).toEqual(['title', 'body'])
+        measurer.stop()
+      })
+
+      it('is cleared by a new page view', () => {
+        const { measurer } = starting()
+        transition('transitionrun', element())
+        measurer.reset()
+        const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
+        expect(io.observed.map((node) => node.id)).toEqual(['title', 'body'])
+        measurer.stop()
+      })
+    })
   })
 })
 

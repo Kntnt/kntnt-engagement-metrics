@@ -239,11 +239,79 @@ test('a carousel that shows less than half of the next slide does not count it',
 })
 
 test('a carousel moved by a transition counts the slide it moves to', async ({ page }) => {
-  // The transition runs in real time, and the observer reports the slides
-  // crossing half of their width while they move.
+  // The transition runs in real time. When it ends, the observer reports the
+  // slides where they are.
   await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
   const second = await letters(page, '#caption-2')
   await show(page, 1)
+  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
+})
+
+/**
+ * Holds the carousel's transition three quarters of the way, where more than
+ * half of the next slide is in, as if it never ended.
+ */
+const hold = (page: Page) =>
+  page.evaluate(() => {
+    const [transition] = document.getAnimations()
+    transition?.pause()
+    if (transition) transition.currentTime = 375
+  })
+
+test('a carousel moved by a transition counts the slide it moves to only when the transition ends', async ({
+  page,
+}) => {
+  // Nothing is observed for sight while a transform transition runs, because
+  // Chromium would then run the main thread on every frame of it (ADR-0016).
+  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await show(page, 1)
+  await hold(page)
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+
+  await page.evaluate(() => document.getAnimations()[0]?.finish())
+  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
+})
+
+test('a transition that never ends leaves sight unobserved for 2 s at most', async ({ page }) => {
+  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await show(page, 1)
+  await hold(page)
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+
+  // The guard observes again, and the first reports find the slide in.
+  await page.clock.runFor(2000)
+  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
+})
+
+test('a transition removed with its element leaves sight unobserved for 2 s at most', async ({
+  page,
+}) => {
+  // Its cancel cannot reach the document once the element is gone.
+  await openCarousel(page, 'transform')
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const toast = document.body.appendChild(document.createElement('div'))
+        toast.id = 'toast'
+        toast.style.transition = 'transform 10s'
+        // Its style before the change, which the transition starts from.
+        toast.style.transform = getComputedStyle(toast).transform
+        toast.addEventListener('transitionrun', () => resolve(), { once: true })
+        toast.style.transform = 'translateX(100px)'
+      }),
+  )
+  await page.$eval('#toast', (toast) => toast.remove())
+  // Moved at once, with no transition of its own.
+  await show(page, 1)
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+
+  await page.clock.runFor(2000)
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 

@@ -5,7 +5,7 @@ import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, scrollEnded, scrolled } from './scroll.js'
-import { sightChanged } from './sight.js'
+import { sightChanged, slides } from './sight.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -42,6 +42,17 @@ const thresholds = [0.001, 0.5, 0.501]
  * sideways, so its reports agree with the latest measurement.
  */
 const rootMargin = '100000px 0px'
+
+/**
+ * The longest time, in ms, that nothing is observed for sight while
+ * transitions move boxes by a transform (ADR-0016): the guard. A transition
+ * whose end never reaches the document, as when its element is removed while
+ * it runs, would otherwise leave sight unobserved for the rest of the page
+ * view. The transitions of carousels, panels and hover effects mostly last
+ * well under 1 s, so it seldom cuts one short, and text moved into sight or
+ * out of it meanwhile is still noticed soon.
+ */
+const slideLimit = 2000
 
 /** The settings that `start()` and `rescan()` find the text with. */
 const finding = ['root', 'text', 'exclude', 'observe'] as const
@@ -83,6 +94,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // Tells when text comes into sight sideways or leaves it without any
   // change in size, as a slide or a panel moved by a transform does.
   let sight: IntersectionObserver | undefined
+  // The transitions that move a box by a transform and run now, counted by
+  // element. While any runs, nothing is observed for sight, until the guard's
+  // time at the latest.
+  const sliding = new Map<EventTarget, number>()
+  let observeAt = Number.POSITIVE_INFINITY
   // The page's frame whose size the observer watches, if any.
   let watchedFrame: Element | undefined
   let presence: Presence | undefined
@@ -160,9 +176,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * comes after some time of running clock, and the next check after
    * coverageInterval. Where the browser lacks scrollend, the timer also ends
    * a scroll. It runs the check that waits for a fast scroll's release, also
-   * when something else stops the clock by then, and finds text added to the
-   * page, but neither while the page is hidden, where the core does no work:
-   * showing the page sets it again.
+   * when something else stops the clock by then, observes sight again when
+   * transitions have paused it for too long, and finds text added to the
+   * page, but none of these while the page is hidden, where the core does no
+   * work: showing the page sets it again.
    */
   const dueAt = (now: number, visible: boolean, current: Metrics): number => {
     const next = nextEvent(
@@ -173,8 +190,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     )
     const never = Number.POSITIVE_INFINITY
     const release = visible && checkAtRelease ? scroll.fastScrollUntil : never
+    const guard = visible ? observeAt : never
     const added = visible ? rescanAt : never
-    return Math.min(now + next, scroll.ends, release, added)
+    return Math.min(now + next, scroll.ends, release, guard, added)
   }
 
   /**
@@ -240,9 +258,42 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const fire = () => {
     due = Number.POSITIVE_INFINITY
     const now = performance.now()
+    if (now >= observeAt) observeSight()
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
+  }
+
+  /**
+   * Observes whether the text and each of its parts are in sight, with every
+   * transition forgotten. The observer's first reports are compared with the
+   * latest measurement, as all its reports are, so text that came into sight
+   * or left it while nothing was observed is measured then (ADR-0016).
+   */
+  const observeSight = () => {
+    sliding.clear()
+    observeAt = Number.POSITIVE_INFINITY
+    for (const text of clock.texts) {
+      for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
+    }
+  }
+
+  /**
+   * While a transition moves a box by a transform, nothing is observed for
+   * sight (ADR-0016). Chromium runs the main thread on every frame of such a
+   * transition while anything is observed, which it otherwise runs on the
+   * compositor alone, whatever is observed. Text that the transition moves
+   * into sight or out of it is noticed when the last one ends, instead of
+   * when it crosses half. The guard observes again after slideLimit at the
+   * latest, for a transition whose end never reaches the document.
+   */
+  const transition = (event: Event) => {
+    if (!slides(sliding, event as TransitionEvent)) return
+    if (sliding.size) {
+      sight?.disconnect()
+      observeAt = performance.now() + slideLimit
+    } else observeSight()
+    update()
   }
 
   /**
@@ -273,9 +324,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
-    for (const text of clock.texts) {
-      for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
-    }
+    if (!sliding.size) observeSight()
     watchedFrame = undefined
     follow()
     mutations?.disconnect()
@@ -309,9 +358,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Without text, nothing is registered and nothing is reported.
     if (!texts.length) return
     controller = new AbortController()
-    const listen = (target: EventTarget, types: string[], handler: () => void) => {
+    const listen = (
+      target: EventTarget,
+      types: string[],
+      handler: (event: Event) => void,
+      capture = false,
+    ) => {
       for (const type of types) {
-        target.addEventListener(type, handler, { passive: true, signal: controller?.signal })
+        target.addEventListener(type, handler, {
+          passive: true,
+          capture,
+          signal: controller?.signal,
+        })
       }
     }
     presence = watchPresence(controller.signal, update)
@@ -341,6 +399,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Covers a page that is closed without being hidden first. One that is
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
+    // In the capture phase, so that a page that stops a transition's events
+    // at its element does not hide them.
+    listen(document, ['transitionrun', 'transitionend', 'transitioncancel'], transition, true)
     observer = new ResizeObserver(() => update(remeasure))
     // Measured again only where a report disagrees with the latest
     // measurement (ADR-0016). Reports come when a box crosses a threshold,
@@ -356,8 +417,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       },
       { rootMargin, threshold: thresholds },
     )
-    // Measured before watching, which watches the frame it finds.
+    // Measured before watching, which watches the frame it finds. No
+    // transition is known to run yet.
     view = measure(texts)
+    sliding.clear()
     watch(root)
     document.fonts?.ready.then(() => update(remeasure))
     covered = []
