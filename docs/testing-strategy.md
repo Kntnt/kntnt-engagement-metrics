@@ -64,7 +64,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
   - a box clipped away from top to bottom is compared with the space it was last measured in;
   - a box with no size, or one the measurement did not look at, tells nothing.
-- **`sight-pause`:** the transitions of `transform`, `translate`, `rotate` or `scale` that run are counted by element: the first start and the last end change whether any runs, while other properties and an end with no start change nothing, and a transition cancelled and run again ends when the new one does, whichever event comes first; the first start sets the guard 2 s later; observing again forgets every transition.
+- **`sight-pause`:** the transitions of `transform`, `translate`, `rotate` or `scale` that run are counted by element: the first start pauses sight, while other properties and an end with no start change nothing, and a transition cancelled and run again ends when the new one does, whichever event comes first; sight is observed again at once once the last has ended, and at the guard's time, 2 s after the pause began, at the latest, also while a transition is restarted; observing again forgets every transition, whose end or cancel then changes nothing, in either order; the pause's start is kept until the observer reports, and a transition that starts before then pauses sight only at the report.
 - **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered; two checks find the same strips only when every strip is the same, to the last bit, so that a check that finds the same strips as the one before settles nothing more.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
@@ -95,8 +95,9 @@ Only what needs a DOM but no layout:
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
-- while a transition of `transform`, `translate`, `rotate` or `scale` runs, nothing is observed for sight, also after a rescan; when the last one ends, the text and its parts are observed again, and their first reports measure what came into sight meanwhile; other properties, and an end with no start, pause nothing; a page that stops a transition's end at its element does not hide it from the core;
-- the guard observes again 2 s after the pause began when a transition is removed with its element, also when others start meanwhile; it sets no timer while the page is hidden, and observes once the page is shown; a new page view observes at once.
+- while a transition of `transform`, `translate`, `rotate` or `scale` runs, nothing is observed for sight, also after a rescan; when the last one ends, the timer observes the text and its parts again, in a task of its own, and their first reports measure what came into sight meanwhile; other properties, and an end with no start, pause nothing; a page that stops a transition's end at its element does not hide it from the core;
+- a transition restarted during the pause, its cancel first or last, neither observes nor disconnects, nor moves the timer;
+- the guard observes again 2 s after the pause began when a transition is removed with its element, also when others start meanwhile; with a transition restarted on every step, its cancel first or last, it observes again 2 s after the pause began, the restarts before the observer's first reports do not pause it, and the reports pause it again for 2 s; it sets no timer while the page is hidden, and observes once the page is shown; a new page view observes at once.
 
 ## End-to-end tests (Playwright)
 
@@ -162,6 +163,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Carousel moved by a real transition of 500 ms | The slide it moves to counts |
 | Carousel transition held three quarters of the way, then finished | The slide it moves to does not count while it is held, and counts once the transition ends |
 | Carousel transition held for good, and a transition removed with its element while it runs, the carousel then moved at once | The slide moved to does not count at first, and counts once the guard's 2 s have passed |
+| A transition restarted on every frame elsewhere on the page, the carousel then moved at once | The slide moved to does not count at first, and counts once the guard's 2 s have passed |
 | `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |

@@ -28,6 +28,8 @@ class FakeIntersectionObserver {
   static latest: FakeIntersectionObserver | undefined
   observed: Element[] = []
   disconnected = false
+  /** The calls to observe() and disconnect(), for what they cost. */
+  calls = 0
   constructor(
     readonly callback: (entries: IntersectionObserverEntry[]) => void,
     readonly options: IntersectionObserverInit,
@@ -36,10 +38,12 @@ class FakeIntersectionObserver {
   }
   /** Observing an element again does nothing, as in a browser. */
   observe(target: Element) {
+    this.calls++
     if (!this.observed.includes(target)) this.observed.push(target)
   }
   /** Stops observing every element, as in a browser. */
   disconnect() {
+    this.calls++
     this.disconnected = true
     this.observed = []
   }
@@ -1124,13 +1128,33 @@ describe('text coming into sight', () => {
     const transition = (type: string, target: EventTarget, propertyName = 'transform') =>
       target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { propertyName }))
 
+    /**
+     * A transition restarted while it runs, as on an element that follows the
+     * pointer: the browser cancels it and runs it again in the same frame,
+     * with the cancel first or last.
+     */
+    const restart = (target: EventTarget, cancelFirst = true) => {
+      const order = ['transitioncancel', 'transitionrun']
+      for (const type of cancelFirst ? order : order.reverse()) transition(type, target)
+    }
+
     const element = () => document.body.appendChild(document.createElement('div'))
 
     const starting = () => {
       const measurer = createMeasurer()
       measurer.start()
       const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
-      return { measurer, observed: () => io.observed.map((node) => node.id) }
+      /**
+       * The observer's first reports after it observes, one for every box,
+       * as the browser delivers them once it has computed.
+       */
+      const deliver = () => {
+        for (const target of io.observed) {
+          const box = boxes[target.id] ?? none
+          io.report(target, box, box)
+        }
+      }
+      return { measurer, io, deliver, observed: () => io.observed.map((node) => node.id) }
     }
 
     it('observes nothing while one runs, and the text and its parts again once the last ends', () => {
@@ -1145,14 +1169,17 @@ describe('text coming into sight', () => {
       // Finding the text again meanwhile observes nothing either.
       measurer.rescan()
       expect(observed()).toEqual([])
+      // The timer observes again, at once but in a task of its own, after
+      // any other event the browser sends with the end.
       transition('transitioncancel', button, 'scale')
+      expect(time.fireAt).toBe(1)
+      runUntil(1)
       expect(observed()).toEqual(['title', 'body'])
       measurer.stop()
     })
 
     it('measures what came into sight while it ran, from the first reports after it', () => {
-      const { measurer } = starting()
-      const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
+      const { measurer, io } = starting()
       const letters = () => measurer.inspect().text.map((text) => text.letters)
       const track = element()
       transition('transitionrun', track)
@@ -1163,6 +1190,7 @@ describe('text coming into sight', () => {
       expect(letters()).toEqual([5, 0])
       // Observed again, the body is reported as it is now.
       transition('transitionend', track)
+      runUntil(1)
       io.report(node('body'), boxes.body, boxes.body)
       expect(letters()).toEqual([5, 8])
       measurer.stop()
@@ -1186,13 +1214,34 @@ describe('text coming into sight', () => {
       track.addEventListener('transitionend', (event) => event.stopPropagation())
       transition('transitionrun', track)
       transition('transitionend', track)
+      runUntil(1)
       expect(observed()).toEqual(['title', 'body'])
+      measurer.stop()
+    })
+
+    it('costs nothing when a transition is restarted during the pause, in either order', () => {
+      // Neither observing and disconnecting again, nor moving the timer to
+      // fire before it was due.
+      const { measurer, io } = starting()
+      const track = element()
+      transition('transitionrun', track)
+      const calls = io.calls
+      for (const [at, cancelFirst] of [
+        [100, true],
+        [200, false],
+      ] as const) {
+        runUntil(at)
+        const due = time.fireAt
+        restart(track, cancelFirst)
+        expect(io.calls).toBe(calls)
+        expect(time.fireAt).toBe(due)
+      }
       measurer.stop()
     })
 
     describe('the guard', () => {
       it('observes again 2 s after the pause began when a transition is removed with its element', () => {
-        const { measurer, observed } = starting()
+        const { measurer, deliver, observed } = starting()
         const toast = element()
         transition('transitionrun', toast)
         // Removed while it runs, its cancel cannot reach the document.
@@ -1202,11 +1251,14 @@ describe('text coming into sight', () => {
         expect(observed()).toEqual([])
         runUntil(2000)
         expect(observed()).toEqual(['title', 'body'])
-        // The next transition pauses as before, and its end observes again.
+        // Once the observer has reported, the next transition pauses as
+        // before, and its end observes again.
+        deliver()
         const track = element()
         transition('transitionrun', track)
         expect(observed()).toEqual([])
         transition('transitionend', track)
+        runUntil(2001)
         expect(observed()).toEqual(['title', 'body'])
         measurer.stop()
       })
@@ -1225,6 +1277,37 @@ describe('text coming into sight', () => {
         expect(observed()).toEqual(['title', 'body'])
         measurer.stop()
       })
+
+      for (const cancelFirst of [true, false]) {
+        it(`holds while a transition is restarted on every step, its cancel ${cancelFirst ? 'first' : 'last'}`, () => {
+          const { measurer, deliver, observed } = starting()
+          const follower = element()
+          transition('transitionrun', follower)
+          const steps = (from: number, to: number) => {
+            for (let at = from; at < to; at += 16) {
+              runUntil(at)
+              restart(follower, cancelFirst)
+            }
+          }
+          steps(16, 2000)
+          expect(observed()).toEqual([])
+          runUntil(2000)
+          expect(observed()).toEqual(['title', 'body'])
+          // The restarts that come before the observer's first reports do
+          // not pause it, so that it observes for real.
+          steps(2000, 2040)
+          expect(observed()).toEqual(['title', 'body'])
+          // The reports pause it again, from then, for 2 s at most.
+          runUntil(2040)
+          deliver()
+          expect(observed()).toEqual([])
+          steps(2048, 4040)
+          expect(observed()).toEqual([])
+          runUntil(4040)
+          expect(observed()).toEqual(['title', 'body'])
+          measurer.stop()
+        })
+      }
 
       it('sets no timer while the page is hidden, and observes once it is shown', () => {
         const { measurer, observed } = starting()

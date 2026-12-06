@@ -316,6 +316,37 @@ test('a transition removed with its element leaves sight unobserved for 2 s at m
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 
+test('a transition restarted on every frame leaves sight unobserved for 2 s at most', async ({
+  page,
+}) => {
+  // As on an element that follows the pointer: its transition is cancelled
+  // and runs again on every frame, so it never ends.
+  await openCarousel(page, 'transform')
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await page.evaluate(() => {
+    const follower = document.body.appendChild(document.createElement('div'))
+    follower.style.cssText =
+      'position: fixed; top: 0; left: 0; width: 8px; height: 8px; transition: transform 300ms linear'
+    let x = 0
+    const step = () => {
+      x = (x + 7) % 300
+      follower.style.transform = `translateX(${x}px)`
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  })
+  await rendered(page)
+  // Moved at once, with no transition of its own.
+  await show(page, 1)
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+
+  // The guard observes again, and the restarts that come before the first
+  // reports do not pause the observer before it has found the slide in.
+  await page.clock.runFor(2000)
+  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
+})
+
 test('scrolling a long article to the bottom and back measures nothing', async ({ page }) => {
   // Most reports would come from text that keeps its place sideways while
   // the window scrolls, and must not lead to a measurement. Before text out

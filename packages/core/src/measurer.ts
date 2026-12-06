@@ -6,7 +6,7 @@ import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import { createScroll, releaseCheckAt, scrollEndChecks, scrollEnded, scrolled } from './scroll.js'
 import { sightChanged } from './sight.js'
-import { createSightPause, resumed, transitioned } from './sight-pause.js'
+import { createSightPause, reported, resumeAt, resumed, transitioned } from './sight-pause.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -85,7 +85,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // change in size, as a slide or a panel moved by a transform does.
   let sight: IntersectionObserver | undefined
   // While transitions move boxes by a transform, nothing is observed for
-  // sight, until the guard's time at the latest.
+  // sight, for no more than the guard's time at a time.
   let pause = createSightPause()
   // The page's frame whose size the observer watches, if any.
   let watchedFrame: Element | undefined
@@ -94,6 +94,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
+  // When the latest update found the timer due, before sight is observed
+  // again, which transitions move between updates without a settle.
+  let updateDue = Number.POSITIVE_INFINITY
   let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0, sights: new Map() }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
@@ -152,7 +155,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
-    schedule(now, dueAt(now, visible, current))
+    updateDue = dueAt(now, visible, current)
+    reschedule(now, visible)
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)
@@ -163,10 +167,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * comes after some time of running clock, and the next check after
    * coverageInterval. Where the browser lacks scrollend, the timer also ends
    * a scroll. It runs the check that waits for a fast scroll's release, also
-   * when something else stops the clock by then, observes sight again when
-   * transitions have paused it for too long, and finds text added to the
-   * page, but none of these while the page is hidden, where the core does no
-   * work: showing the page sets it again.
+   * when something else stops the clock by then, and finds text added to the
+   * page, but neither while the page is hidden, where the core does no work:
+   * showing the page sets it again.
    */
   const dueAt = (now: number, visible: boolean, current: Metrics): number => {
     const next = nextEvent(
@@ -177,9 +180,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     )
     const never = Number.POSITIVE_INFINITY
     const release = visible ? releaseCheckAt(scroll) : never
-    const guard = visible ? pause.resumeAt : never
     const added = visible ? rescanAt : never
-    return Math.min(now + next, scroll.ends, release, guard, added)
+    return Math.min(now + next, scroll.ends, release, added)
   }
 
   /**
@@ -219,6 +221,21 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const scrollEnd = () => update(scrollEndChecks(scroll, performance.now()) ? recheck : 0)
 
+  /**
+   * Sets the timer for the earliest of what the latest update found due and
+   * when sight is to be observed again (ADR-0016). Transitions change the
+   * latter between updates, and only reschedule, without a settle. Sight is
+   * not observed again by the timer while the page is hidden, where the core
+   * does no work: showing the page sets it.
+   *
+   * @param now - `performance.now()`.
+   * @param visible - Whether the page is visible.
+   */
+  const reschedule = (now: number, visible: boolean) => {
+    if (!controller) return
+    schedule(now, Math.min(updateDue, visible ? resumeAt(pause) : Number.POSITIVE_INFINITY))
+  }
+
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
     // inspect(), which settle, keep the timer unless the state changed.
@@ -237,20 +254,22 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const fire = () => {
     due = Number.POSITIVE_INFINITY
     const now = performance.now()
-    if (now >= pause.resumeAt) observeSight()
+    if (now >= resumeAt(pause)) {
+      resumed(pause)
+      observeSight()
+    }
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
   }
 
   /**
-   * Observes whether the text and each of its parts are in sight, with every
-   * transition forgotten. The observer's first reports are compared with the
-   * latest measurement, as all its reports are, so text that came into sight
-   * or left it while nothing was observed is measured then (ADR-0016).
+   * Observes whether the text and each of its parts are in sight. The
+   * observer's first reports are compared with the latest measurement, as
+   * all its reports are, so text that came into sight or left it while
+   * nothing was observed is measured then (ADR-0016).
    */
   const observeSight = () => {
-    resumed(pause)
     for (const text of clock.texts) {
       for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
     }
@@ -262,17 +281,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * transition while anything is observed, which it otherwise runs on the
    * compositor alone, whatever is observed. Text that the transition moves
    * into sight or out of it is noticed when the last one ends, instead of
-   * when it crosses half. The guard observes again after pauseLimit at the
-   * latest, for a transition whose end never reaches the document.
+   * when it crosses half. The timer observes again, at once once the last
+   * one has ended, and after pauseLimit at the latest. A transition
+   * restarted, whose cancel and new run come in the same frame, thus only
+   * moves the timer.
    *
    * @param event - A `transitionrun`, `transitionend` or `transitioncancel`
    *   on the document or any element in it.
    */
   const transition = (event: Event) => {
-    if (!transitioned(pause, event as TransitionEvent, performance.now())) return
-    if (pause.running.size) sight?.disconnect()
-    else observeSight()
-    update()
+    const now = performance.now()
+    if (transitioned(pause, event as TransitionEvent, now)) sight?.disconnect()
+    reschedule(now, document.visibilityState === 'visible')
   }
 
   /**
@@ -303,7 +323,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
-    if (!pause.running.size) observeSight()
+    if (!pause.paused) observeSight()
     watchedFrame = undefined
     follow()
     mutations?.disconnect()
@@ -378,6 +398,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // inside such a box is not followed.
     sight = new IntersectionObserver(
       (entries) => {
+        // Having reported, the observer has observed for real since the
+        // latest pause, and a transition that started meanwhile pauses it.
+        const now = performance.now()
+        if (reported(pause, now)) {
+          sight?.disconnect()
+          reschedule(now, document.visibilityState === 'visible')
+        }
         if (entries.some((entry) => sightChanged(entry, view.sights.get(entry.target), view))) {
           update(remeasure)
         }
