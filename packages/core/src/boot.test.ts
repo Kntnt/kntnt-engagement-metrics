@@ -12,6 +12,15 @@ class FakeResizeObserver {
   disconnect() {}
 }
 
+// jsdom has no IntersectionObserver either, which start() sets up to notice
+// text that comes into sight sideways (ADR-0016). Install one here rather
+// than rely on another test file having left its own behind: the order in
+// which files run differs between macOS and CI's Linux.
+class FakeIntersectionObserver {
+  observe() {}
+  disconnect() {}
+}
+
 const brand = Symbol.for('kntnt-engagement-metrics')
 
 interface Namespace {
@@ -35,7 +44,10 @@ const script = (attributes: Record<string, string> = {}) => {
 let warn: ReturnType<typeof spyOn>
 
 beforeEach(() => {
-  Object.assign(globalThis, { ResizeObserver: FakeResizeObserver })
+  Object.assign(globalThis, {
+    ResizeObserver: FakeResizeObserver,
+    IntersectionObserver: FakeIntersectionObserver,
+  })
   warn = spyOn(console, 'warn').mockImplementation(() => {})
   document.body.innerHTML = '<article><h1>Title</h1><p>Some text.</p></article>'
 })
