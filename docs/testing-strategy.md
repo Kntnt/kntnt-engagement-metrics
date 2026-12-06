@@ -63,8 +63,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - an observer's report of a box that keeps its place sideways, as when the window scrolls, does not disagree with the latest measurement;
   - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
   - a box clipped away from top to bottom is compared with the space it was last measured in;
-  - a box with no size, or one the measurement did not look at, tells nothing;
-  - the transitions of `transform`, `translate`, `rotate` or `scale` that run are counted by element: the first start and the last end change whether any runs, while other properties and an end with no start change nothing, and a transition cancelled and run again ends when the new one does, whichever event comes first.
+  - a box with no size, or one the measurement did not look at, tells nothing.
+- **`sight-pause`:** the transitions of `transform`, `translate`, `rotate` or `scale` that run are counted by element: the first start and the last end change whether any runs, while other properties and an end with no start change nothing, and a transition cancelled and run again ends when the new one does, whichever event comes first; the first start sets the guard 2 s later; observing again forgets every transition.
 - **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered; two checks find the same strips only when every strip is the same, to the last bit, so that a check that finds the same strips as the one before settles nothing more.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;

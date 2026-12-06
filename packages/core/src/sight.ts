@@ -131,34 +131,3 @@ export function sightChanged(
   const visible = seen.height ? seen.width : overlap(box, sight.space)
   return inSight(box, visible, sight.size, pageTop(view)) !== sight.shows
 }
-
-/** The properties whose transitions move a box by a transform. */
-const transforms = /^(transform|translate|rotate|scale)$/
-
-/**
- * Notes a transition event in `running`: the transitions that move a box by
- * a transform and run now, counted by element (ADR-0016). While any runs,
- * nothing is observed for sight, because Chromium runs the main thread on
- * every frame of such a transition while anything is observed. A count, not
- * a set of properties, because a transition reversed halfway is cancelled
- * and runs again, and the new start may come before or after the cancel.
- * An end with no start, as of a transition that began before the core
- * started, is ignored, and so are other properties, which the browser runs
- * on the main thread anyway.
- *
- * @param running - The counts by element, updated in place.
- * @param event - A `transitionrun`, `transitionend` or `transitioncancel`.
- * @returns True if the first such transition has started, or the last one
- *   ended.
- */
-export function slides(
-  running: Map<EventTarget, number>,
-  { type, target, propertyName }: Pick<TransitionEvent, 'type' | 'target' | 'propertyName'>,
-): boolean {
-  if (!target || !transforms.test(propertyName)) return false
-  const before = running.size
-  const count = (running.get(target) ?? 0) + (type === 'transitionrun' ? 1 : -1)
-  if (count > 0) running.set(target, count)
-  else running.delete(target)
-  return !before !== !running.size
-}

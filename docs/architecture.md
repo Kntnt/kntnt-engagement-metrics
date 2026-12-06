@@ -48,6 +48,7 @@ packages/core/src/
 ├── geometry.ts       → the batched cache of positions, rendered letters and maxScroll (DOM)
 ├── clip.ts           → what the elements around a box clip, and the part of a span a clip leaves (DOM)
 ├── sight.ts          → whether text is in sight, and whether an observer's report changes that (pure)
+├── sight-pause.ts    → the transform transitions that pause the sight observer, and when it observes again (pure)
 ├── zone.ts           → the zone and each element's zone and available intervals (pure)
 ├── coverage.ts       → the covered-text check with elementFromPoint             (DOM)
 ├── presence.ts       → visibility, focus and the activity listeners             (DOM)

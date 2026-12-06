@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { inSight, pageTop, type Sight, sightChanged, sightOf, slides } from './sight.js'
+import { inSight, pageTop, type Sight, sightChanged, sightOf } from './sight.js'
 import type { View } from './zone.js'
 
 // A carousel narrower than the window, as in carousel.html at 1024 px: the
@@ -153,59 +153,5 @@ describe('sightChanged', () => {
     expect(sightChanged(entry(none), slide(true), view)).toBe(false)
     expect(sightChanged(entry(rect(172, 680, 191, 0)), slide(true), view)).toBe(false)
     expect(sightChanged(entry(rect(-9999, 680), rect(0, 0)), undefined, view)).toBe(false)
-  })
-})
-
-describe('slides', () => {
-  // The transitions that run now and move a box by a transform, counted by
-  // element, as the measurer keeps them.
-  const track = document.createElement('div')
-  const button = document.createElement('button')
-  const event = (type: string, target: EventTarget, propertyName = 'transform') =>
-    ({ type, target, propertyName }) as unknown as TransitionEvent
-
-  it('is true when the first such transition starts, and when the last one ends', () => {
-    const running = new Map<EventTarget, number>()
-    expect(slides(running, event('transitionrun', track))).toBe(true)
-    expect(slides(running, event('transitionrun', button, 'scale'))).toBe(false)
-    expect(slides(running, event('transitionend', track))).toBe(false)
-    expect(slides(running, event('transitioncancel', button, 'scale'))).toBe(true)
-    expect(running.size).toBe(0)
-  })
-
-  it('counts transform, translate, rotate and scale, and no other property', () => {
-    for (const property of ['transform', 'translate', 'rotate', 'scale']) {
-      const running = new Map<EventTarget, number>()
-      expect(slides(running, event('transitionrun', track, property))).toBe(true)
-    }
-    const running = new Map<EventTarget, number>()
-    for (const property of ['opacity', 'left', 'height', 'background-color']) {
-      expect(slides(running, event('transitionrun', track, property))).toBe(false)
-    }
-    expect(running.size).toBe(0)
-  })
-
-  it('ignores an end with no start, as of a transition that began before the core started', () => {
-    const running = new Map<EventTarget, number>()
-    expect(slides(running, event('transitionend', track))).toBe(false)
-    expect(running.size).toBe(0)
-    // Nor does it end what another element runs.
-    slides(running, event('transitionrun', button))
-    expect(slides(running, event('transitionend', track))).toBe(false)
-    expect(running.size).toBe(1)
-  })
-
-  it('ends a transition run again on the same element when the new one ends, in either order', () => {
-    // A transition reversed halfway is cancelled and runs again, and the
-    // new start may come before or after the cancel.
-    for (const order of [
-      ['transitionrun', 'transitioncancel', 'transitionrun', 'transitionend'],
-      ['transitionrun', 'transitionrun', 'transitioncancel', 'transitionend'],
-    ]) {
-      const running = new Map<EventTarget, number>()
-      const changes = order.map((type) => slides(running, event(type, track)))
-      expect(changes.at(-1)).toBe(true)
-      expect(running.size).toBe(0)
-    }
   })
 })
