@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { type Counts, median, row, table, unmeasured } from './table.js'
+import { type Counts, median, medians, medianTable, row, table, unmeasured } from './table.js'
 
 /** The counts of a counting run. */
 const counted = (
@@ -89,6 +89,77 @@ describe('table', () => {
     const idle = row('idle', { withLibrary: [25], withoutLibrary: [3], counts: anyCounts }, 10)
     expect(table([idle]).split('\n')[2]).toStartWith(
       '| Idle     |      25.0 |          3.0 |            22.0 | 10, exceeded |    1 |',
+    )
+  })
+})
+
+describe('medians', () => {
+  /** A row with the difference in milliseconds and the counts given. */
+  const measured = (scenario: 'load' | 'idle', difference: number, counts: Counts) =>
+    row(scenario, { withLibrary: [10 + difference], withoutLibrary: [10], counts: [counts] }, 10)
+
+  it("holds, in the scenarios' order, the median of three runs' differences and of each count, and each run's difference", () => {
+    const runs = [
+      [
+        measured('idle', 11.75, counted(2, 180, 0, 3, 12)),
+        measured('load', 4.5, counted(5, 23, 130, 1, 1)),
+      ],
+      [
+        measured('load', 9, counted(6, 23, 140, 1, 2)),
+        measured('idle', 5.75, counted(1, 190, 0, 2, 11)),
+      ],
+      [
+        measured('idle', 4.5, counted(1, 170, 10, 4, 15)),
+        measured('load', 3, counted(5, 25, 130, 2, 1)),
+      ],
+    ]
+    expect(medians(runs)).toEqual([
+      {
+        scenario: 'load',
+        difference: 4.5,
+        differences: [4.5, 9, 3],
+        limit: 10,
+        counts: counted(5, 23, 130, 1, 1),
+      },
+      {
+        scenario: 'idle',
+        difference: 5.75,
+        differences: [11.75, 5.75, 4.5],
+        limit: 10,
+        counts: counted(1, 180, 0, 3, 12),
+      },
+    ])
+  })
+
+  it('takes the median of the runs that measured a scenario', () => {
+    const runs = [[measured('idle', 6, someCounts)], [], [measured('idle', 8, someCounts)]]
+    expect(medians(runs)[0]).toMatchObject({ difference: 7, differences: [6, 8] })
+  })
+})
+
+describe('medianTable', () => {
+  it("prints the median rows in the scenarios' order, with each run's difference, the limit and each count", () => {
+    const idle = {
+      scenario: 'idle' as const,
+      difference: 11.75,
+      differences: [11.75, 12.25, 4.5],
+      limit: 10,
+      counts: counted(1, 180, 0, 3, 12),
+    }
+    const load = {
+      scenario: 'load' as const,
+      difference: 4.5,
+      differences: [4.5, 9, 3],
+      limit: null,
+      counts: counted(5, 23, 130, 1, 1),
+    }
+    expect(medianTable([idle, load], ['load', 'idle'])).toBe(
+      [
+        '| Scenario | Difference (ms) | Each run (ms)   |   Limit (ms) | Measurements | Hit tests | Style reads | Layouts | Style recalcs |',
+        '| :------- | --------------: | :-------------- | -----------: | -----------: | --------: | ----------: | ------: | ------------: |',
+        '| Load     |             4.5 | 4.5, 9.0, 3.0   |              |            5 |        23 |         130 |       1 |             1 |',
+        '| Idle     |            11.8 | 11.8, 12.3, 4.5 | 10, exceeded |            1 |       180 |           0 |       3 |            12 |',
+      ].join('\n'),
     )
   })
 })

@@ -33,6 +33,16 @@ export const caption =
   "hit tests and computed-style reads, and the page's layouts and style recalculations."
 
 /**
+ * The line printed above the table of the medians of several runs.
+ *
+ * @param runs - The number of runs.
+ * @returns The line.
+ */
+export const medianCaption = (runs: number) =>
+  `CPU per scenario over ${runs} runs of the budget (ADR-0015): the median of the runs' differences ` +
+  "in milliseconds, each run's difference, and the median of each count."
+
+/**
  * What the core does over one run's span, counted in a run with the library
  * that is not timed. Unlike time, the counts hardly depend on how busy the
  * machine is.
@@ -137,15 +147,59 @@ export function median(values: readonly number[]): number {
  * The scenarios without a row, which a CI job that failed before it
  * measured them leaves out.
  *
- * @param rows - The rows gathered so far.
+ * @param rows - The rows gathered so far, of one run or of several runs' medians.
  * @param order - The scenarios that should have a row, in the table's order.
  * @returns The scenarios in `order` that have none, in that order.
  */
-export function unmeasured(rows: readonly Row[], order: readonly Name[] = scenarios): Name[] {
+export function unmeasured(
+  rows: readonly Pick<Row, 'scenario'>[],
+  order: readonly Name[] = scenarios,
+): Name[] {
   return order.filter((scenario) => !rows.some((row) => row.scenario === scenario))
 }
 
-/** What the table prints of a scenario. */
+/** One scenario's row in the table of the medians of several runs of the budget. */
+export interface MedianRow {
+  readonly scenario: Name
+  /** The median of the runs' differences. */
+  readonly difference: number
+  /** Each run's difference, in the order of the runs. */
+  readonly differences: readonly number[]
+  /** Milliseconds the difference may reach, or null where #41 has set none yet. */
+  readonly limit: number | null
+  /** The median of each count over the runs. */
+  readonly counts: Counts
+}
+
+/**
+ * Sums up several runs of the budget, such as three on CI, per scenario.
+ * One run's difference can vary by several milliseconds between two runs of
+ * the same core, and #41 judges its targets by this median instead.
+ *
+ * @param runs - The rows of each run, in any order within a run.
+ * @param order - The scenarios, in the order of the rows returned.
+ * @returns A row for each scenario that some run measured, with the median
+ *   of the differences and of each count over the runs that measured it.
+ */
+export function medians(
+  runs: readonly (readonly Row[])[],
+  order: readonly Name[] = scenarios,
+): MedianRow[] {
+  return order.flatMap((scenario) => {
+    const rows = runs.flatMap((run) => run.filter((row) => row.scenario === scenario))
+    if (!rows.length) return []
+    const differences = rows.map((row) => row.difference)
+    return {
+      scenario,
+      difference: median(differences),
+      differences,
+      limit: rows[0]?.limit ?? null,
+      counts: medianCounts(rows.map((row) => row.counts)),
+    }
+  })
+}
+
+/** What both tables print of a scenario. */
 type Measured = Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts'>
 
 /** A column of a table. */
@@ -182,7 +236,7 @@ const limitColumn: Column<Measured> = {
  */
 const countCell = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
 
-/** The columns of the counts, which the table prints after the times. */
+/** The columns of the counts, which both tables print after the times. */
 const countColumns: readonly Column<Measured>[] = (
   [
     ['Measurements', 'measurements'],
@@ -207,6 +261,18 @@ const columns: readonly Column<Row>[] = [
   ...countColumns,
 ]
 
+const medianColumns: readonly Column<MedianRow>[] = [
+  scenarioColumn,
+  differenceColumn,
+  {
+    heading: 'Each run (ms)',
+    cell: (row) => row.differences.map((difference) => difference.toFixed(1)).join(', '),
+    figure: false,
+  },
+  limitColumn,
+  ...countColumns,
+]
+
 /**
  * The rows as one Markdown table, padded so that it also reads in a log.
  *
@@ -216,6 +282,21 @@ const columns: readonly Column<Row>[] = [
  */
 export function table(rows: readonly Row[], order: readonly Name[] = scenarios): string {
   return render(rows, columns, order)
+}
+
+/**
+ * The rows of several runs' medians as one Markdown table, padded so that
+ * it also reads in a log.
+ *
+ * @param rows - The rows, from medians().
+ * @param order - The scenarios' order, which the table follows.
+ * @returns The table, a line for the headings, one for the alignment, and one per row.
+ */
+export function medianTable(
+  rows: readonly MedianRow[],
+  order: readonly Name[] = scenarios,
+): string {
+  return render(rows, medianColumns, order)
 }
 
 /**
