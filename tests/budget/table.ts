@@ -200,7 +200,7 @@ export function medians(
 }
 
 /** What both tables print of a scenario. */
-type Measured = Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts'>
+type PrintedRow = Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts'>
 
 /** A column of a table. */
 interface Column<T> {
@@ -210,19 +210,19 @@ interface Column<T> {
   readonly figure: boolean
 }
 
-const scenarioColumn: Column<Measured> = {
+const scenarioColumn: Column<PrintedRow> = {
   heading: 'Scenario',
   cell: (row) => row.scenario.charAt(0).toUpperCase() + row.scenario.slice(1),
   figure: false,
 }
 
-const differenceColumn: Column<Measured> = {
+const differenceColumn: Column<PrintedRow> = {
   heading: 'Difference (ms)',
   cell: (row) => row.difference.toFixed(1),
   figure: true,
 }
 
-const limitColumn: Column<Measured> = {
+const limitColumn: Column<PrintedRow> = {
   heading: 'Limit (ms)',
   // Marked here, because CI prints the table apart from the failing test.
   cell: (row) =>
@@ -237,7 +237,7 @@ const limitColumn: Column<Measured> = {
 const countCell = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
 
 /** The columns of the counts, which both tables print after the times. */
-const countColumns: readonly Column<Measured>[] = (
+const countColumns: readonly Column<PrintedRow>[] = (
   [
     ['Measurements', 'measurements'],
     ['Hit tests', 'hitTests'],
@@ -247,7 +247,7 @@ const countColumns: readonly Column<Measured>[] = (
   ] as const
 ).map(([heading, name]) => ({
   heading,
-  cell: (row: Measured) => countCell(row.counts[name]),
+  cell: (row: PrintedRow) => countCell(row.counts[name]),
   figure: true,
 }))
 
