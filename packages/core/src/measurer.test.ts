@@ -92,6 +92,64 @@ afterEach(() => {
 /** The options of every listener the measurer added. */
 const options = () => listeners.flatMap((spy) => spy.mock.calls.map((call) => call[2]))
 
+/**
+ * Mocks performance.now() and the page's visibility for the tests of the
+ * describe block that calls it, and captures the single timer, so that a
+ * test moves mocked time on and the timer fires when it is due.
+ */
+function mockTime() {
+  const time = {
+    now: 0,
+    visibility: 'visible' as DocumentVisibilityState,
+    /** The single timer's callback, and the delay it was last set with. */
+    timer: undefined as (() => void) | undefined,
+    delay: undefined as number | undefined,
+    /** When the timer is due, or undefined while none is set. */
+    fireAt: undefined as number | undefined,
+    /** Moves mocked time on to `end`, firing the timer whenever it is due, as a browser does. */
+    runUntil(end: number) {
+      while (time.fireAt !== undefined && time.fireAt <= end) {
+        time.now = time.fireAt
+        time.fireAt = undefined
+        time.timer?.()
+      }
+      time.now = end
+    },
+  }
+  let stubs: { mockRestore(): void }[]
+
+  beforeEach(() => {
+    Object.assign(time, {
+      now: 0,
+      visibility: 'visible',
+      timer: undefined,
+      delay: undefined,
+      fireAt: undefined,
+    })
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => time.visibility,
+    })
+    stubs = [
+      spyOn(performance, 'now').mockImplementation(() => time.now),
+      spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
+        Object.assign(time, { timer: callback, delay: ms, fireAt: time.now + ms })
+        return 0
+      }) as unknown as typeof setTimeout),
+      spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
+        time.fireAt = undefined
+      }),
+    ]
+  })
+
+  afterEach(() => {
+    for (const stub of stubs) stub.mockRestore()
+    delete (document as { visibilityState?: unknown }).visibilityState
+  })
+
+  return time
+}
+
 describe('createMeasurer', () => {
   it('does not start measuring', () => {
     const measurer = createMeasurer()
@@ -736,12 +794,7 @@ describe('covered text', () => {
   // a letter a second, the 8 letters of the body last 8 s.
   const boxes: Record<string, [number, number]> = { title: [100, 140], body: [160, 260] }
   let banner: boolean
-  let now: number
-  let visibility: DocumentVisibilityState
-  let timer: (() => void) | undefined
-  let delay: number | undefined
-  // When the timer is due, or undefined while none is set.
-  let fireAt: number | undefined
+  const time = mockTime()
   let scrollY: number
   const windowScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY') as PropertyDescriptor
   let stubs: { mockRestore(): void }[]
@@ -755,38 +808,18 @@ describe('covered text', () => {
 
   beforeEach(() => {
     banner = true
-    now = 0
-    visibility = 'visible'
-    timer = undefined
-    delay = undefined
-    fireAt = undefined
     scrollY = 0
     hit.mockClear()
     document.body.appendChild(document.createElement('div')).id = 'banner'
     document.elementFromPoint = hit
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: () => visibility,
-    })
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
     stubs = [
       spyOn(document, 'hasFocus').mockReturnValue(true),
-      spyOn(performance, 'now').mockImplementation(() => now),
       spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
         const [top, bottom] = boxes[this.id] ?? [0, 0]
         return rect(top, bottom - top, 200, 600)
-      }),
-      // The single timer is captured, so that a test fires it by hand.
-      spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
-        timer = callback
-        delay = ms
-        fireAt = now + ms
-        return 0
-      }) as unknown as typeof setTimeout),
-      spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
-        fireAt = undefined
       }),
     ]
   })
@@ -794,19 +827,10 @@ describe('covered text', () => {
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
     delete (document as Partial<Document>).elementFromPoint
-    delete (document as { visibilityState?: unknown }).visibilityState
     Object.defineProperty(window, 'scrollY', windowScrollY)
   })
 
-  /** Runs the clock on to `end`, firing the timer whenever it is due, as a browser does. */
-  const runUntil = (end: number) => {
-    while (fireAt !== undefined && fireAt <= end) {
-      now = fireAt
-      fireAt = undefined
-      timer?.()
-    }
-    now = end
-  }
+  const { runUntil } = time
 
   /** Scroll events at the times and positions given, as `[ms, scrollY]`. */
   const scroll = (...steps: [number, number][]) => {
@@ -841,17 +865,17 @@ describe('covered text', () => {
   it('checks again every coverageInterval while the clock runs, settling first', () => {
     const measurer = measuring()
     // The body lasts 8 s, so the timer is set for the check at 3 s.
-    expect(delay).toBe(3000)
+    expect(time.delay).toBe(3000)
     banner = false
-    now = 2999
+    time.now = 2999
     expect(measurer.inspect().covered).toEqual([[100, 140]])
-    now = 3000
-    timer?.()
+    time.now = 3000
+    time.timer?.()
     expect(measurer.inspect().covered).toEqual([])
     // The 3 s before the check went to the body, because the title was
     // covered until then. The time after it goes to the title, which
     // comes first.
-    now = 5000
+    time.now = 5000
     expect(credited(measurer)).toEqual([[[0, 0.4]], [[0, 0.375]]])
     measurer.stop()
   })
@@ -859,12 +883,12 @@ describe('covered text', () => {
   it('keeps crediting as before after a check that finds the same strips', () => {
     const measurer = measuring()
     // The check at 3 s finds the banner still over the title.
-    now = 3000
-    timer?.()
+    time.now = 3000
+    time.timer?.()
     expect(measurer.inspect().covered).toEqual([[100, 140]])
     expect(measurer.inspect().stoppedBy).toBeNull()
     // So the time goes on to the body alone, a letter a second.
-    now = 5000
+    time.now = 5000
     expect(credited(measurer)).toEqual([[], [[0, 0.625]]])
     measurer.stop()
   })
@@ -874,19 +898,19 @@ describe('covered text', () => {
     // The timer fires when due, as in a browser. The checks at 3 and 6 s
     // find the banner still open, and the body runs out at 8 s. The title is
     // all the zone has left, and it is covered.
-    while (now < 8000) {
-      now += delay ?? 1
-      timer?.()
+    while (time.now < 8000) {
+      time.now += time.delay ?? 1
+      time.timer?.()
     }
     expect(measurer.inspect().stoppedBy).toBe('zone-empty')
     // So the timer is set for the next check, at 9 s.
-    expect(delay).toBe(1000)
+    expect(time.delay).toBe(1000)
     // The banner closes without a scroll, and the check finds the title.
     banner = false
-    now = 9000
-    timer?.()
+    time.now = 9000
+    time.timer?.()
     expect(measurer.inspect().covered).toEqual([])
-    now = 11_000
+    time.now = 11_000
     expect(credited(measurer)).toEqual([[[0, 0.4]], [[0, 1]]])
     measurer.stop()
   })
@@ -894,20 +918,20 @@ describe('covered text', () => {
   it('runs a due check from the timer only, never from a handler, getMetrics() or inspect()', () => {
     const measurer = measuring()
     // The timer is set for the check at 3 s, but has not fired yet.
-    expect(delay).toBe(3000)
+    expect(time.delay).toBe(3000)
     hit.mockClear()
-    now = 3500
+    time.now = 3500
     measurer.getMetrics()
     measurer.inspect()
     // A slow scroll, which settles at its second speed sample.
     window.dispatchEvent(new Event('scroll'))
-    now = 3800
+    time.now = 3800
     window.dispatchEvent(new Event('scroll'))
     // The window regains focus, and the page is shown again.
     window.dispatchEvent(new Event('focus'))
     document.dispatchEvent(new Event('visibilitychange'))
     expect(hit).not.toHaveBeenCalled()
-    timer?.()
+    time.timer?.()
     expect(hit).toHaveBeenCalled()
     measurer.stop()
   })
@@ -917,7 +941,7 @@ describe('covered text', () => {
     window.dispatchEvent(new Event('blur'))
     expect(measurer.inspect().stoppedBy).toBe('absent')
     hit.mockClear()
-    now = 60_000
+    time.now = 60_000
     measurer.getMetrics()
     expect(hit).not.toHaveBeenCalled()
     measurer.stop()
@@ -956,7 +980,7 @@ describe('covered text', () => {
     expect(hit).toHaveBeenCalled()
     expect(measurer.inspect().covered).toEqual([])
     // The periodic checks count from the release.
-    expect(fireAt).toBe(3900)
+    expect(time.fireAt).toBe(3900)
     measurer.stop()
   })
 
@@ -978,38 +1002,38 @@ describe('covered text', () => {
     fastScroll()
     runUntil(450)
     window.dispatchEvent(new Event('scrollend'))
-    visibility = 'hidden'
+    time.visibility = 'hidden'
     document.dispatchEvent(new Event('visibilitychange'))
     // The core does no work while the page is hidden.
-    expect(fireAt).toBeUndefined()
+    expect(time.fireAt).toBeUndefined()
     banner = false
     hit.mockClear()
     runUntil(60_000)
     expect(hit).not.toHaveBeenCalled()
     // Shown again, the timer runs the check at once.
-    visibility = 'visible'
+    time.visibility = 'visible'
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(delay).toBe(1)
+    expect(time.delay).toBe(1)
     runUntil(60_001)
     expect(measurer.inspect().covered).toEqual([])
     measurer.stop()
   })
 
   it('never checks while the page is hidden', () => {
-    visibility = 'hidden'
+    time.visibility = 'hidden'
     const measurer = measuring()
     window.dispatchEvent(new Event('scrollend'))
     window.dispatchEvent(new Event('resize'))
-    now = 60_000
+    time.now = 60_000
     measurer.getMetrics()
     expect(hit).not.toHaveBeenCalled()
     expect(measurer.inspect().covered).toEqual([])
     // Shown again, the clock runs, and a check is long overdue, so the
     // timer is set to run it at once.
-    visibility = 'visible'
+    time.visibility = 'visible'
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(delay).toBe(1)
-    timer?.()
+    expect(time.delay).toBe(1)
+    time.timer?.()
     expect(measurer.inspect().covered).toEqual([[100, 140]])
     measurer.stop()
   })
@@ -1093,48 +1117,8 @@ describe('text coming into sight', () => {
     // Chromium runs the main thread on every frame of such a transition
     // while anything is observed for sight, so nothing is (ADR-0016). The
     // timer is captured, so that a test fires it when due.
-    let now: number
-    let visibility: DocumentVisibilityState
-    let timer: (() => void) | undefined
-    let fireAt: number | undefined
-    let stubs: { mockRestore(): void }[]
-
-    beforeEach(() => {
-      now = 0
-      visibility = 'visible'
-      timer = undefined
-      fireAt = undefined
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true,
-        get: () => visibility,
-      })
-      stubs = [
-        spyOn(performance, 'now').mockImplementation(() => now),
-        spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
-          timer = callback
-          fireAt = now + ms
-          return 0
-        }) as unknown as typeof setTimeout),
-        spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
-          fireAt = undefined
-        }),
-      ]
-    })
-
-    afterEach(() => {
-      for (const stub of stubs) stub.mockRestore()
-      delete (document as { visibilityState?: unknown }).visibilityState
-    })
-
-    /** Runs the clock on to `end`, firing the timer whenever it is due. */
-    const runUntil = (end: number) => {
-      while (fireAt !== undefined && fireAt <= end) {
-        now = fireAt
-        fireAt = undefined
-        timer?.()
-      }
-      now = end
-    }
+    const time = mockTime()
+    const { runUntil } = time
 
     /** Dispatches a transition event of `propertyName` on `target`, as the browser does. */
     const transition = (type: string, target: EventTarget, propertyName = 'transform') =>
@@ -1245,12 +1229,12 @@ describe('text coming into sight', () => {
       it('sets no timer while the page is hidden, and observes once it is shown', () => {
         const { measurer, observed } = starting()
         transition('transitionrun', element())
-        visibility = 'hidden'
+        time.visibility = 'hidden'
         document.dispatchEvent(new Event('visibilitychange'))
-        expect(fireAt).toBeUndefined()
+        expect(time.fireAt).toBeUndefined()
         runUntil(60_000)
         expect(observed()).toEqual([])
-        visibility = 'visible'
+        time.visibility = 'visible'
         document.dispatchEvent(new Event('visibilitychange'))
         runUntil(60_001)
         expect(observed()).toEqual(['title', 'body'])
