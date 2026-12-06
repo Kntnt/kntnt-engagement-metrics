@@ -1,4 +1,11 @@
-import { type Browser, type CDPSession, expect, type Page, test } from '@playwright/test'
+import {
+  type Browser,
+  type BrowserContext,
+  type CDPSession,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
   type CountName,
@@ -7,6 +14,7 @@ import {
   countNames,
   countsOf,
   type Name,
+  type Row,
   row,
   rowAnnotation,
 } from './table.js'
@@ -212,6 +220,14 @@ type Calls = Record<Exclude<CountName, PageCount>, number>
 /** The property of the window where countCalls() keeps its counts. */
 const callsKey = '__kntntBudgetCalls'
 
+/** What countCalls() is given, as it runs in the page, apart from the test's module. */
+interface CallsOptions {
+  /** The property of the window where it keeps its counts. */
+  readonly key: string
+  /** The core's script-tag file, which tells the core's calls in their stacks. */
+  readonly file: string
+}
+
 /**
  * Counts the core's calls of the browser functions that its work costs, from
  * outside the core, which is not changed for counting. Runs in the page as
@@ -232,7 +248,7 @@ const callsKey = '__kntntBudgetCalls'
  *
  * @param options - Where to keep the counts, and the core's file, which tells its calls.
  */
-function countCalls({ key, file }: { key: string; file: string }): void {
+function countCalls({ key, file }: CallsOptions): void {
   // The page has no access to the test's module, so the calls are named here.
   const calls: Calls = { measurements: 0, hitTests: 0, styleReads: 0 }
   Object.defineProperty(window, key, { value: calls })
@@ -284,45 +300,16 @@ async function expectRunning(page: Page, library: boolean): Promise<void> {
   expect(running, 'whether the library runs').toBe(library)
 }
 
-/**
- * Milliseconds of main-thread CPU over one timed run of the scenario.
- *
- * @param browser - The browser, in which the run gets a context of its own.
- * @param baseURL - The test server's address.
- * @param scenario - The scenario.
- * @param library - Whether the run is with the library or without it.
- * @returns The task time over the scenario's measured span.
- */
-async function cpu(
-  browser: Browser,
-  baseURL: string,
-  scenario: Scenario,
-  library: boolean,
-): Promise<number> {
-  const { start, end } = await run(browser, baseURL, scenario, library ? 'with' : 'without')
-  return (metric(end, 'TaskDuration') - metric(start, 'TaskDuration')) * 1000
-}
-
-/**
- * What the core does over one counting run of the scenario: a run with the
- * library that counts its work instead of timing it.
- *
- * @param browser - The browser, in which the run gets a context of its own.
- * @param baseURL - The test server's address.
- * @param scenario - The scenario.
- * @returns The counts over the scenario's measured span.
- */
-async function count(browser: Browser, baseURL: string, scenario: Scenario): Promise<Counts> {
-  const { start, end } = await run(browser, baseURL, scenario, 'counting')
-  return countsOf((name) =>
-    isPageCount(name)
-      ? metric(end, pageCounts[name]) - metric(start, pageCounts[name])
-      : (end.calls?.[name] ?? 0) - (start.calls?.[name] ?? 0),
-  )
+/** Where a scenario's runs take place. */
+interface Bench {
+  /** The browser, in which each run gets a context of its own. */
+  readonly browser: Browser
+  /** The test server's address. */
+  readonly baseURL: string
 }
 
 /** How a run of a scenario goes: timed without the library or with it, or counting with it. */
-type Way = 'without' | 'with' | 'counting'
+type RunKind = 'without' | 'with' | 'counting'
 
 /** What a run reads at the start and at the end of its span. */
 interface Reading {
@@ -332,92 +319,178 @@ interface Reading {
   readonly calls?: Partial<Calls>
 }
 
-/** A metric of Chromium's in a reading, or NaN if it lacks one. */
+/** What a run reads over the scenario's measured span. */
+interface Span {
+  /** The reading at the start of the span. */
+  readonly start: Reading
+  /** The reading at its end. */
+  readonly end: Reading
+}
+
+/**
+ * A metric of Chromium's in a reading.
+ *
+ * @param reading - What a run read at the start or at the end of its span.
+ * @param name - The metric's name, such as TaskDuration.
+ * @returns The metric's value, or NaN if the reading lacks it.
+ */
 const metric = (reading: Reading, name: string) => reading.metrics[name] ?? Number.NaN
+
+/**
+ * Milliseconds of main-thread CPU over one timed run of the scenario.
+ *
+ * @param bench - Where the run takes place.
+ * @param scenario - The scenario.
+ * @param kind - Whether the run is with the library or without it.
+ * @returns The task time over the scenario's measured span.
+ */
+async function cpu(bench: Bench, scenario: Scenario, kind: 'without' | 'with'): Promise<number> {
+  const { start, end } = await run(bench, scenario, kind)
+  return (metric(end, 'TaskDuration') - metric(start, 'TaskDuration')) * 1000
+}
+
+/**
+ * What the core does over one counting run of the scenario: a run with the
+ * library that counts its work instead of timing it.
+ *
+ * @param bench - Where the run takes place.
+ * @param scenario - The scenario.
+ * @returns The counts over the scenario's measured span.
+ */
+async function count(bench: Bench, scenario: Scenario): Promise<Counts> {
+  const { start, end } = await run(bench, scenario, 'counting')
+  return countsOf((name) =>
+    isPageCount(name)
+      ? metric(end, pageCounts[name]) - metric(start, pageCounts[name])
+      : (end.calls?.[name] ?? 0) - (start.calls?.[name] ?? 0),
+  )
+}
 
 /**
  * Runs the scenario once, and reads the page at the start and at the end of
  * its measured span.
  *
- * @param browser - The browser, in which the run gets a context of its own.
- * @param baseURL - The test server's address.
+ * @param bench - Where the run takes place.
  * @param scenario - The scenario.
- * @param way - Timed without the library or with it, or counting with it.
+ * @param kind - Timed without the library or with it, or counting with it.
  * @returns The readings at the start and at the end of the span.
  */
-async function run(
-  browser: Browser,
-  baseURL: string,
-  scenario: Scenario,
-  way: Way,
-): Promise<{ start: Reading; end: Reading }> {
-  const library = way !== 'without'
-  const context = await browser.newContext({ baseURL, viewport })
+async function run(bench: Bench, scenario: Scenario, kind: RunKind): Promise<Span> {
+  const library = kind !== 'without'
+  const context = await bench.browser.newContext({ baseURL: bench.baseURL, viewport })
   try {
-    const page = await context.newPage()
-    // Without the library, the core's script-tag file is served empty, so the
-    // two pages differ in nothing else.
-    if (!library) {
-      await page.route(`**${coreFile}`, (route) =>
-        route.fulfill({ contentType: 'text/javascript', body: '' }),
-      )
-    }
-    if (way === 'counting') await page.addInitScript(countCalls, { key: callsKey, file: coreFile })
-    if (!scenario.fromNavigation) {
-      await page.goto(scenario.url)
-      await scenario.before?.(page, library)
-      await expectRunning(page, library)
-    }
-
-    // For load, the session is opened on about:blank, before the page, and its
-    // metrics run on across the navigation, which stays in the same renderer.
-    // The others open it on the loaded page.
-    const cdp = await context.newCDPSession(page)
-    await cdp.send('Performance.enable')
-    const read = async (): Promise<Reading> => ({
-      metrics: await pageMetrics(cdp),
-      ...(way === 'counting' && { calls: await countedCalls(page) }),
-    })
-    const start = await read()
-    if (scenario.fromNavigation) await page.goto(scenario.url)
-    await scenario.during(page)
-    const end = await read()
-
+    const page = await newPage(context, kind)
+    if (!scenario.fromNavigation) await arrive(page, scenario, library)
+    const span = await readSpan(page, scenario, kind)
     if (scenario.fromNavigation) await expectRunning(page, library)
     if (library) await scenario.after?.(page)
-    return { start, end }
+    return span
   } finally {
     await context.close()
   }
 }
 
+/**
+ * A new page for a run, before it opens the scenario's page.
+ *
+ * @param context - The run's browser context.
+ * @param kind - Timed without the library or with it, or counting with it.
+ * @returns The page, on about:blank.
+ */
+async function newPage(context: BrowserContext, kind: RunKind): Promise<Page> {
+  const page = await context.newPage()
+  // Without the library, the core's script-tag file is served empty, so the
+  // two pages differ in nothing else.
+  if (kind === 'without') {
+    await page.route(`**${coreFile}`, (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: '' }),
+    )
+  }
+  if (kind === 'counting') await page.addInitScript(countCalls, { key: callsKey, file: coreFile })
+  return page
+}
+
+/**
+ * Opens the scenario's page and brings it to where its span starts, for a
+ * scenario whose span starts after the page's load event.
+ *
+ * @param page - The run's page.
+ * @param scenario - The scenario.
+ * @param library - Whether the run is with the library.
+ */
+async function arrive(page: Page, scenario: Scenario, library: boolean): Promise<void> {
+  await page.goto(scenario.url)
+  await scenario.before?.(page, library)
+  await expectRunning(page, library)
+}
+
+/**
+ * Reads the page at the start of the scenario's span, lets the span happen,
+ * and reads the page again at its end.
+ *
+ * @param page - The run's page.
+ * @param scenario - The scenario.
+ * @param kind - The run's kind. A counting run also reads the core's calls.
+ * @returns The readings at the start and at the end of the span.
+ */
+async function readSpan(page: Page, scenario: Scenario, kind: RunKind): Promise<Span> {
+  // For load, the session is opened on about:blank, before the page, and its
+  // metrics run on across the navigation, which stays in the same renderer.
+  // The others open it on the loaded page.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Performance.enable')
+  const read = async (): Promise<Reading> => ({
+    metrics: await pageMetrics(cdp),
+    ...(kind === 'counting' && { calls: await countedCalls(page) }),
+  })
+  const start = await read()
+  if (scenario.fromNavigation) await page.goto(scenario.url)
+  await scenario.during(page)
+  return { start, end: await read() }
+}
+
 /** Milliseconds of each run, as a list to print. */
 const listRuns = (values: readonly number[]) => values.map((value) => value.toFixed(1)).join(', ')
 
+/**
+ * A scenario's times in words, for the log and the test's annotations.
+ *
+ * @param figures - The scenario's row.
+ * @returns One sentence.
+ */
+const timesInWords = (figures: Row) =>
+  `CPU, ${figures.scenario}: ${figures.withLibrary.toFixed(2)} ms with the library, ` +
+  `${figures.withoutLibrary.toFixed(2)} ms without, difference ${figures.difference.toFixed(2)} ms` +
+  `${figures.limit === null ? '' : ` (limit ${figures.limit})`}, ` +
+  `median of ${figures.runs} runs each.`
+
+/**
+ * A scenario's counts in words, for the log and the test's annotations.
+ *
+ * @param figures - The scenario's row.
+ * @returns One sentence.
+ */
+const countsInWords = (figures: Row) =>
+  `Counted, ${figures.scenario}: ` +
+  `${countNames.map((name) => `${figures.counts[name]} ${countKinds[name].words}`).join(', ')}.`
+
 for (const scenario of budgetScenarios) {
   test(scenario.name, async ({ browser, baseURL }) => {
+    const bench: Bench = { browser, baseURL: baseURL ?? '' }
     const runs = {
       withLibrary: [] as number[],
       withoutLibrary: [] as number[],
       counts: [] as Counts[],
     }
-    for (let run = 0; run < scenario.runs; run++) {
-      runs.withoutLibrary.push(await cpu(browser, baseURL ?? '', scenario, false))
-      runs.withLibrary.push(await cpu(browser, baseURL ?? '', scenario, true))
+    for (let i = 0; i < scenario.runs; i++) {
+      runs.withoutLibrary.push(await cpu(bench, scenario, 'without'))
+      runs.withLibrary.push(await cpu(bench, scenario, 'with'))
     }
-    for (let run = 0; run < countingRuns; run++) {
-      runs.counts.push(await count(browser, baseURL ?? '', scenario))
-    }
+    for (let i = 0; i < countingRuns; i++) runs.counts.push(await count(bench, scenario))
 
     const figures = row(scenario.name, runs, scenario.limit)
-    const summary =
-      `CPU, ${scenario.name}: ${figures.withLibrary.toFixed(2)} ms with the library, ` +
-      `${figures.withoutLibrary.toFixed(2)} ms without, difference ${figures.difference.toFixed(2)} ms` +
-      `${scenario.limit === undefined ? '' : ` (limit ${scenario.limit})`}, ` +
-      `median of ${figures.runs} runs each.`
-    const counted =
-      `Counted, ${scenario.name}: ` +
-      `${countNames.map((name) => `${figures.counts[name]} ${countKinds[name].words}`).join(', ')}.`
+    const summary = timesInWords(figures)
+    const counted = countsInWords(figures)
     console.log(
       `${summary} Runs with the library: ${listRuns(runs.withLibrary)}; without: ${listRuns(runs.withoutLibrary)}. ${counted}`,
     )
