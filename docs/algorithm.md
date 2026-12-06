@@ -190,7 +190,7 @@ Slow scrolling does not stop the clock, because many people read while they scro
 
 **The end of a scroll** is the `scrollend` event or, where it is not supported (Safari before 26.2), 150 ms without a `scroll` event. It triggers a settle and a covered-text check.
 
-**While a fast scroll stops the clock** (`now < fastScrollUntil`), the end of a scroll only settles, and marks a check as due. The timer, set for `fastScrollUntil`, runs that check when the fast scroll is released, and the periodic checks count from it. No text is credited until the release, and the clock starts again with strips checked then, so the metrics do not change. A script that scrolls step by step, as the CPU budget's fast scrolling does, ends a scroll at every step, and each would be a check of its own. Until the release, the covered strips are those of the latest check before it, as `inspect()` shows them.
+**While a fast scroll stops the clock** (`now < fastScrollUntil`), the end of a scroll only settles, and marks a check as due. The timer, set for `fastScrollUntil` also when something else stops the clock by then (see *Scheduling*), runs that check when the fast scroll is released, and the periodic checks count from it. No text is credited until the release, and the clock starts again with strips checked then, so the metrics do not change. A script that scrolls step by step, as the CPU budget's fast scrolling does, ends a scroll at every step, and each would be a check of its own. Until the release, the covered strips are those of the latest check before it, as `inspect()` shows them.
 
 ## The clock
 
