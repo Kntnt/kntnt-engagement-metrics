@@ -8,6 +8,11 @@ on:
   # release.yml runs these same jobs before it publishes, so a job added here
   # also gates every release.
   workflow_call:
+  # By hand on any branch, as with `gh workflow run ci.yml --ref <branch>`,
+  # so that an agent can measure a change on CI before it lands on main,
+  # where work lands without pull requests (#41). The budget is judged by the
+  # median of three such runs (tests/budget/cpu-median.ts).
+  workflow_dispatch:
 
 permissions:
   contents: read
