@@ -91,6 +91,7 @@ Only what needs a DOM but no layout:
 - finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
+- a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size.
 
 ## End-to-end tests (Playwright)
@@ -117,6 +118,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Abandoned tab: load the article and do nothing for 10 minutes | Reading time ≤ the zone's letters ÷ reading speed; no reading ratio milestone beyond what one zone holds |
 | Reader: scroll a third of the window at a time and pause long enough each time | Reading ratio ≥ 0.85; reading time ≈ letters ÷ speed |
 | Fast scroller: scroll to the bottom in 2 s | Reading time < 2 s; scroll depth = 1; no reading time milestone |
+| Fast scroller, each step a scroll that the browser ends | No hit test until the fast scroll is released; the release checks |
 | Slow scroller: 20 px/s throughout | The clock keeps running; reading time grows |
 | Fixed header | Text under the header is never credited (check `inspect()`) |
 | Cookie banner left open over the text | Covered text earns nothing until the banner closes |

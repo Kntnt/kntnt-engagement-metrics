@@ -157,7 +157,7 @@ ADR-0003. A check:
 The check runs:
 
 - at start;
-- when a scroll ends;
+- when a scroll ends, unless a fast scroll stops the clock: then once, when the fast scroll is released (see *Fast scrolling*);
 - after the window changes size;
 - every `config.coverageInterval` ms while the clock runs;
 - every `config.coverageInterval` ms while covered text is the only thing that stops the clock: the page is visible, the visitor is present, no fast scroll is under way, and the zone holds uncredited text, all of it covered. Otherwise nothing would notice a pop-up or a consent dialog closing over the first screen until the visitor scrolled.
@@ -186,7 +186,9 @@ On each `scroll` event:
 
 Slow scrolling does not stop the clock, because many people read while they scroll slowly. The reading zone moves with it (see *The clock*).
 
-**The end of a scroll** is the `scrollend` event or, where it is not supported (Safari before 26.2), 150 ms without a `scroll` event. It triggers a covered-text check and a settle.
+**The end of a scroll** is the `scrollend` event or, where it is not supported (Safari before 26.2), 150 ms without a `scroll` event. It triggers a settle and a covered-text check.
+
+**While a fast scroll stops the clock** (`now < fastScrollUntil`), the end of a scroll only settles, and marks a check as due. The timer, set for `fastScrollUntil`, runs that check when the fast scroll is released, and the periodic checks count from it. No text is credited until the release, and the clock starts again with strips checked then, so the metrics do not change. A script that scrolls step by step, as the CPU budget's fast scrolling does, ends a scroll at every step, and each would be a check of its own. Until the release, the covered strips are those of the latest check before it, as `inspect()` shows them.
 
 ## The clock
 
@@ -236,7 +238,7 @@ At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it 
 | The next reading ratio milestone | letters still needed ÷ reading speed |
 | The next covered-text check | `coverageInterval` since the last check |
 
-While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
+While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. If a scroll ended during it, the timer is set to `fastScrollUntil` also when something else stops the clock by then, such as the window losing focus, so that the check due at the release runs, but not while the page is hidden. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
 Text that opens or closes changes the reading ratio's denominator (see *Metrics*). It is measured in the geometry batch, and the settle after it reschedules with the letters still needed for the next reading ratio milestone of the new denominator. Only milestones not yet emitted in the page view count: when the ratio falls below milestones already emitted, the timer is not set for them, because reaching them again reports nothing.
 

@@ -734,6 +734,10 @@ describe('covered text', () => {
   let visibility: DocumentVisibilityState
   let timer: (() => void) | undefined
   let delay: number | undefined
+  // When the timer is due, or undefined while none is set.
+  let fireAt: number | undefined
+  let scrollY: number
+  const windowScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY') as PropertyDescriptor
   let stubs: { mockRestore(): void }[]
   const hit = mock((_x: number, y: number): Element | null => {
     if (banner && y < 150) return document.getElementById('banner')
@@ -749,6 +753,8 @@ describe('covered text', () => {
     visibility = 'visible'
     timer = undefined
     delay = undefined
+    fireAt = undefined
+    scrollY = 0
     hit.mockClear()
     document.body.appendChild(document.createElement('div')).id = 'banner'
     document.elementFromPoint = hit
@@ -756,6 +762,7 @@ describe('covered text', () => {
       configurable: true,
       get: () => visibility,
     })
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
     stubs = [
       spyOn(document, 'hasFocus').mockReturnValue(true),
       spyOn(performance, 'now').mockImplementation(() => now),
@@ -769,8 +776,12 @@ describe('covered text', () => {
       spyOn(globalThis, 'setTimeout').mockImplementation(((callback: () => void, ms: number) => {
         timer = callback
         delay = ms
+        fireAt = now + ms
         return 0
       }) as unknown as typeof setTimeout),
+      spyOn(globalThis, 'clearTimeout').mockImplementation(() => {
+        fireAt = undefined
+      }),
     ]
   })
 
@@ -778,7 +789,27 @@ describe('covered text', () => {
     for (const stub of stubs) stub.mockRestore()
     delete (document as Partial<Document>).elementFromPoint
     delete (document as { visibilityState?: unknown }).visibilityState
+    Object.defineProperty(window, 'scrollY', windowScrollY)
   })
+
+  /** Runs the clock on to `end`, firing the timer whenever it is due, as a browser does. */
+  const runUntil = (end: number) => {
+    while (fireAt !== undefined && fireAt <= end) {
+      now = fireAt
+      fireAt = undefined
+      timer?.()
+    }
+    now = end
+  }
+
+  /** Scroll events at the times and positions given, as `[ms, scrollY]`. */
+  const scroll = (...steps: [number, number][]) => {
+    for (const [at, y] of steps) {
+      runUntil(at)
+      scrollY = y
+      window.dispatchEvent(new Event('scroll'))
+    }
+  }
 
   const measuring = () => {
     const measurer = createMeasurer({ readingSpeed: 60 })
@@ -895,6 +926,66 @@ describe('covered text', () => {
     banner = true
     window.dispatchEvent(new Event('resize'))
     expect(measurer.inspect().covered).toEqual([[100, 140]])
+    measurer.stop()
+  })
+
+  // 100 px down and back up in steps of 200 ms is 500 px/s, a fast scroll at
+  // the default scrollSpeed of 400. It stops the clock for scrollRelease,
+  // 500 ms, after the last fast sample: until 900 ms.
+  const fastScroll = () => scroll([0, 0], [200, 100], [400, 0])
+
+  it('checks once when a fast scroll is released, not when a scroll ends during it', () => {
+    const measurer = measuring()
+    fastScroll()
+    expect(measurer.inspect().stoppedBy).toBe('fast-scroll')
+    banner = false
+    hit.mockClear()
+    runUntil(450)
+    window.dispatchEvent(new Event('scrollend'))
+    runUntil(899)
+    expect(hit).not.toHaveBeenCalled()
+    expect(measurer.inspect().covered).toEqual([[100, 140]])
+    // The timer set for the release checks.
+    runUntil(900)
+    expect(hit).toHaveBeenCalled()
+    expect(measurer.inspect().covered).toEqual([])
+    // The periodic checks count from the release.
+    expect(fireAt).toBe(3900)
+    measurer.stop()
+  })
+
+  it('checks at the release of a fast scroll also when something else stops the clock by then', () => {
+    const measurer = measuring()
+    fastScroll()
+    runUntil(450)
+    window.dispatchEvent(new Event('scrollend'))
+    window.dispatchEvent(new Event('blur'))
+    banner = false
+    runUntil(900)
+    expect(measurer.inspect().stoppedBy).toBe('absent')
+    expect(measurer.inspect().covered).toEqual([])
+    measurer.stop()
+  })
+
+  it('leaves the check at the release of a fast scroll until a hidden page is shown again', () => {
+    const measurer = measuring()
+    fastScroll()
+    runUntil(450)
+    window.dispatchEvent(new Event('scrollend'))
+    visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    // The core does no work while the page is hidden.
+    expect(fireAt).toBeUndefined()
+    banner = false
+    hit.mockClear()
+    runUntil(60_000)
+    expect(hit).not.toHaveBeenCalled()
+    // Shown again, the timer runs the check at once.
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(delay).toBe(1)
+    runUntil(60_001)
+    expect(measurer.inspect().covered).toEqual([])
     measurer.stop()
   })
 

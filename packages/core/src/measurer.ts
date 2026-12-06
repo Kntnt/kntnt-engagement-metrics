@@ -94,6 +94,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
+  // A scroll ended during a fast scroll, and its check waits for the release.
+  let checkAtRelease = false
   // With config.observe: what watches the text root for added text, and
   // when the text is to be found again.
   let mutations: MutationObserver | undefined
@@ -136,6 +138,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     if (visible && checkNow(flags, now)) {
       checked = now
+      checkAtRelease = false
       const strips = coveredStrips(clock.texts, view, clock.zone)
       // Most checks find the strips as they were. Settling again would then
       // compute just what the settle before the check did.
@@ -156,8 +159,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * When the timer is next due, as of a settle at `now`. The next milestone
    * comes after some time of running clock, and the next check after
    * coverageInterval. Where the browser lacks scrollend, the timer also ends
-   * a scroll. It finds text added to the page, but not while the page is
-   * hidden, where the core does no work: showing the page sets it again.
+   * a scroll. It runs the check that waits for a fast scroll's release, also
+   * when something else stops the clock by then, and finds text added to the
+   * page, but neither while the page is hidden, where the core does no work:
+   * showing the page sets it again.
    */
   const dueAt = (now: number, visible: boolean, current: Metrics): number => {
     const next = nextEvent(
@@ -166,13 +171,16 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       nextMilestone(reporting, current, clock.letters, settings),
       checked + settings.coverageInterval - now,
     )
-    const added = visible ? rescanAt : Number.POSITIVE_INFINITY
-    return Math.min(now + next, scroll.ends, added)
+    const never = Number.POSITIVE_INFINITY
+    const release = visible && checkAtRelease ? scroll.fastScrollUntil : never
+    const added = visible ? rescanAt : never
+    return Math.min(now + next, scroll.ends, release, added)
   }
 
   /**
    * Whether update() checks for covered text (ADR-0003). It does when asked:
    * at start, when a scroll ends and when the window changes size. The timer
+   * checks when a fast scroll is released, if a scroll ended during it. It
    * also checks every coverageInterval while the clock runs, to catch a
    * banner or a pop-up that opens or closes while the visitor reads, and
    * while covered text is all that stops the clock, to catch one closing
@@ -184,8 +192,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const checkNow = (flags: number, now: number): boolean =>
     !!(flags & recheck) ||
     (!!(flags & timed) &&
-      (!clock.stoppedBy || clock.coveredOnly) &&
-      now >= checked + settings.coverageInterval)
+      ((checkAtRelease && now >= scroll.fastScrollUntil) ||
+        ((!clock.stoppedBy || clock.coveredOnly) && now >= checked + settings.coverageInterval)))
 
   /**
    * Settles and emits a summary of the reading time not yet reported, if a
@@ -201,9 +209,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
 
   /**
    * The end of a scroll settles the clock and checks for covered text, now
-   * that the page has stopped moving under whatever covers it.
+   * that the page has stopped moving under whatever covers it. During a fast
+   * scroll, the check waits for the release, which the timer is set for: no
+   * text is credited until then, and a script that scrolls step by step ends
+   * a scroll at every step, each a check of its own. The clock starts again
+   * with strips checked at the release.
    */
-  const scrollEnd = () => update(recheck)
+  const scrollEnd = () => {
+    if (performance.now() < scroll.fastScrollUntil) {
+      checkAtRelease = true
+      update()
+    } else update(recheck)
+  }
 
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
@@ -345,6 +362,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     document.fonts?.ready.then(() => update(remeasure))
     covered = []
     checked = Number.NEGATIVE_INFINITY
+    checkAtRelease = false
     rescanAt = Number.POSITIVE_INFINITY
     update(recheck)
   }
