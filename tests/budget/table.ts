@@ -43,22 +43,43 @@ export const medianCaption = (runs: number) =>
   "in milliseconds, each run's difference, and the median of each count."
 
 /**
- * What the core does over one run's span, counted in a run with the library
- * that is not timed. Unlike time, the counts hardly depend on how busy the
- * machine is.
+ * The counts of what the core does over one run's span, counted in a run
+ * with the library that is not timed, in the order the tables print them.
+ * Unlike time, the counts hardly depend on how busy the machine is. Each has
+ * its column's heading, and what the test's log calls it. The other lists of
+ * counts derive from this one.
  */
-export interface Counts {
+export const countKinds = {
   /** Geometry measurements: the batch of layout reads (docs/algorithm.md, Geometry). */
-  readonly measurements: number
+  measurements: { heading: 'Measurements', words: 'geometry measurements' },
   /** Hit tests: the covered-text check's calls of `document.elementFromPoint`. */
-  readonly hitTests: number
+  hitTests: { heading: 'Hit tests', words: 'hit tests' },
   /** Computed-style reads: the core's calls of `getComputedStyle`. */
-  readonly styleReads: number
+  styleReads: { heading: 'Style reads', words: 'computed-style reads' },
   /** Layouts of the page, from CDP's `LayoutCount`. */
-  readonly layouts: number
+  layouts: { heading: 'Layouts', words: 'layouts' },
   /** Style recalculations of the page, from CDP's `RecalcStyleCount`. */
-  readonly styleRecalcs: number
-}
+  styleRecalcs: { heading: 'Style recalcs', words: 'style recalculations' },
+} as const
+
+/** A count's name. */
+export type CountName = keyof typeof countKinds
+
+/** The counts' names, in the order the tables print them. */
+export const countNames = Object.keys(countKinds) as CountName[]
+
+/** What the core does over one run's span: each count of countKinds, by its name. */
+export type Counts = { readonly [name in CountName]: number }
+
+/**
+ * Counts with each value from a function of its name, so that a list of
+ * counts need not name each one.
+ *
+ * @param value - Each count's value, from its name.
+ * @returns The counts.
+ */
+export const countsOf = (value: (name: CountName) => number): Counts =>
+  Object.fromEntries(countNames.map((name) => [name, value(name)])) as Counts
 
 /** The runs of one scenario. */
 export interface Runs {
@@ -117,14 +138,7 @@ export function row(scenario: Name, runs: Runs, limit: number | null = null): Ro
  * @returns Each count's median, or NaN when there are no runs.
  */
 function medianCounts(counts: readonly Counts[]): Counts {
-  const of = (name: keyof Counts) => median(counts.map((run) => run[name]))
-  return {
-    measurements: of('measurements'),
-    hitTests: of('hitTests'),
-    styleReads: of('styleReads'),
-    layouts: of('layouts'),
-    styleRecalcs: of('styleRecalcs'),
-  }
+  return countsOf((name) => median(counts.map((run) => run[name])))
 }
 
 /**
@@ -233,20 +247,15 @@ const limitColumn: Column<PrintedRow> = {
 /**
  * A count as printed: whole, unless it is the median of an even number of
  * runs that differ.
+ *
+ * @param value - The count, or the median of the counting runs' counts.
+ * @returns The cell's text.
  */
 const countCell = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
 
 /** The columns of the counts, which both tables print after the times. */
-const countColumns: readonly Column<PrintedRow>[] = (
-  [
-    ['Measurements', 'measurements'],
-    ['Hit tests', 'hitTests'],
-    ['Style reads', 'styleReads'],
-    ['Layouts', 'layouts'],
-    ['Style recalcs', 'styleRecalcs'],
-  ] as const
-).map(([heading, name]) => ({
-  heading,
+const countColumns: readonly Column<PrintedRow>[] = countNames.map((name) => ({
+  heading: countKinds[name].heading,
   cell: (row: PrintedRow) => countCell(row.counts[name]),
   figure: true,
 }))

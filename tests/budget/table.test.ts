@@ -1,20 +1,43 @@
 import { describe, expect, it } from 'bun:test'
-import { type Counts, median, medians, medianTable, row, table, unmeasured } from './table.js'
+import {
+  type Counts,
+  countsOf,
+  median,
+  medians,
+  medianTable,
+  row,
+  table,
+  unmeasured,
+} from './table.js'
 
-/** The counts of a counting run. */
-const counted = (
-  measurements: number,
-  hitTests: number,
-  styleReads: number,
-  layouts: number,
-  styleRecalcs: number,
-): Counts => ({ measurements, hitTests, styleReads, layouts, styleRecalcs })
+/**
+ * The counts of a counting run.
+ *
+ * @param counts - The counts that are not 0.
+ * @returns Every count, 0 where none is given.
+ */
+const counted = (counts: Partial<Counts>): Counts => countsOf((name) => counts[name] ?? 0)
 
 /** Counts for the tests that are about the times. */
-const someCounts = counted(3, 40, 120, 5, 8)
+const fillerCounts = counted({
+  measurements: 3,
+  hitTests: 40,
+  styleReads: 120,
+  layouts: 5,
+  styleRecalcs: 8,
+})
 
 /** One counting run, for the tests that are about the times. */
-const anyCounts = [someCounts]
+const oneCountingRun = [fillerCounts]
+
+/** What the load scenario counts in each test that lists it. */
+const loadCounts = counted({
+  measurements: 5,
+  hitTests: 23,
+  styleReads: 130,
+  layouts: 1,
+  styleRecalcs: 1,
+})
 
 describe('median', () => {
   it('is the middle value of an odd number of runs, in any order', () => {
@@ -28,7 +51,7 @@ describe('median', () => {
 
 describe('row', () => {
   it("holds the medians of a scenario's runs with and without the library, and their difference", () => {
-    const runs = { withLibrary: [12, 30, 9], withoutLibrary: [4, 2, 3], counts: anyCounts }
+    const runs = { withLibrary: [12, 30, 9], withoutLibrary: [4, 2, 3], counts: oneCountingRun }
     expect(row('idle', runs, 10)).toMatchObject({
       scenario: 'idle',
       withLibrary: 12,
@@ -41,33 +64,32 @@ describe('row', () => {
 
   it('holds the median of each count over the counting runs', () => {
     const counts = [
-      counted(12, 40, 300, 14, 20),
-      counted(10, 44, 250, 11, 31),
-      counted(19, 42, 260, 12, 22),
+      counted({ measurements: 12, hitTests: 40, styleReads: 300, layouts: 14, styleRecalcs: 20 }),
+      counted({ measurements: 10, hitTests: 44, styleReads: 250, layouts: 11, styleRecalcs: 31 }),
+      counted({ measurements: 19, hitTests: 42, styleReads: 260, layouts: 12, styleRecalcs: 22 }),
     ]
     const carousel = row('carousel', { withLibrary: [80], withoutLibrary: [30], counts })
-    expect(carousel.counts).toEqual(counted(12, 42, 260, 12, 22))
+    expect(carousel.counts).toEqual({
+      measurements: 12,
+      hitTests: 42,
+      styleReads: 260,
+      layouts: 12,
+      styleRecalcs: 22,
+    })
   })
 
   it('has no limit unless the scenario has one', () => {
-    const runs = { withLibrary: [5], withoutLibrary: [4], counts: anyCounts }
+    const runs = { withLibrary: [5], withoutLibrary: [4], counts: oneCountingRun }
     expect(row('load', runs).limit).toBeNull()
   })
 })
 
 describe('table', () => {
   it("prints the rows in the scenarios' order, whatever order they come in, with the idle row's limit and each count", () => {
+    const idleCounts = counted({ measurements: 1, hitTests: 180, layouts: 2, styleRecalcs: 11 })
     const rows = [
-      row(
-        'idle',
-        { withLibrary: [12.34], withoutLibrary: [3.1], counts: [counted(1, 180, 0, 2, 11)] },
-        10,
-      ),
-      row('load', {
-        withLibrary: [14.2],
-        withoutLibrary: [11],
-        counts: [counted(5, 23, 130, 1, 1)],
-      }),
+      row('idle', { withLibrary: [12.34], withoutLibrary: [3.1], counts: [idleCounts] }, 10),
+      row('load', { withLibrary: [14.2], withoutLibrary: [11], counts: [loadCounts] }),
     ]
     expect(table(rows, ['load', 'idle'])).toBe(
       [
@@ -80,13 +102,16 @@ describe('table', () => {
   })
 
   it('prints a count that is the median of an even number of runs with one decimal', () => {
-    const counts = [counted(4, 10, 100, 2, 3), counted(5, 10, 100, 2, 3)]
+    const counts = [
+      counted({ measurements: 4, hitTests: 10 }),
+      counted({ measurements: 5, hitTests: 10 }),
+    ]
     const load = row('load', { withLibrary: [14], withoutLibrary: [11], counts })
     expect(table([load]).split('\n')[2]).toContain('|          4.5 |        10 |')
   })
 
   it('marks a limit that the difference exceeds', () => {
-    const idle = row('idle', { withLibrary: [25], withoutLibrary: [3], counts: anyCounts }, 10)
+    const idle = row('idle', { withLibrary: [25], withoutLibrary: [3], counts: oneCountingRun }, 10)
     expect(table([idle]).split('\n')[2]).toStartWith(
       '| Idle     |      25.0 |          3.0 |            22.0 | 10, exceeded |    1 |',
     )
@@ -101,16 +126,36 @@ describe('medians', () => {
   it("holds, in the scenarios' order, the median of three runs' differences and of each count, and each run's difference", () => {
     const runs = [
       [
-        measured('idle', 11.75, counted(2, 180, 0, 3, 12)),
-        measured('load', 4.5, counted(5, 23, 130, 1, 1)),
+        measured(
+          'idle',
+          11.75,
+          counted({ measurements: 2, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
+        ),
+        measured('load', 4.5, loadCounts),
       ],
       [
-        measured('load', 9, counted(6, 23, 140, 1, 2)),
-        measured('idle', 5.75, counted(1, 190, 0, 2, 11)),
+        measured(
+          'load',
+          9,
+          counted({ measurements: 6, hitTests: 23, styleReads: 140, layouts: 1, styleRecalcs: 2 }),
+        ),
+        measured(
+          'idle',
+          5.75,
+          counted({ measurements: 1, hitTests: 190, layouts: 2, styleRecalcs: 11 }),
+        ),
       ],
       [
-        measured('idle', 4.5, counted(1, 170, 10, 4, 15)),
-        measured('load', 3, counted(5, 25, 130, 2, 1)),
+        measured(
+          'idle',
+          4.5,
+          counted({ measurements: 1, hitTests: 170, styleReads: 10, layouts: 4, styleRecalcs: 15 }),
+        ),
+        measured(
+          'load',
+          3,
+          counted({ measurements: 5, hitTests: 25, styleReads: 130, layouts: 2, styleRecalcs: 1 }),
+        ),
       ],
     ]
     expect(medians(runs)).toEqual([
@@ -119,20 +164,20 @@ describe('medians', () => {
         difference: 4.5,
         differences: [4.5, 9, 3],
         limit: 10,
-        counts: counted(5, 23, 130, 1, 1),
+        counts: loadCounts,
       },
       {
         scenario: 'idle',
         difference: 5.75,
         differences: [11.75, 5.75, 4.5],
         limit: 10,
-        counts: counted(1, 180, 0, 3, 12),
+        counts: counted({ measurements: 1, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
       },
     ])
   })
 
   it('takes the median of the runs that measured a scenario', () => {
-    const runs = [[measured('idle', 6, someCounts)], [], [measured('idle', 8, someCounts)]]
+    const runs = [[measured('idle', 6, fillerCounts)], [], [measured('idle', 8, fillerCounts)]]
     expect(medians(runs)[0]).toMatchObject({ difference: 7, differences: [6, 8] })
   })
 })
@@ -144,14 +189,14 @@ describe('medianTable', () => {
       difference: 11.75,
       differences: [11.75, 12.25, 4.5],
       limit: 10,
-      counts: counted(1, 180, 0, 3, 12),
+      counts: counted({ measurements: 1, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
     }
     const load = {
       scenario: 'load' as const,
       difference: 4.5,
       differences: [4.5, 9, 3],
       limit: null,
-      counts: counted(5, 23, 130, 1, 1),
+      counts: loadCounts,
     }
     expect(medianTable([idle, load], ['load', 'idle'])).toBe(
       [
@@ -166,7 +211,7 @@ describe('medianTable', () => {
 
 describe('unmeasured', () => {
   it('names the scenarios that have no row, in order', () => {
-    const rows = [row('idle', { withLibrary: [5], withoutLibrary: [4], counts: anyCounts })]
+    const rows = [row('idle', { withLibrary: [5], withoutLibrary: [4], counts: oneCountingRun })]
     expect(unmeasured(rows, ['load', 'idle', 'carousel'])).toEqual(['load', 'carousel'])
   })
 })

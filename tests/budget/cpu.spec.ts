@@ -1,6 +1,15 @@
 import { type Browser, type CDPSession, expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
-import { type Counts, type Name, row, rowAnnotation } from './table.js'
+import {
+  type CountName,
+  type Counts,
+  countKinds,
+  countNames,
+  countsOf,
+  type Name,
+  row,
+  rowAnnotation,
+} from './table.js'
 
 /**
  * The CPU budget (ADR-0015, docs/testing-strategy.md). Each scenario is the
@@ -182,12 +191,23 @@ async function pageMetrics(cdp: CDPSession): Promise<Readonly<Record<string, num
   return Object.fromEntries(metrics.map((metric) => [metric.name, metric.value]))
 }
 
-/** The core's calls that a counting run counts in the page. */
-interface Calls {
-  measurements: number
-  hitTests: number
-  styleReads: number
-}
+/** The counts that are the page's, by the name of the Chromium metric that gives each. */
+const pageCounts = { layouts: 'LayoutCount', styleRecalcs: 'RecalcStyleCount' } as const
+
+/** A count that is the page's, from Chromium's metrics. */
+type PageCount = keyof typeof pageCounts
+
+/**
+ * Whether a count is the page's, from Chromium's metrics, rather than the
+ * core's calls, which countCalls() counts.
+ *
+ * @param name - The count's name.
+ * @returns True for a count of the page's.
+ */
+const isPageCount = (name: CountName): name is PageCount => name in pageCounts
+
+/** The core's calls that a counting run counts in the page: the counts that are not the page's. */
+type Calls = Record<Exclude<CountName, PageCount>, number>
 
 /** The property of the window where countCalls() keeps its counts. */
 const callsKey = '__kntntBudgetCalls'
@@ -213,6 +233,7 @@ const callsKey = '__kntntBudgetCalls'
  * @param options - Where to keep the counts, and the core's file, which tells its calls.
  */
 function countCalls({ key, file }: { key: string; file: string }): void {
+  // The page has no access to the test's module, so the calls are named here.
   const calls: Calls = { measurements: 0, hitTests: 0, styleReads: 0 }
   Object.defineProperty(window, key, { value: calls })
   const byCore = () => new Error().stack?.includes(file) === true
@@ -241,17 +262,12 @@ function countCalls({ key, file }: { key: string; file: string }): void {
  * The core's calls that countCalls() has counted in the page so far.
  *
  * @param page - The page.
- * @returns The counts, all 0 on a page that has none, such as the
+ * @returns The counts, none on a page that has none, such as the
  *   about:blank that the load scenario starts on.
  */
 const countedCalls = (page: Page) =>
   page.evaluate(
-    (key): Calls =>
-      (window as unknown as Record<string, Calls | undefined>)[key] ?? {
-        measurements: 0,
-        hitTests: 0,
-        styleReads: 0,
-      },
+    (key): Partial<Calls> => (window as unknown as Record<string, Calls | undefined>)[key] ?? {},
     callsKey,
   )
 
@@ -298,15 +314,11 @@ async function cpu(
  */
 async function count(browser: Browser, baseURL: string, scenario: Scenario): Promise<Counts> {
   const { start, end } = await run(browser, baseURL, scenario, 'counting')
-  const added = (name: keyof Calls) => (end.calls?.[name] ?? 0) - (start.calls?.[name] ?? 0)
-  const grown = (name: string) => metric(end, name) - metric(start, name)
-  return {
-    measurements: added('measurements'),
-    hitTests: added('hitTests'),
-    styleReads: added('styleReads'),
-    layouts: grown('LayoutCount'),
-    styleRecalcs: grown('RecalcStyleCount'),
-  }
+  return countsOf((name) =>
+    isPageCount(name)
+      ? metric(end, pageCounts[name]) - metric(start, pageCounts[name])
+      : (end.calls?.[name] ?? 0) - (start.calls?.[name] ?? 0),
+  )
 }
 
 /** How a run of a scenario goes: timed without the library or with it, or counting with it. */
@@ -317,7 +329,7 @@ interface Reading {
   /** Chromium's metrics of the page, from pageMetrics(). */
   readonly metrics: Readonly<Record<string, number>>
   /** The core's calls, read only in a counting run. */
-  readonly calls?: Calls
+  readonly calls?: Partial<Calls>
 }
 
 /** A metric of Chromium's in a reading, or NaN if it lacks one. */
@@ -403,10 +415,9 @@ for (const scenario of budgetScenarios) {
       `${figures.withoutLibrary.toFixed(2)} ms without, difference ${figures.difference.toFixed(2)} ms` +
       `${scenario.limit === undefined ? '' : ` (limit ${scenario.limit})`}, ` +
       `median of ${figures.runs} runs each.`
-    const { measurements, hitTests, styleReads, layouts, styleRecalcs } = figures.counts
     const counted =
-      `Counted, ${scenario.name}: ${measurements} geometry measurements, ${hitTests} hit tests, ` +
-      `${styleReads} computed-style reads, ${layouts} layouts, ${styleRecalcs} style recalculations.`
+      `Counted, ${scenario.name}: ` +
+      `${countNames.map((name) => `${figures.counts[name]} ${countKinds[name].words}`).join(', ')}.`
     console.log(
       `${summary} Runs with the library: ${listRuns(runs.withLibrary)}; without: ${listRuns(runs.withoutLibrary)}. ${counted}`,
     )
