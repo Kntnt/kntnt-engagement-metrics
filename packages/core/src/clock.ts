@@ -218,9 +218,16 @@ function refresh(clock: Clock, moment: Moment): void {
     const { top, height } = text
     clock.letters += text.letters
     clock.credited += creditedLetters(text)
-    const open = subtract(zoneIntervals(top, height, scrollY, clock.zone), text.credited)
+    // Most of a long page lies outside the zone, and most checks find
+    // nothing covered, so the interval arithmetic is skipped where it would
+    // only copy an empty or unchanged set.
+    const zoned = zoneIntervals(top, height, scrollY, clock.zone)
+    const open = zoned.length ? subtract(zoned, text.credited) : zoned
     uncredited ||= open.length > 0
-    text.available = uncovered(open, top, height, scrollY, moment.covered)
+    text.available =
+      open.length && moment.covered.length
+        ? uncovered(open, top, height, scrollY, moment.covered)
+        : open
     clock.available += length(text.available) * text.letters
   }
   clock.fastScrollUntil = moment.fastScrollUntil

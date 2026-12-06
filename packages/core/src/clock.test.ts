@@ -72,6 +72,20 @@ describe('settle', () => {
     expect(metrics(clock).readingTime).toBe(5)
   })
 
+  it('has nothing available in text above or below the zone', () => {
+    // Scrolled 500 px down a long page, the zone is 100–800 in the window:
+    // 600–1300 on the page. Only the middle element, 700–900, is in it.
+    const clock = started([text(0, 200, 100), text(700, 200, 100), text(2000, 100, 100)], {
+      scrollY: 500,
+      readingZone: [0.1, 0.8],
+    })
+    expect(clock.texts.map(({ available }) => available)).toEqual([[], [[0, 1]], []])
+    expect(nextEvent(clock, speed)).toBe(10_000)
+    settle(clock, at(60, { scrollY: 500, readingZone: [0.1, 0.8] }))
+    expect(clock.texts.map(({ credited }) => credited)).toEqual([[], [[0, 1]], []])
+    expect(clock.stoppedBy).toBe('zone-empty')
+  })
+
   it('stops when the zone runs out of text, however much time has passed', () => {
     const clock = started([text(0, 100, 100)])
     settle(clock, at(600))
