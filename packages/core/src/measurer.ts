@@ -292,7 +292,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Without text, nothing is registered and nothing is reported.
     if (!texts.length) return
     controller = new AbortController()
-    const listen = (target: EventTarget, types: string[], handler: (event: Event) => void) => {
+    const listen = (target: EventTarget, types: string[], handler: () => void) => {
       for (const type of types) {
         target.addEventListener(type, handler, { passive: true, signal: controller?.signal })
       }
@@ -312,14 +312,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Anything that can move the text re-measures it. A new window size can
     // also move or resize whatever covers the text.
     listen(window, ['resize'], () => update(remeasure | recheck))
-    listen(window, ['load'], () => update(remeasure))
     // A page restored from the back/forward cache continues its page view,
     // with the milestones already emitted kept, and the hidden time is never
-    // credited. A first load shows the page right after its load event, in
-    // the same task, so that pageshow has nothing new to measure.
-    listen(window, ['pageshow'], (event) => {
-      if ((event as PageTransitionEvent).persisted) update(remeasure)
-    })
+    // credited. On a first load, pageshow comes after every load listener,
+    // also the page's own, which may clip or move text without changing any
+    // size, where neither observer would notice.
+    listen(window, ['load', 'pageshow'], () => update(remeasure))
     listen(document, ['visibilitychange'], () =>
       document.visibilityState === 'hidden' ? summarise() : update(remeasure),
     )

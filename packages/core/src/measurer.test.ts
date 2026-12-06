@@ -918,43 +918,6 @@ describe('covered text', () => {
   })
 })
 
-describe('measuring the geometry', () => {
-  // Each measurement reads the document's scroll height once, to cache
-  // maxScroll, as the e2e tests count them.
-  let measurements: number
-
-  beforeEach(() => {
-    measurements = 0
-    Object.defineProperty(document.documentElement, 'scrollHeight', {
-      configurable: true,
-      get: () => {
-        measurements++
-        return 0
-      },
-    })
-  })
-
-  afterEach(() => {
-    delete (document.documentElement as { scrollHeight?: number }).scrollHeight
-  })
-
-  it('measures on load, and on pageshow only when the page comes back from the back/forward cache', () => {
-    const measurer = createMeasurer()
-    measurer.start()
-    expect(measurements).toBe(1)
-    window.dispatchEvent(new Event('load'))
-    expect(measurements).toBe(2)
-    // A first load shows the page right after its load event, in the same
-    // task, so nothing has changed since that measurement.
-    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
-    expect(measurements).toBe(2)
-    // A page restored from the back/forward cache may have changed since.
-    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
-    expect(measurements).toBe(3)
-    measurer.stop()
-  })
-})
-
 describe('text coming into sight', () => {
   // jsdom has no layout. The title is put at 100–140 in the window, and the
   // body at 160–260 but at first 9999 px left of the window, where it is out
@@ -1002,6 +965,29 @@ describe('text coming into sight', () => {
     boxes.body = rect(160, 100, 200, 600)
     io.report(node('body'), boxes.body, boxes.body)
     expect(rects).toHaveBeenCalled()
+    expect(letters()).toEqual([5, 8])
+    measurer.stop()
+  })
+
+  it("measures on a first load's pageshow what the page's own load listeners changed", () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    const letters = () => measurer.inspect().text.map((text) => text.letters)
+    // The page's own load listener, added after the core started, runs after
+    // the core's and moves the body into the window. No observer reports it
+    // here, as none reports a fold clipped by overflow: hidden or a box
+    // scrolled on its own.
+    window.addEventListener(
+      'load',
+      () => {
+        boxes.body = rect(160, 100, 200, 600)
+      },
+      { once: true },
+    )
+    window.dispatchEvent(new Event('load'))
+    expect(letters()).toEqual([5, 0])
+    // On a first load, pageshow comes after every load listener.
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
     expect(letters()).toEqual([5, 8])
     measurer.stop()
   })
