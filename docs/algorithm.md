@@ -106,7 +106,8 @@ The batch runs:
 - when the `IntersectionObserver` reports a text element or a part that has come into sight or left it since the latest measurement (see *Text that comes into sight*, below);
 - on the window's `resize`;
 - on `load`;
-- when `document.fonts.ready` resolves.
+- when `document.fonts.ready` resolves;
+- when the page is shown again after it was hidden, and when it is restored from the back/forward cache. On a first load, `pageshow` comes right after `load`, in the same task, and has nothing new to measure.
 
 The batch comes after a settle, so that the time until then is credited to the text as it was laid out, and the settle after it credits nothing more. A part is thus found to open or close when its text element, the root or the document changes size, as they do when a fold opens or closes. A part shown or hidden without such a change, as when two tab panels of the same height swap, is noticed only at the next measurement, such as when the window changes size. This is an accepted limit (ADR-0016).
 
