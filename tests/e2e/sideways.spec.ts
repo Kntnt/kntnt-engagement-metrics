@@ -248,39 +248,40 @@ test('a carousel moved by a transition counts the slide it moves to', async ({ p
 })
 
 /**
- * Holds the carousel's transition three quarters of the way, where more than
- * half of the next slide is in, as if it never ended.
+ * Opens carousel.html with a transition of 500 ms, moves it to the second
+ * slide and holds the transition three quarters of the way, where more than
+ * half of that slide is in, as if it never ended. Nothing is observed for
+ * sight while it runs, so the first slide still counts.
+ *
+ * @returns The letters of the second slide's caption.
  */
-const hold = (page: Page) =>
-  page.evaluate(() => {
+const holdTransition = async (page: Page) => {
+  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await show(page, 1)
+  await page.evaluate(() => {
     const [transition] = document.getAnimations()
     transition?.pause()
     if (transition) transition.currentTime = 375
   })
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+  return second
+}
 
 test('a carousel moved by a transition counts the slide it moves to only when the transition ends', async ({
   page,
 }) => {
   // Nothing is observed for sight while a transform transition runs, because
   // Chromium would then run the main thread on every frame of it (ADR-0016).
-  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await show(page, 1)
-  await hold(page)
-  await rendered(page)
-  expect(await captions(page)).toEqual([first, 0, 0, 0])
+  const second = await holdTransition(page)
 
   await page.evaluate(() => document.getAnimations()[0]?.finish())
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 
 test('a transition that never ends leaves sight unobserved for 2 s at most', async ({ page }) => {
-  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await show(page, 1)
-  await hold(page)
-  await rendered(page)
-  expect(await captions(page)).toEqual([first, 0, 0, 0])
+  const second = await holdTransition(page)
 
   // The guard observes again, and the first reports find the slide in.
   await page.clock.runFor(2000)
