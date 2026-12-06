@@ -918,6 +918,43 @@ describe('covered text', () => {
   })
 })
 
+describe('measuring the geometry', () => {
+  // Each measurement reads the document's scroll height once, to cache
+  // maxScroll, as the e2e tests count them.
+  let measurements: number
+
+  beforeEach(() => {
+    measurements = 0
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => {
+        measurements++
+        return 0
+      },
+    })
+  })
+
+  afterEach(() => {
+    delete (document.documentElement as { scrollHeight?: number }).scrollHeight
+  })
+
+  it('measures on load, and on pageshow only when the page comes back from the back/forward cache', () => {
+    const measurer = createMeasurer()
+    measurer.start()
+    expect(measurements).toBe(1)
+    window.dispatchEvent(new Event('load'))
+    expect(measurements).toBe(2)
+    // A first load shows the page right after its load event, in the same
+    // task, so nothing has changed since that measurement.
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+    expect(measurements).toBe(2)
+    // A page restored from the back/forward cache may have changed since.
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(measurements).toBe(3)
+    measurer.stop()
+  })
+})
+
 describe('text coming into sight', () => {
   // jsdom has no layout. The title is put at 100–140 in the window, and the
   // body at 160–260 but at first 9999 px left of the window, where it is out
