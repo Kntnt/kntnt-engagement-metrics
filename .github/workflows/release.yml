@@ -232,18 +232,27 @@ jobs:
       # re-run, so npm's package must be the one this run packs, every file
       # of it. The script-tag files this run built are still attached to the
       # release, so they must be the bytes npm has. Any difference stops the
-      # run here, before anything is published or attached.
+      # run here, before anything is published or attached. The versions it
+      # found on npm are listed for the next step.
       - name: Compare the files with those of the versions already on npm
-        run: .github/scripts/compare-with-npm.sh "$VERSION"
+        run: .github/scripts/compare-with-npm.sh "$VERSION" "$RUNNER_TEMP/on-npm.txt"
 
       # Core first, because the add-ons declare it as a peer dependency. A
-      # version already on npm is skipped, so a failed run can be re-run.
+      # version that the comparison found on npm is skipped, so a failed run
+      # can be re-run. npm is not asked again: a version that appeared there
+      # since would be skipped without being compared. It is published
+      # instead, which npm refuses for a version it has, and the run fails.
       - name: Publish to npm
         run: |
+          on_npm="$RUNNER_TEMP/on-npm.txt"
+          if [ ! -f "$on_npm" ]; then
+            echo "::error::$on_npm is missing, so the versions on npm were not compared."
+            exit 1
+          fi
           for dir in core matomo gtag overlay; do
             name=$(jq -r .name "packages/$dir/package.json")
-            if npm view "$name@$VERSION" version > /dev/null 2>&1; then
-              echo "$name@$VERSION is already on npm. Skipping it."
+            if grep -qxF "$name@$VERSION" "$on_npm"; then
+              echo "$name@$VERSION is on npm, as this run packs it. Skipping it."
             else
               (cd "packages/$dir" && npm publish --provenance --access public)
             fi

@@ -9,6 +9,12 @@
 # they must be the bytes npm has. Run it from the repository's root, after
 # the build and before anything is published.
 #
+# It writes to <list> each version it found on npm, as name@version, one
+# per line, and the publish step skips those alone. That step does not ask
+# npm again: a version that appeared on npm since would be skipped without
+# being compared. It is published instead, which npm refuses for a version
+# it has, and the run fails.
+#
 # Each package is packed with npm pack in its directory, as npm publish
 # packs it there. Exits with 1 when npm's package lacks a file this run
 # packs, holds one it does not, or has one with other bytes. Fails when npm
@@ -16,24 +22,25 @@
 # the version but its tarball cannot be fetched. npm checks the tarball
 # against the integrity hash in its registry, and runs no script.
 #
-# Usage: compare-with-npm.sh <version>
+# Usage: compare-with-npm.sh <version> <list>
 
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "Usage: $0 <version>" >&2
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <version> <list>" >&2
   exit 2
 fi
 
 version=$1
+list=$2
+: > "$list"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Whether npm has a version: returns 0 when it has, and 1 when npm answers
 # that it has not (E404). npm view exits with 1 also when npm cannot be
-# asked, as in an outage. Taken for "not on npm", that would skip the
-# comparison of a version that the publish step, asking again, could then
-# skip as published, so any other answer stops the run.
+# asked, as in an outage. Taken for "not on npm", that would leave a
+# version that npm has uncompared, so any other answer stops the run.
 on_npm() {
   local spec=$1 answer code=''
   if answer=$(npm view "$spec" version --json 2> /dev/null); then
@@ -57,6 +64,7 @@ for dir in core matomo gtag overlay; do
     echo "$name@$version is not on npm, so this run publishes it from this build."
     continue
   fi
+  echo "$name@$version" >> "$list"
   mkdir -p "$work/$dir/here" "$work/$dir/npm"
   (cd "packages/$dir" && npm pack --ignore-scripts --loglevel=warn --pack-destination "$work/$dir/here") > /dev/null
   npm pack "$name@$version" --ignore-scripts --loglevel=warn --pack-destination "$work/$dir/npm" > /dev/null
