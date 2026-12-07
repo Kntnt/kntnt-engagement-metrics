@@ -174,6 +174,24 @@ describe('the text', () => {
     }
   })
 
+  it('walks text elements without letters nested in one another once, however deep', () => {
+    // Markup without letters, such as quotes nested in a comment, was walked
+    // again for every level, which grew with the cube of the depth.
+    const walks = (depth: number) => {
+      page(
+        `<article><p>Kept</p>${'<blockquote>\n'.repeat(depth)}${'</blockquote>'.repeat(depth)}</article>`,
+      )
+      const walker = spyOn(document, 'createTreeWalker')
+      try {
+        expect(found()).toEqual([['', 4]])
+        return walker.mock.calls.length
+      } finally {
+        walker.mockRestore()
+      }
+    }
+    expect(walks(100)).toBe(walks(1))
+  })
+
   it('leaves out the letters of parts that match config.exclude', () => {
     page(`
       <article>

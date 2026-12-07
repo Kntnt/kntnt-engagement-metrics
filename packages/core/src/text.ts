@@ -58,10 +58,14 @@ export function findText({ root, text, exclude }: Config): FoundText {
       // it or after its other descendants, so only the last kept element
       // needs checking. The outer element counts the inner one's letters.
       if (outer?.contains(node)) continue
-      const found = textOf(node, leftOut)
-      if (!found) continue
+      // Also an element without letters is kept as the outer one: the parts
+      // of an element inside it are some of its own, so they have none
+      // either. Walked again at every level, text nested deep without
+      // letters, such as quotes in a comment, would take time that grows
+      // with the cube of its depth.
       outer = node
-      texts.push(found)
+      const found = textOf(node, leftOut)
+      if (found) texts.push(found)
     }
   } catch {
     warn('invalid selector; measuring nothing')
