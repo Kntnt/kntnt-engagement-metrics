@@ -135,20 +135,19 @@ test("on the largest page, the core costs a few of the page's own layouts", asyn
   expect(settle).toBeLessThanOrEqual(2)
 })
 
-// A-13: `exclude` is matched with closest() once for every text element and
+// A-13: `exclude` was matched with closest() once for every text element and
 // every part of one (excludedIn() in packages/core/src/text.ts), and each
-// call matches it against every element from the part up to the document.
+// call matched it against every element from the part up to the document.
 // A selector with :has() and a descendant inside it, such as
-// `:has(.sponsored)`, is matched against the whole subtree of each, and the
+// `:has(.sponsored)`, was matched against the whole subtree of each, and the
 // browser keeps no result from one closest() call to the next, so the
-// start grows with the square of the page: on 4,000 paragraphs it held the
+// start grew with the square of the page: on 4,000 paragraphs it held the
 // main thread for 0.9 s on a Mac, against 0.03 s with the default, at load,
 // at every rescan(), and with data-observe after every burst of changes.
 // Validation checks only that the selector parses (isSelector() in
 // packages/core/src/config.ts). The text selector, which is matched once
 // with querySelectorAll(), grows in step with the page.
 test('A-13: a slow exclude selector grows in step with the page', async ({ browser }) => {
-  test.fail(true, 'A-13: closest(exclude) for every part is quadratic with :has()')
   const context = await browser.newContext()
   const exclude = { 'data-exclude': ':has(.sponsored), table, nav, form' }
   const small = await context.newPage()

@@ -14,7 +14,10 @@ import { findMatomo } from './tool.js'
 export function connect(subscribe: (receiver: (report: Report) => void) => () => void): () => void {
   const sender = createSender(findMatomo())
   const controller = new AbortController()
-  const { signal } = controller
+  // once: false is said, not left out: the browser reads a member that is
+  // left out from Object.prototype, where a once: true would remove each
+  // listener after its first event.
+  const options = { once: false, signal: controller.signal }
   // A hidden page may never be shown again, so what waits goes now if
   // Matomo has become ready without a later report to carry it.
   document.addEventListener(
@@ -22,7 +25,7 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
     () => {
       if (document.visibilityState === 'hidden') sender.flush()
     },
-    { signal },
+    options,
   )
   // The page view ends when the page is left. pagehide also covers a page
   // closed without being hidden first. A page put in the back/forward cache
@@ -31,7 +34,7 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   window.addEventListener(
     'pagehide',
     (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
-    { signal },
+    options,
   )
   const unsubscribe = subscribe(sender.send)
   return () => {

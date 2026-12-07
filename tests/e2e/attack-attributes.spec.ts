@@ -88,19 +88,19 @@ async function countCoreTimers(page: Page): Promise<() => Promise<number>> {
 const idleTimers = 4
 
 test.describe('huge values', () => {
-  // A-11: a duration too long for the browser's timer overflows it. The
-  // core sets its one timer for the next event with `setTimeout(fire,
+  // A-11: a duration too long for the browser's timer overflowed it. The
+  // core set its one timer for the next event with `setTimeout(fire,
   // Math.max(1, Math.ceil(next - now)))` (schedule() in
   // packages/core/src/measurer.ts), and resolveConfig() in config.ts accepts
   // any finite duration above 0. The browser takes the delay as a 32-bit
   // integer, so a delay of 2^31 ms or more wraps around, and one that wraps
-  // to 0 or below fires at once. The timer then finds nothing due, is set
-  // again for the same far event, and fires again, every 4 ms for as long
-  // as the page is open, against ADR-0006: a fast scroll with a release of
-  // 3e9 ms, or covered text with a covered-text check every 3e9 ms, keeps
-  // the core settling about 250 times a second.
+  // to 0 or below fires at once. The timer then found nothing due, was set
+  // again for the same far event, and fired again, every 4 ms for as long
+  // as the page was open, against ADR-0006: a fast scroll with a release of
+  // 3e9 ms, or covered text with a covered-text check every 3e9 ms, kept
+  // the core settling about 250 times a second. The delay is now at most
+  // 2^31 − 1 ms.
   test('A-11: a huge data-scroll-release sets no timer after a fast scroll', async ({ page }) => {
-    test.fail(true, 'A-11: the timer overflows and fires every 4 ms')
     const timers = await countCoreTimers(page)
     const trouble = await openAttacked(page, {
       clock: false,
@@ -123,7 +123,6 @@ test.describe('huge values', () => {
   test('A-11: a huge data-coverage-interval sets no timer while covered text waits', async ({
     page,
   }) => {
-    test.fail(true, 'A-11: the timer overflows and fires every 4 ms')
     const timers = await countCoreTimers(page)
     // The cookie banner covers the bottom of the zone. At this reading speed
     // the rest of the zone is credited at once, and the covered text is all
@@ -172,14 +171,13 @@ test.describe('huge values', () => {
     expect((await timers()) - before).toBeLessThanOrEqual(idleTimers)
   })
 
-  // A-12: nextMilestone() in packages/core/src/reporting.ts takes the next
-  // reading time milestone with `Math.min(...time)`, which passes every
+  // A-12: nextMilestone() in packages/core/src/reporting.ts took the next
+  // reading time milestone with `Math.min(...time)`, which passed every
   // milestone as an argument. A list of 200,000 reading time milestones,
-  // which validation allows, since only shares are capped at 100, overflows
-  // the stack: every settle throws a RangeError, at start and at every
-  // event after it, into the page, and getMetrics() throws too.
+  // which validation allows, since only shares are capped at 100, overflowed
+  // the stack: every settle threw a RangeError, at start and at every
+  // event after it, into the page, and getMetrics() threw too.
   test('A-12: a list of 200,000 reading time milestones throws nothing', async ({ page }) => {
-    test.fail(true, 'A-12: Math.min(...milestones) overflows the stack')
     const milestones = Array.from({ length: 200_000 }, (_, index) => index + 1).join(' ')
     const trouble = await openAttacked(page, {
       attributes: { core: { 'data-reading-time-milestones': milestones } },

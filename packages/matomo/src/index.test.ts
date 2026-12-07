@@ -127,6 +127,51 @@ describe('registerMatomo', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('sends the rest of what waits when Matomo throws something that is not an error', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    emit(readTime(10))
+    emit(scrolled(25))
+    emit(scrolled(50))
+    matomoReady()
+    // The first push throws a value that cannot be turned into a string.
+    let first = true
+    const push = (...commands: unknown[]) => {
+      if (first) {
+        first = false
+        throw Symbol('broken')
+      }
+      pushed.push(...commands)
+    }
+    Object.assign(window, { _paq: { push } })
+    expect(() => emit(readTime(30))).not.toThrow()
+    expect(pushed).toEqual([
+      ['trackEvent', 'Reading', 'scroll 25%', 'An article'],
+      ['trackEvent', 'Reading', 'scroll 50%', 'An article'],
+      ['trackEvent', 'Reading', 'read 30s', 'An article'],
+    ])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends what waits at a later hide also with a once on Object.prototype', () => {
+    // A once there, which the browser reads for a listener whose options
+    // leave it out, would remove the listener after the first hide.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    try {
+      const { measurer, emit } = fakeMeasurer()
+      register(measurer)
+      emit(readTime(10))
+      setVisibility('hidden')
+      setVisibility('visible')
+      matomoReady()
+      setVisibility('hidden')
+    } finally {
+      delete prototype.once
+    }
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
+  })
+
   it('sends what waits when the page is hidden, once Matomo is ready', () => {
     const { measurer, emit } = fakeMeasurer()
     register(measurer)

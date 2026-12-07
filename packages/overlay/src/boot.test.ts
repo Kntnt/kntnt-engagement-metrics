@@ -127,6 +127,23 @@ describe('boot', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('takes its hotkey from its own tag, not from Object.prototype', () => {
+    // For a name the tag does not have, the dataset gives the property of
+    // its prototype chain, which ends in Object.prototype. The mode is read
+    // in the same way, and Playwright tests it with the core's measurer.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.hotkey = 'KeyX'
+    try {
+      loadCore()
+      run(script({ 'data-mode': 'check' }))
+      key('KeyD')
+    } finally {
+      delete prototype.hotkey
+    }
+    expect(hosts()[0]?.hidden).toBe(true)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('refuses a second copy, with one warning', () => {
     loadCore()
     run(script({ 'data-mode': 'check' }))

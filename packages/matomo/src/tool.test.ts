@@ -132,7 +132,24 @@ describe('push', () => {
       found.push(event)
     }).not.toThrow()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0]?.[0])).toContain('tracker failed')
+    expect((warn.mock.calls[0]?.[1] as Error).message).toBe('tracker failed')
+  })
+
+  it('catches a tracker that throws something that cannot be turned into a string', () => {
+    for (const thrown of [Symbol('broken'), Object.create(null)]) {
+      warn.mockClear()
+      Object.assign(window, {
+        _paq: {
+          push: () => {
+            throw thrown
+          },
+        },
+        Matomo: matomo(),
+      })
+      expect(() => findMatomo().push(event)).not.toThrow()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]).toContain(thrown)
+    }
   })
 
   it('warns, and does not throw, when Matomo is ready but _paq is missing', () => {

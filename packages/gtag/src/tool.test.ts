@@ -158,6 +158,22 @@ describe('problems', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('catches a gtag that throws something that cannot be turned into a string', () => {
+    for (const thrown of [Symbol('broken'), Object.create(null)]) {
+      warn.mockClear()
+      page.gtag = () => {
+        throw thrown
+      }
+      const send = createSender()
+      expect(() => {
+        send(event)
+        send(event)
+      }).not.toThrow()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0]).toContain(thrown)
+    }
+  })
+
   it('without gtag or a data layer, sends nothing, and warns once', () => {
     const send = createSender(['G-EEE555'])
     send(event)

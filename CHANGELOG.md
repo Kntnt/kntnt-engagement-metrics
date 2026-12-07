@@ -35,6 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
 - During a fast scroll, the core checks for covered text once, when the fast scroll is released, instead of at the end of every scroll during it. A script that scrolls step by step ends a scroll at every step, and each was a check of its own. What the core measures and reports is unchanged, because no text is credited during a fast scroll.
 
+### Security
+
+- A `scrollRelease` or `coverageInterval` longer than about 24.8 days, 2^31 ms, no longer makes the core's timer fire every few milliseconds for as long as the page is shown. The core sets its timer at most that far ahead, the longest a browser's timer waits, and sets it again for the rest.
+- A list of reading time milestones with more than about 100,000 values no longer makes the core throw errors into the page on every event, nor keeps `stop()` from removing its listeners.
+- `exclude` is matched once each time the text is found, instead of once for each piece of text and each part of it. A slow selector, such as one with `:has()`, made the start, and each rescan, take time that grew with the square of the page's size: 1.8 seconds for an article of 4,000 paragraphs.
+- The warnings for a `root` that matches nothing and for an unknown overlay mode name the setting without quoting its value, which could print lines of its own in the console.
+- A receiver of reports, Matomo or `gtag` that throws something that cannot be turned into a string, such as a Symbol, is caught as other errors are, and the warning shows what it threw. The warning itself threw into the page, and the reports for the receivers after it, the DOM events and the reports waiting for Matomo were lost.
+- The core's script-tag file is ASCII only, so it parses on a page in a legacy encoding, such as windows-1252 or Shift_JIS, when it is served without a charset. It failed with a `SyntaxError`, and nothing was measured.
+- The core and the overlay take their settings only from their own script tag's attributes and from the fields of the object they are given, never from names added to `Object.prototype` by another script on the page. A value there that is not a string no longer makes the core's script-tag file throw.
+- The listeners of the core, the Matomo add-on and the overlay say `once: false`, so that a `once` added to `Object.prototype` no longer removes them after their first event.
+
 ## [2.0.0] – 2026-12-04
 
 2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is no longer maintained. The README has a guide to migrating from 1.x.

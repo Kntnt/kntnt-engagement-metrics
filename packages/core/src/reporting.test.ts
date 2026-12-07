@@ -161,6 +161,14 @@ describe('nextMilestone', () => {
       Number.POSITIVE_INFINITY,
     )
   })
+
+  it('is found in a list of reading time milestones of any length', () => {
+    // A data- attribute can hold millions of milestones, more than a
+    // function call takes as arguments.
+    const many = { ...slow, readingTimeMilestones: Array.from({ length: 3e6 }, (_, i) => i + 1) }
+    expect(nextMilestone(createReporting(), at(12.5), 100_000, many)).toBe(500)
+    expect(nextMilestone(createReporting(), at(4), 100_000, many)).toBe(1000)
+  })
 })
 
 describe('createEmitter', () => {
@@ -240,5 +248,36 @@ describe('createEmitter', () => {
     expect(received).toEqual([milestone, summarised])
     expect(events.map((event) => event.type)).toEqual(types)
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('isolates a receiver that throws something that cannot be turned into a string', () => {
+    const unquotable = [
+      Symbol('broken'),
+      Object.create(null),
+      {
+        toString() {
+          throw new Error('cannot say')
+        },
+      },
+    ]
+    for (const thrown of unquotable) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      emitter.subscribe(() => {
+        throw thrown
+      })
+      emitter.subscribe((report) => received.push(report))
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+      // Logged as it is, for the console to show.
+      expect(warn.mock.calls[0]).toContain(thrown)
+    }
   })
 })
