@@ -9,6 +9,7 @@ import {
   record,
   reports,
   scrollTo,
+  setVisibility,
   viewport,
 } from './helpers.js'
 
@@ -51,6 +52,45 @@ test('text added with data-observe is found and can be credited', async ({ page 
   await scrollTo(page, (await viewport(page)).maxScroll)
   await page.clock.runFor(minutes(2))
   expect((await text(page))['added-2']?.credited).toEqual([[0, 1]])
+})
+
+/**
+ * Runs in the page before its scripts, and makes Chromium a browser without
+ * `scrollend`, as Safari before 26.2, where the core's timer ends a scroll
+ * 150 ms after its last scroll event.
+ */
+function withoutScrollend() {
+  for (const target of [window, Window.prototype, Document.prototype, Element.prototype]) {
+    delete (target as { onscrollend?: unknown }).onscrollend
+  }
+  window.addEventListener('scrollend', (event) => event.stopImmediatePropagation(), true)
+}
+
+test('text added with data-observe is not found while the page is hidden, also when a scroll ends then', async ({
+  page,
+}) => {
+  await page.addInitScript(withoutScrollend)
+  await open(page, 'dynamic', { config: { observe: true }, visibility: 'visible' })
+  expect(await page.evaluate(() => 'onscrollend' in window)).toBe(false)
+
+  // Text is added, and the rescan is due 500 ms after. Just before then,
+  // the visitor scrolls and leaves the tab, and the timer that ends the
+  // scroll 150 ms later fires after the rescan is due.
+  await addText(page, 1)
+  await page.clock.runFor(400)
+  await scrollTo(page, 100)
+  await setVisibility(page, 'hidden')
+  await countMeasurements(page)
+  await page.clock.runFor(200)
+
+  // The core does no work while the page is hidden: the rescan waits.
+  expect(await measurements(page)).toBe(0)
+  expect(Object.keys(await text(page))).not.toContain('added-1')
+
+  // Shown again, the page is measured, and the rescan runs.
+  await setVisibility(page, 'visible')
+  await page.clock.runFor(10)
+  expect(Object.keys(await text(page))).toContain('added-1')
 })
 
 test('text added without data-observe is not found', async ({ page }) => {

@@ -218,7 +218,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const fire = () => {
     due = Infinity
     const now = performance.now()
-    if (now >= rescanAt) rescan()
+    // A rescan due while the page is hidden waits until it is shown, as the
+    // core does no work then: the timer may still fire to end a scroll, and
+    // showing the page sets it for the rescan.
+    if (now >= rescanAt && shown()) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
   }

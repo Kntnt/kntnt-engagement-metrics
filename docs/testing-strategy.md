@@ -199,6 +199,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with a heading at `top: -9999px`, above the top of the frame's content | The heading has no letters and no covered strip; the rest counts, and idling credits it, as without the heading |
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
+| Text added with `data-observe` just before the visitor scrolls and hides the page, in a browser without `scrollend` | Nothing is measured while the page is hidden, though the timer ends the scroll after the rescan is due; shown again, the text is found |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
