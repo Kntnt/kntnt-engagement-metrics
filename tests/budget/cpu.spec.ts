@@ -146,11 +146,16 @@ const stoppedBy = (page: Page) =>
  * difference in milliseconds and then the counts in the table's order:
  * - **the limit** is twice the median difference, rounded up to a whole
  *   millisecond;
- * - **each ceiling** is the median count plus the larger of 10 % and a margin
- *   of its own, rounded up: 1 for geometry measurements, layouts and style
- *   recalculations, and 30 for hit tests and computed-style reads, a little
- *   more than one covered-text check or one geometry measurement makes on the
- *   article, 26 each.
+ * - **each ceiling** is the median count plus the largest of 10 %, rounded
+ *   up, and a margin of its own:
+ *   - **hit tests:** 1, or the most that the count rose above its median in
+ *     the 16 CI runs of the same core, at `053daa8`, `6b67651` and
+ *     `cb69c83`, if that is more. Each comment gives that most after the
+ *     median, where it differs;
+ *   - **geometry measurements, layouts and style recalculations:** 1;
+ *   - **computed-style reads:** 30, because each ceiling on geometry
+ *     measurements admits one more measurement, which makes 26
+ *     computed-style reads on the article.
  */
 const budgetScenarios: readonly Scenario[] = [
   {
@@ -164,7 +169,7 @@ const budgetScenarios: readonly Scenario[] = [
     // 7.05 ms; 5, 23, 130, 1 and 1.
     limits: {
       limit: 15,
-      ceilings: { measurements: 6, hitTests: 53, styleReads: 160, layouts: 2, styleRecalcs: 2 },
+      ceilings: { measurements: 6, hitTests: 26, styleReads: 160, layouts: 2, styleRecalcs: 2 },
     },
   },
   {
@@ -175,7 +180,7 @@ const budgetScenarios: readonly Scenario[] = [
     // 5.29 ms; 0, 230, 0, 0 and 0.
     limits: {
       limit: 11,
-      ceilings: { measurements: 1, hitTests: 260, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+      ceilings: { measurements: 1, hitTests: 253, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
   {
@@ -184,10 +189,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 3,
     during: read,
     after: async (page) => expect(await stoppedBy(page), 'why the clock stopped').toBeNull(),
-    // 6.80 ms; 0, 126, 0, 0 and 0.
+    // 6.80 ms; 0, 126 (up to 152), 0, 0 and 0.
     limits: {
       limit: 14,
-      ceilings: { measurements: 1, hitTests: 156, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+      ceilings: { measurements: 1, hitTests: 152, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
   {
@@ -195,7 +200,7 @@ const budgetScenarios: readonly Scenario[] = [
     url: '/article.html',
     runs: 5,
     during: fling,
-    // 22.53 ms; 0, 352, 0, 0 and 0.
+    // 22.53 ms; 0, 352 (up to 355), 0, 0 and 0.
     limits: {
       limit: 46,
       ceilings: { measurements: 1, hitTests: 388, styleReads: 30, layouts: 1, styleRecalcs: 1 },
@@ -210,7 +215,7 @@ const budgetScenarios: readonly Scenario[] = [
     // 13.15 ms; 9, 130, 154, 1 and 64.
     limits: {
       limit: 27,
-      ceilings: { measurements: 10, hitTests: 160, styleReads: 184, layouts: 2, styleRecalcs: 71 },
+      ceilings: { measurements: 10, hitTests: 143, styleReads: 184, layouts: 2, styleRecalcs: 71 },
     },
   },
   {
@@ -228,7 +233,7 @@ const budgetScenarios: readonly Scenario[] = [
     // 0.55 ms; 0, 0, 0, 0 and 0.
     limits: {
       limit: 2,
-      ceilings: { measurements: 1, hitTests: 30, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+      ceilings: { measurements: 1, hitTests: 1, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
 ]
