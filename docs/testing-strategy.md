@@ -79,6 +79,11 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the scenarios that have no row;
   - the printout fails, and says why below the table, when a scenario has no row or exceeds a limit or a ceiling.
 - **The workflows** (`tests/workflows/caches.test.ts`): no job that holds `id-token: write` or `contents: write`, by its own permissions, the workflow's, or none set at all, has a step that can restore a cache (`docs/security.md`, *CI and release*).
+- **The READMEs' CDN snippets** (`tests/e2e/snippets.ts`):
+  - a code block is found whether it is fenced with backticks or tildes, has words after its language, or is indented in a list;
+  - a script tag is a CDN tag when its `src` names another host than the site's, also without `integrity`, and an HTML parser reads it as a browser does, in capitals and with any quotes;
+  - a CDN tag loads an exact version from unpkg or jsDelivr, with `crossorigin="anonymous"` and one well-formed SHA-384 hash, which a placeholder such as `sha384-…` is not: Chromium runs a script with a hash it cannot parse as if it had none;
+  - a file has the same hash on both CDNs, and no other file has it. The test cannot hash the released files, because the build changes after the release that the README pins.
 
 ## Component tests (jsdom)
 
