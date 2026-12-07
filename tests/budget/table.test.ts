@@ -106,7 +106,7 @@ describe('row', () => {
 })
 
 describe('loosened', () => {
-  it('multiplies the time limit and every ceiling by the factor', () => {
+  it('multiplies the time limit and the ceilings of hit tests and style recalculations by the factor, and keeps the other ceilings', () => {
     const ceilings = counted({
       measurements: 1,
       hitTests: 156,
@@ -117,10 +117,10 @@ describe('loosened', () => {
     expect(loosened({ limit: 14, ceilings }, 2)).toEqual({
       limit: 28,
       ceilings: counted({
-        measurements: 2,
+        measurements: 1,
         hitTests: 312,
-        styleReads: 60,
-        layouts: 2,
+        styleReads: 30,
+        layouts: 1,
         styleRecalcs: 142,
       }),
     })

@@ -47,20 +47,28 @@ export const medianCaption = (runs: number) =>
  * The counts of what the core does over one run's span, counted in a run
  * with the library that is not timed, in the order the tables print them.
  * Unlike time, the counts hardly depend on how busy the machine is. Each has
- * its column's heading, and what the test's log calls it. The other lists of
- * counts derive from this one.
+ * its column's heading, what the test's log calls it, and whether timers
+ * and frames decide it, so that it differs on a machine other than CI's
+ * runners (localFactor). The other lists of counts derive from this one.
  */
 export const countKinds = {
   /** Geometry measurements: the batch of layout reads (docs/algorithm.md, Geometry). */
-  measurements: { heading: 'Measurements', words: 'geometry measurements' },
-  /** Hit tests: the covered-text check's calls of `document.elementFromPoint`. */
-  hitTests: { heading: 'Hit tests', words: 'hit tests' },
+  measurements: { heading: 'Measurements', words: 'geometry measurements', timed: false },
+  /**
+   * Hit tests: the covered-text check's calls of `document.elementFromPoint`.
+   * The check's timer and the ends of scrolls decide how many checks fall in
+   * a span.
+   */
+  hitTests: { heading: 'Hit tests', words: 'hit tests', timed: true },
   /** Computed-style reads: the core's calls of `getComputedStyle`. */
-  styleReads: { heading: 'Style reads', words: 'computed-style reads' },
+  styleReads: { heading: 'Style reads', words: 'computed-style reads', timed: false },
   /** Layouts of the page, from CDP's `LayoutCount`. */
-  layouts: { heading: 'Layouts', words: 'layouts' },
-  /** Style recalculations of the page, from CDP's `RecalcStyleCount`. */
-  styleRecalcs: { heading: 'Style recalcs', words: 'style recalculations' },
+  layouts: { heading: 'Layouts', words: 'layouts', timed: false },
+  /**
+   * Style recalculations of the page, from CDP's `RecalcStyleCount`. The
+   * frames of the carousel's transitions decide how many there are.
+   */
+  styleRecalcs: { heading: 'Style recalcs', words: 'style recalculations', timed: true },
 } as const
 
 /** A count's name. */
@@ -105,13 +113,15 @@ export interface Limits {
 }
 
 /**
- * What the limits and ceilings are multiplied by on a machine other than
- * CI's runners, which they were set from. Its timers, frames and processor
- * differ, and with them the times and the counts that timers and frames
- * decide. Twice the bounds holds an unchanged core there, and still fails a
- * core that does many times the work, as a regression of the kind #46 and
- * #53 removed does. docs/testing-strategy.md (Budgets, Outside CI) gives the
- * figures on a Mac and on CI.
+ * What the time limits, and the ceilings of the counts that timers and
+ * frames decide, are multiplied by on a machine other than CI's runners,
+ * which they were set from. Its timers, frames and processor differ, and
+ * with them the times and those counts. Twice them holds an unchanged core
+ * there. The other counts, the geometry measurements, computed-style reads
+ * and layouts, come out the same on a Mac as on CI, so their ceilings apply
+ * as they are everywhere: doubled, they would let a core that measures the
+ * geometry twice as often pass, which the doubled time limit can miss.
+ * docs/testing-strategy.md (Budgets, Outside CI) gives the figures.
  */
 export const localFactor = 2
 
@@ -127,15 +137,16 @@ export const onRunner = (env: Readonly<Record<string, string | undefined>>) =>
 
 /**
  * Limits made looser by a factor, for a machine that is not one of CI's
- * runners (localFactor).
+ * runners (localFactor): the time limit, and the ceilings of the counts that
+ * timers and frames decide. The other ceilings stay as they are.
  *
  * @param limits - A scenario's limits.
- * @param factor - What the limit and every ceiling are multiplied by.
+ * @param factor - What the time limit and those ceilings are multiplied by.
  * @returns The looser limits.
  */
 export const loosened = ({ limit, ceilings }: Limits, factor: number): Limits => ({
   limit: limit * factor,
-  ceilings: countsOf((name) => ceilings[name] * factor),
+  ceilings: countsOf((name) => (countKinds[name].timed ? ceilings[name] * factor : ceilings[name])),
 })
 
 /** One scenario's row in the table. */

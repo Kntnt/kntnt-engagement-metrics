@@ -47,7 +47,8 @@ import {
  * budget is a requirement: a scenario that exceeds a limit or a ceiling
  * fails, and the agent stops and raises it with the maintainer, with the
  * figures. Do not optimise on the side, and do not raise a limit or a
- * ceiling. Outside CI, the limits and ceilings are loosened (localFactor).
+ * ceiling. Outside CI, the time limits and the ceilings of the counts that
+ * timers and frames decide are loosened (localFactor).
  */
 
 /** A scenario (docs/testing-strategy.md, Budgets). */

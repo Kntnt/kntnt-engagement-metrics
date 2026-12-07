@@ -1,7 +1,22 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter'
-import { caption, localFactor, onRunner, type Row, rowAnnotation, table } from './table.js'
+import {
+  caption,
+  countKinds,
+  countNames,
+  localFactor,
+  onRunner,
+  type Row,
+  rowAnnotation,
+  table,
+} from './table.js'
+
+/** The counts whose ceilings are loosened outside CI, in words. */
+const loosenedCounts = countNames
+  .filter((name) => countKinds[name].timed)
+  .map((name) => countKinds[name].words)
+  .join(' and ')
 
 /**
  * Gathers the row that each scenario in cpu.spec.ts records, and prints them
@@ -27,7 +42,7 @@ export default class CpuReporter implements Reporter {
     // Said, so that nobody takes this machine's bounds for CI's.
     const local = onRunner(process.env)
       ? ''
-      : `Outside CI, the limits and ceilings are ${localFactor} times CI's (docs/testing-strategy.md, Budgets).\n\n`
+      : `Outside CI, the time limits and the ceilings of ${loosenedCounts} are ${localFactor} times CI's (docs/testing-strategy.md, Budgets).\n\n`
     console.log(`\n${caption}\n\n${table(this.#rows)}\n\n${local}`)
     const path = process.env.CPU_RESULTS
     if (!path) return
