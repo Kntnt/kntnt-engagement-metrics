@@ -54,6 +54,12 @@ jobs:
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    # A called workflow gets no more than its caller grants, and ci.yml's
+    # security jobs upload their findings to code scanning. Without this,
+    # the release workflow would not start.
+    permissions:
+      contents: read # check out the code
+      security-events: write # ci.yml's codeql, zizmor and osv-scanner jobs
 
   publish:
     name: Publish
