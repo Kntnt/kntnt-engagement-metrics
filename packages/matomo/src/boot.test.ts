@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
 import type { Report } from '@kntnt/engagement-metrics'
 import { boot } from './boot.js'
+import { takeCaught } from './warn.js'
 
 // The add-on's script-tag file runs boot(). It needs nothing from the
 // core's namespace: it listens for the core's DOM events on document
@@ -164,6 +165,34 @@ describe('boot', () => {
       ['trackEvent', 'Reading', 'read 10s', 'An article'],
       ['trackEvent', 'Reading', 'read 30s', 'An article'],
     ])
+  })
+
+  it('warns once of an error it did not foresee, and raises nothing in the page', () => {
+    const errors: unknown[] = []
+    const caught = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', caught)
+    run()
+    // An event without a report, whose type throws when it is read, as the
+    // add-on reads it to name the event in its warning. It stands for any
+    // error that the add-on did not foresee.
+    const broken = new Error('a type that cannot be read')
+    for (let i = 0; i < 2; i++) {
+      const event = new CustomEvent('kntnt-engagement-metrics:milestone', { detail: null })
+      Object.defineProperty(event, 'type', {
+        get() {
+          throw broken
+        },
+      })
+      document.dispatchEvent(event)
+    }
+    window.removeEventListener('error', caught)
+    expect(errors).toEqual([])
+    expect(warn.mock.calls).toEqual([
+      ['Kntnt Engagement Metrics Matomo add-on: unexpected error:', broken],
+    ])
+    // Taken here, so that the check after each test, which fails a test
+    // whose guard caught an error, passes this one, which expects it.
+    expect(takeCaught()).toBe(true)
   })
 
   it('stops listening when torn down', () => {

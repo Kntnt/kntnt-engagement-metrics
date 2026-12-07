@@ -16,10 +16,11 @@ export function warn(message: string, ...details: unknown[]): void {
 let caught = false
 
 /**
- * Wraps a function that the browser calls into the add-on, as when its
- * script-tag file runs. An error that the add-on did not foresee then never
- * reaches the page. It is warned of once. The tests fail on that warning,
- * so that the guard hides no fault of the add-on's own.
+ * Wraps a function that the browser calls into the add-on: its script-tag
+ * file as it runs, and its event listeners. An error that the add-on did
+ * not foresee then never reaches the page. It is warned of once, because
+ * the same fault would otherwise warn on every report. The tests fail on
+ * that warning, so that the guard hides no fault of the add-on's own.
  *
  * @param run - The function.
  * @returns The function, which returns nothing if it fails.
