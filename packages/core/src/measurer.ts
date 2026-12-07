@@ -64,8 +64,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // can cancel the wait.
   let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
-  // The page's frame whose size the observer watches, if any.
+  // The page's frame whose size the observer watches, if any, and the text
+  // root, which it watches on its own account.
   let watchedFrame: Element | undefined
+  let watchedRoot: Element | undefined
   let presence: Presence | undefined
   let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
@@ -216,7 +218,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const fire = () => {
     due = Infinity
     const now = performance.now()
-    if (now >= rescanAt) rescan()
+    // A rescan due while the page is hidden waits until it is shown, as the
+    // core does no work then: the timer may still fire to end a scroll, and
+    // showing the page sets it for the rescan.
+    if (now >= rescanAt && shown()) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
   }
@@ -227,13 +232,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * text, re-measures the frame's box, which the reading zone ends at
    * (ADR-0016). A frame is observed only when it is new: observing an
    * element again reports its size again, which would measure again without
-   * end.
+   * end. A former frame is no longer observed: it holds none of the text,
+   * and each change in its size would measure all of it for nothing. The
+   * text root, which a frame may be, is observed on its own account. The
+   * document never is the frame, and nor is a text element, for the frame
+   * lies around the text.
    */
   const follow = () => {
     const node = view.frame?.node
-    if (!node || node === watchedFrame) return
+    if (node === watchedFrame) return
+    if (watchedFrame && watchedFrame !== watchedRoot) observer?.unobserve(watchedFrame)
     watchedFrame = node
-    observer?.observe(node)
+    if (node) observer?.observe(node)
   }
 
   /**
@@ -247,6 +257,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
+    watchedRoot = root
     watchedFrame = undefined
     follow()
     mutations?.disconnect()
@@ -364,7 +375,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Measured before watching, which watches the frame it finds.
     view = measure(texts)
     watch(root)
-    document.fonts?.ready.then(() => update(remeasure))
+    // Fonts that load may move the text, so it is measured again when they
+    // have loaded, by this page view only. While fonts load, fonts.ready is
+    // one promise, and each page view that a reset() ends meanwhile would
+    // otherwise measure the one running then once more.
+    const running = controller
+    document.fonts?.ready.then(() => controller === running && update(remeasure))
     covered = []
     checked = -Infinity
     rescanAt = Infinity
@@ -381,13 +397,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     controller = undefined
     due = Infinity
     // Last, so that a receiver of the summary still finds the text. The
-    // measurer then lets go of the text and the frame, which a page may
-    // remove, as a single-page app removes a view: kept here, they could not
-    // be freed, and a script that comes later could read them. The figures
-    // stay, as summed at the last settle, until start() finds the text
-    // again.
+    // measurer then lets go of the text, its root and the frame, which a
+    // page may remove, as a single-page app removes a view: kept here, they
+    // could not be freed, and a script that comes later could read them.
+    // The figures stay, as summed at the last settle, until start() finds
+    // the text again.
     clock.texts.length = 0
-    view.frame = watchedFrame = undefined
+    view.frame = watchedFrame = watchedRoot = undefined
   }
 
   /**
@@ -455,10 +471,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       covered: frozen(covered),
       // Text removed from the page is left out, so that a script that comes
       // later cannot read it here. Its credit stays until a rescan, as it
-      // may be attached again, as a tab panel is.
+      // may be attached again, as a tab panel is. Only text in the page's
+      // own document tree is kept: text moved into another document, as an
+      // app may keep a view off the page, or into a shadow root is still
+      // connected, and would hand out the document or the root it is in.
       text: freeze(
         clock.texts
-          .filter(({ node }) => node.isConnected)
+          .filter(({ node }) => document.contains(node))
           .map(({ node, letters, top, height, credited }) =>
             freeze({
               node,

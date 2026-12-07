@@ -21,6 +21,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - defaults;
   - parsing every `data-` attribute (numbers, space-separated lists, booleans, `data-start="manual"`);
   - every invalid value gives one warning and keeps its default, or the current value in `configure()`;
+  - a milestone list with a hole is invalid, and each item of a list is read once, so that the list kept is the list checked;
   - milestone lists are sorted and de-duplicated;
   - nothing throws.
 - **`letters`:**
@@ -56,7 +57,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - each milestone once per page view;
   - a summary is due only from 1 whole second, and `addedReadingTime` adds up to `floor(readingTime)` over any number of hides;
   - `reset()` re-arms everything;
-  - a throwing receiver neither stops the others nor the DOM event.
+  - a throwing receiver neither stops the others nor the DOM event;
+  - each report reaches each receiver registered when it is emitted once, also one that subscribes again during it; a receiver subscribed during a report gets the next one, and one unsubscribed during it is skipped.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **`sight`:**
   - a box is in sight when more than half of its width shows inside the window and the boxes around it that clip it sideways, or when it is wider than its space and fills more than half of it, or when it has no width;
@@ -112,6 +114,7 @@ Only what needs a DOM but no layout:
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
+- `inspect()` leaves out text removed from the page, and text moved into another document or into a shadow root, where it is still connected;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
@@ -180,6 +183,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Carousel that changes its slides by itself, with a transition of 500 ms | No measurement; the first slide still counts |
 | `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
+| `article.html` with `overflow-x: hidden` on `<html>`, on `<body>` or on both, or with `overflow-y: scroll` on `<html>` | No frame: at the top the zone is as without them; two screens down it is the usual band, the clock runs, and the text there is credited |
+| `article.html` scrolled in `<body>`, with the window locked | No frame: all the text counts and the zone is the whole window; idle, only the text in the window is credited, and the text that scrolling inside `<body>` brings in earns nothing until the next measurement |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | App shell, idle for 3 minutes | All the text counts; the reading ratio and scroll depth stay below 0.25, with no reading ratio or scroll depth milestone |
 | Fold inside the page's frame, in an app shell and in a smooth-scroll wrapper | It counts no letters, and every other text element counts all its letters |
@@ -192,11 +197,14 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with a header 60 px high and a bottom bar 56 px high inside the window | The zone is the frame's box; no covered strip; the text under the bars, also text scrolled under the header, earns nothing; once the text in the frame is credited, 2 idle minutes make no hit test |
 | App shell, its frame scrolled to each whole pixel from 0 to 200 and measured again | No covered strip at the frame's bottom edge, where a strip thinner than a pixel lies above the bottom bar |
 | App shell whose bottom bar collapses after load, and shows again | The zone reaches the frame's new bottom edge, and the text the bar hid is credited; shown again, the bar ends the zone again |
+| App shell whose article the page moves into a new frame | The former frame's changes in size measure nothing; the new frame's are followed; a text root that was the frame is still observed |
 | Frame that is not fixed, in a window that scrolls | The zone moves with the frame as the window scrolls, without a new measurement |
 | App shell with a heading at `top: -9999px`, above the top of the frame's content | The heading has no letters and no covered strip; the rest counts, and idling credits it, as without the heading |
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
+| Text added with `data-observe` just before the visitor scrolls and hides the page, in a browser without `scrollend` | Nothing is measured while the page is hidden, though the timer ends the scroll after the rescan is due; shown again, the text is found |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
+| `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
