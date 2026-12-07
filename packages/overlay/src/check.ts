@@ -103,9 +103,26 @@ export function check(measurer: Measurer): HTMLElement {
  * reader copies it.
  */
 function record(result: Result, measurer: Measurer): string {
-  const { URL: url, title } = document
+  const { title } = document
   const { config } = measurer.inspect()
-  return JSON.stringify({ url, title, ...result, config }, null, 2)
+  return JSON.stringify({ url: address(), title, ...result, config }, null, 2)
+}
+
+/**
+ * The page's address without its query, its fragment and any user name or
+ * password. They tell nothing about the page, but a link to it may carry
+ * what is the reader's own, such as an invitation or a newsletter's ID for
+ * its recipient, and the rough check asks readers to paste the JSON in
+ * public. Cut from a URL object rather than built from `location.origin`,
+ * which is `"null"` on a page opened from a file.
+ */
+function address(): string {
+  const url = new URL(document.URL)
+  url.username = ''
+  url.password = ''
+  url.search = ''
+  url.hash = ''
+  return url.href
 }
 
 /** The result of a check that started at `start` and stopped at `time` with `metrics`. */

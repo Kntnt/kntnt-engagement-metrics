@@ -63,7 +63,7 @@ Check mode shows only a small start and stop button. It is for timing your own r
 2. Read as you normally would.
 3. Press **Stop** when you are done. The overlay shows the time that passed, and how much the reading time, reading ratio and scroll depth changed between start and stop. The reading ratio and scroll depth fall when hidden text opens, so their change can be negative.
 
-It also offers the result as JSON to copy, with the page's address, its title and the settings. Nothing is sent anywhere.
+It also offers the result as JSON to copy, with the page's address without its query and fragment, its title and the settings. Nothing is sent anywhere.
 
 ## License
 
