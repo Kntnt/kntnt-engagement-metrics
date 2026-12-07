@@ -38,12 +38,19 @@ case "$mode" in
     ;;
 esac
 
-# One finding per line: grade, path, line, rule and the first line of the
-# message, separated by tabs. CodeQL keeps its rules in tool.extensions and
-# the others in tool.driver, so both are searched. osv-scanner gives absolute
-# file: URIs, so paths are made relative to the checkout, as annotations
-# need them.
+# One finding per line: grade, the finding as a row of the summary's table,
+# path, line, rule and the first line of the message, separated by tabs.
+# CodeQL keeps its rules in tool.extensions and the others in tool.driver,
+# so both are searched. osv-scanner gives absolute file: URIs, so paths are
+# made relative to the checkout, as annotations need them.
 findings=$(jq -r --arg root "${GITHUB_WORKSPACE:-$PWD}" '
+  # Text that Markdown shows as it is, in one cell of a table. A pull
+  # request controls the paths and what a message quotes, which could
+  # otherwise add a link, emphasis, a code span, HTML or a cell. CommonMark
+  # shows an ASCII punctuation character with a backslash before it as the
+  # character itself, and GitHub ends no cell at such a |. A tab or a line
+  # break, which would end the row, becomes a space.
+  def markdown: gsub("[\t\n\r]"; " ") | gsub("(?<c>[!-/:-@\\[-`{-~])"; "\\\(.c)");
   .runs[]
   | ([.tool.driver.rules[]?] + [.tool.extensions[]?.rules[]?]) as $rules
   | .results[]?
@@ -70,7 +77,14 @@ findings=$(jq -r --arg root "${GITHUB_WORKSPACE:-$PWD}" '
       $id,
       ($result.message.text // "" | split("\n")[0] | gsub("\t"; " "))
     ]
-  | @tsv
+  | . as [$severity, $path, $line, $rule, $message]
+  # The row goes in as it is, because @tsv would double its backslashes, and
+  # it holds no tab or line break. It comes second, where it cannot shift:
+  # read takes the two tabs around an empty field for one, and neither the
+  # grade nor the row is ever empty.
+  | ([$severity] | @tsv) + "\t"
+    + "| \([$severity, "\($path):\($line)", $rule, $message] | map(markdown) | join(" | ")) |"
+    + "\t" + ([$path, $line, $rule, $message] | @tsv)
 ' "$@")
 
 # The high and critical findings, which SECURITY_FINDINGS decides about,
@@ -109,7 +123,7 @@ escape_property() {
 annotate() {
   local level=$1 severity path line rule message
   [ -n "$2" ] || return 0
-  while IFS=$'\t' read -r severity path line rule message; do
+  while IFS=$'\t' read -r severity _ path line rule message; do
     printf '::%s file=%s,line=%s,title=%s::%s\n' "$level" \
       "$(escape_property "$path")" "$(escape_property "$line")" \
       "$(escape_property "$tool ($severity)")" \
@@ -123,14 +137,15 @@ annotate() {
 annotate "$level" "$major"
 annotate warning "$minor"
 
-# Writes a list of findings as a table in Markdown.
+# Writes a list of findings as a table in Markdown, from the rows that jq
+# escaped (above).
 table() {
-  local severity path line rule message
+  local row
   [ -n "$1" ] || return 0
   echo "| Severity | Place | Rule | Message |"
   echo "|---|---|---|---|"
-  while IFS=$'\t' read -r severity path line rule message; do
-    echo "| $severity | \`$path:$line\` | \`$rule\` | ${message//|/\\|} |"
+  while IFS=$'\t' read -r _ row _; do
+    printf '%s\n' "$row"
   done <<< "$1"
   echo
 }

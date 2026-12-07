@@ -90,7 +90,16 @@ function loadedIds(page: Page): string[] {
   if (isObject(containers)) {
     for (const container of Object.values(containers)) {
       const destinations = own(container, 'destinations')
-      if (Array.isArray(destinations)) ids.push(...destinations.filter(isMeasurementId))
+      // Only the list's own items: filter() reads a hole's index through
+      // the prototype chain, where a prototype pollution bug could have put
+      // an ID.
+      if (Array.isArray(destinations)) {
+        ids.push(
+          ...destinations.filter(
+            (id, index) => Object.hasOwn?.(destinations, index) && isMeasurementId(id),
+          ),
+        )
+      }
     }
   }
   const manager = own(page, 'google_tag_manager')
@@ -114,14 +123,18 @@ export function createSender(measurementIds: readonly string[] = []): (event: Gt
     warned.add(problem)
   }
   // Checked, because a call from plain JavaScript may pass one ID as a
-  // string, whose letters would each become an ID.
-  const configured =
-    Array.isArray(measurementIds) && measurementIds.every((id) => typeof id === 'string')
-      ? measurementIds
-      : []
-  if (configured !== measurementIds) {
-    warn('measurementIds must be a list of strings; using the IDs on the page instead')
-  }
+  // string, whose letters would each become an ID. Only the list's own
+  // items are copied, once, and the copy is what is checked and sent to.
+  // A hole, as in ['G-A', , 'G-B'], is then undefined, which fails the
+  // check: every() would skip it and send_to would hold undefined, and a
+  // spread would read its index from a prototype, where a script or a
+  // prototype pollution bug could have put an ID the site never gave.
+  const copy = Array.isArray(measurementIds)
+    ? Array.from({ length: measurementIds.length }, (_, index) => own(measurementIds, `${index}`))
+    : undefined
+  const valid = !!copy?.every((id) => typeof id === 'string')
+  const configured = valid ? (copy as string[]) : []
+  if (!valid) warn('measurementIds must be a list of strings; using the IDs on the page instead')
   return (event) => {
     try {
       const page = window as unknown as Page
