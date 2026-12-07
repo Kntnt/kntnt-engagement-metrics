@@ -14,24 +14,30 @@ const metricNames: readonly string[] = [
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
-/** Whether `value` is a number that is neither NaN nor infinite. */
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value)
+/**
+ * Whether `value` is a number from 0 to `max`, which leaves out NaN, and
+ * infinity for a finite `max`.
+ */
+const isUpTo = (value: unknown, max: number): value is number =>
+  typeof value === 'number' && value >= 0 && value <= max
 
 /**
  * Whether `value` is a whole number of at least 1, as a milestone and the
  * seconds a summary adds are. Safe integers only, so that a huge number,
  * which is whole in JavaScript, is not taken for one.
  */
-const isCount = (value: unknown): value is number =>
+const isPositiveInteger = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 1
 
-/** The metrics in `value`, if each is a finite number. */
+/**
+ * The metrics in `value`, if each lies in its range in docs/api-contracts.md:
+ * a finite reading time of at least 0 seconds, and shares from 0 to 1.
+ */
 function metricsOf(value: unknown): Metrics | undefined {
   if (!isObject(value)) return undefined
   const { readingTime, readingRatio, scrollDepth } = value
-  if (!isFiniteNumber(readingTime) || !isFiniteNumber(readingRatio)) return undefined
-  if (!isFiniteNumber(scrollDepth)) return undefined
+  if (!isUpTo(readingTime, Number.MAX_VALUE)) return undefined
+  if (!isUpTo(readingRatio, 1) || !isUpTo(scrollDepth, 1)) return undefined
   return Object.freeze({ readingTime, readingRatio, scrollDepth })
 }
 
@@ -43,13 +49,13 @@ function reportOf(detail: unknown): Report | undefined {
   if (!metrics) return undefined
   if (type === 'summary') {
     const { addedReadingTime } = detail
-    return isCount(addedReadingTime)
+    return isPositiveInteger(addedReadingTime)
       ? Object.freeze({ type, addedReadingTime, metrics })
       : undefined
   }
   if (type !== 'milestone') return undefined
   const { metric, value } = detail
-  if (typeof metric !== 'string' || !metricNames.includes(metric) || !isCount(value)) {
+  if (typeof metric !== 'string' || !metricNames.includes(metric) || !isPositiveInteger(value)) {
     return undefined
   }
   // A share's milestones are percentages, at most 100, as the core's

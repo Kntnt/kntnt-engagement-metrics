@@ -76,10 +76,12 @@ const isZone = (value: unknown): boolean => {
 /**
  * An object's own value for `key`, never one it inherits. A plain object and
  * a script tag's dataset both inherit from Object.prototype, where a script,
- * or a bug in a parser on the page, may have put a setting's name.
+ * or a bug in a parser on the page, may have put a setting's name. A browser
+ * without Object.hasOwn, which is younger than the APIs the core needs to
+ * start, gets no value and raises nothing (ADR-0005): it never measures.
  */
 const own = (object: object | null | undefined, key: string): unknown =>
-  object != null && Object.hasOwn(object, key)
+  object != null && Object.hasOwn?.(object, key)
     ? (object as Record<string, unknown>)[key]
     : undefined
 

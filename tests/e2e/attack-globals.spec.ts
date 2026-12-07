@@ -1,5 +1,6 @@
-import { core, matomoEvents, openAttacked, stubMatomo } from './attack.js'
+import { core, matomoEvents, openAttacked } from './attack.js'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { stubMatomo } from './helpers.js'
 import { expect, type Page, test } from './test.js'
 
 // Hostile analytics globals (docs/security.md, *Against whom*, 4): `gtag`,

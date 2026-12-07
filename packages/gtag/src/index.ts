@@ -1,6 +1,6 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
 import { gtagEvent } from './send.js'
-import { createSender } from './tool.js'
+import { createSender, own } from './tool.js'
 
 /** Settings for the GA4 add-on. */
 export interface GtagOptions {
@@ -27,11 +27,9 @@ export interface GtagOptions {
  * measurer.start()
  */
 export function registerGtag(measurer: Measurer, options: GtagOptions = {}): () => void {
-  // Only the options' own property: a plain object inherits from
+  // Only the options' own IDs: a plain object inherits from
   // Object.prototype, where a prototype pollution bug elsewhere on the page
-  // could set the IDs.
-  const send = createSender(
-    Object.hasOwn(options, 'measurementIds') ? options.measurementIds : undefined,
-  )
+  // could set them.
+  const send = createSender(own(options, 'measurementIds') as string[] | undefined)
   return measurer.subscribe((report) => send(gtagEvent(report)))
 }

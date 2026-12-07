@@ -1,4 +1,4 @@
-import { connect } from './connect.js'
+import { connect, listening } from './connect.js'
 import { listen } from './dom.js'
 import { reportIn } from './report.js'
 import { guard, warn } from './warn.js'
@@ -37,12 +37,8 @@ export function boot(): () => void {
       if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
       ignored = true
     })
-    for (const type of types) {
-      // once: false is said, not left out: the browser reads a member that
-      // is left out from Object.prototype, where a once: true would remove
-      // the listener after its first report.
-      listen(type, receive, { once: false, signal: controller.signal })
-    }
+    const options = listening(controller.signal)
+    for (const type of types) listen(type, receive, options)
     return () => controller.abort()
   })
 }

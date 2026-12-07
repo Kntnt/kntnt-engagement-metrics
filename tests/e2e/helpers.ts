@@ -390,3 +390,19 @@ export const countMeasurements = (page: Page) =>
 /** The measurements counted since countMeasurements(). */
 export const measurements = (page: Page) =>
   page.evaluate(() => (window as unknown as Measurements).measurements)
+
+/**
+ * Stubs Matomo loaded and ready, before the page's scripts run, with only
+ * what the Matomo add-on reads: `_paq` runs each command pushed to it,
+ * recorded in `window.matomoCommands`, and Matomo has applied its settings
+ * and has an async tracker. matomo.spec.ts has the other setups.
+ */
+export async function stubMatomo(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const page = window as unknown as Record<string, unknown>
+    const commands: unknown[][] = []
+    page.matomoCommands = commands
+    page._paq = { push: (...pushed: unknown[][]) => commands.push(...pushed) }
+    page.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
+  })
+}

@@ -58,6 +58,31 @@ button {
 `
 
 /**
+ * An object's own value for `key`, never one it inherits. The options and a
+ * script tag's dataset inherit from Object.prototype, where a script could
+ * have put a mode or a hotkey. A browser without Object.hasOwn, which the
+ * core never measures in, gets nothing and raises nothing (ADR-0005).
+ *
+ * @param object - The options or the dataset.
+ * @param key - The name to read.
+ * @returns The value, or undefined if the object has none of its own.
+ */
+export const own = <T extends object, K extends keyof T>(object: T, key: K): T[K] | undefined =>
+  Object.hasOwn?.(object, key) ? object[key] : undefined
+
+/**
+ * The options of the overlay's listeners, which `signal` removes. They have
+ * no prototype, because the browser reads a member that is left out from
+ * Object.prototype, where a once: true would remove a listener after its
+ * first event.
+ *
+ * @param signal - Removes the listeners.
+ * @returns The options to listen with.
+ */
+export const listening = (signal: AbortSignal) =>
+  ({ __proto__: null, signal }) as AddEventListenerOptions
+
+/**
  * Shows the measurement of `measurer` on the page. A developer tool: never
  * load it in production.
  *
@@ -71,17 +96,15 @@ button {
  * measurer.start()
  */
 export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}): Overlay {
-  // Only the options' own values: a plain object inherits from
-  // Object.prototype, where a script could have put a mode or a hotkey.
-  const own = <K extends keyof OverlayOptions>(key: K) =>
-    Object.hasOwn(options, key) ? options[key] : undefined
-  const mode = modeOf(own('mode'))
-  const hotkey = own('hotkey') || 'KeyD'
+  const mode = modeOf(own(options, 'mode'))
+  const hotkey = own(options, 'hotkey') || 'KeyD'
   const controller = new AbortController()
   const host = callDocument('createElement', tag)
   // Closed, so that the page's scripts cannot reach into the overlay, and
-  // the page's styles cannot change it.
-  const root = host.attachShadow({ mode: 'closed' })
+  // the page's styles cannot change it. The options have no prototype: the
+  // browser reads a member that is left out from Object.prototype, where a
+  // serializable or clonable true would show the closed root outside it.
+  const root = host.attachShadow({ __proto__: null, mode: 'closed' } as ShadowRootInit)
   let live: Live | undefined
   if (mode === 'check') {
     adopt(root, style + checkStyle)
@@ -91,10 +114,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
     adopt(root, style + inspectStyle)
     root.append(...live.nodes)
   }
-  // Hiding keeps the overlay's state, so a running check goes on. once:
-  // false is said, not left out: the browser reads a member that is left out
-  // from Object.prototype, where a once: true would remove the listener after
-  // the first key pressed.
+  // Hiding keeps the overlay's state, so a running check goes on.
   callDocument(
     'addEventListener',
     'keydown',
@@ -107,7 +127,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
       if (host.hidden) live?.close()
       else live?.open()
     }),
-    { once: false, signal: controller.signal },
+    listening(controller.signal),
   )
   ;(fromDocument('body') ?? fromDocument('documentElement')).append(host)
   // Opened once in the page, where the layer can find its place.

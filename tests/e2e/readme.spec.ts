@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Config, Inspection } from '../../packages/core/src/types.js'
 import { ga4Events, stubGa4 } from './ga4.js'
-import { open, scrollTo, setVisibility, viewport } from './helpers.js'
+import { open, scrollTo, setVisibility, stubMatomo, viewport } from './helpers.js'
 import { type Block, blocks, cdnFile, cdnProblems, cdnTags } from './snippets.js'
 import { expect, type Page, test } from './test.js'
 
@@ -206,11 +206,9 @@ interface Recorded {
  */
 async function stubTools(page: Page): Promise<void> {
   await stubGa4(page, 'gtag')
+  await stubMatomo(page)
   await page.addInitScript(() => {
     const page = window as unknown as Recorded & Record<string, unknown>
-    page.matomoCommands = []
-    page._paq = { push: (...pushed: unknown[][]) => page.matomoCommands.push(...pushed) }
-    page.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
     page.plausibleCalls = []
     page.plausible = (...call: unknown[]) => page.plausibleCalls.push(call)
     page.events = []

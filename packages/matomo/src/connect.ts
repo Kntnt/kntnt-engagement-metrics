@@ -5,6 +5,18 @@ import { findMatomo } from './tool.js'
 import { guard } from './warn.js'
 
 /**
+ * The options of the add-on's listeners, which `signal` removes. They have
+ * no prototype, because the browser reads a member that is left out from
+ * Object.prototype, where a once: true would remove each listener after its
+ * first event.
+ *
+ * @param signal - Removes the listeners.
+ * @returns The options to listen with.
+ */
+export const listening = (signal: AbortSignal) =>
+  ({ __proto__: null, signal }) as AddEventListenerOptions
+
+/**
  * Starts sending reports to the page's Matomo. Both entry points share it:
  * registerMatomo() receives the reports through `subscribe()`, and the
  * script-tag file through the core's DOM events.
@@ -16,10 +28,7 @@ import { guard } from './warn.js'
 export function connect(subscribe: (receiver: (report: Report) => void) => () => void): () => void {
   const sender = createSender(findMatomo())
   const controller = new AbortController()
-  // once: false is said, not left out: the browser reads a member that is
-  // left out from Object.prototype, where a once: true would remove each
-  // listener after its first event.
-  const options = { once: false, signal: controller.signal }
+  const options = listening(controller.signal)
   // A hidden page may never be shown again, so what waits goes now if
   // Matomo has become ready without a later report to carry it. The
   // listeners are guarded, so that no error reaches the page from them.

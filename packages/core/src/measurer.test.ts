@@ -5,6 +5,7 @@ import type { Config, Measurer } from './types.js'
 // jsdom has no layout, so these tests cover only the wiring. Everything that
 // depends on positions is tested in Playwright (docs/testing-strategy.md).
 
+/** Observes as a browser's observer does: until it is disconnected, which forgets every target. */
 class FakeResizeObserver {
   static latest: FakeResizeObserver | undefined
   readonly observed: Element[] = []
@@ -17,6 +18,7 @@ class FakeResizeObserver {
   }
   disconnect() {
     this.disconnected = true
+    this.observed.length = 0
   }
 }
 
@@ -248,6 +250,21 @@ describe('start in an older browser (ADR-0005)', () => {
       if (saved) Object.defineProperty(owner, api, saved)
     }
   }
+
+  it('creates and configures a measurer with settings, raising nothing, without Object.hasOwn', () => {
+    // Object.hasOwn is younger than the APIs the core needs to start, so a
+    // browser without it never starts measuring, but it parses the ESM
+    // entry, and creates the measurer that a site's own script asks for.
+    const saved = Object.getOwnPropertyDescriptor(Object, 'hasOwn')
+    delete (Object as unknown as Record<string, unknown>).hasOwn
+    try {
+      expect(() =>
+        createMeasurer({ readingSpeed: 1000 }).configure({ observe: true }),
+      ).not.toThrow()
+    } finally {
+      if (saved) Object.defineProperty(Object, 'hasOwn', saved)
+    }
+  })
 
   for (const [name, owner, api] of [
     ['ResizeObserver', globalThis, 'ResizeObserver'],
@@ -1285,13 +1302,46 @@ describe('text added later', () => {
       measurer.stop()
     })
 
+    it('does nothing more once a receiver stops the measurer during it', () => {
+      // The text root's watcher, as the size observer's fake: what it
+      // observes until it is disconnected.
+      const watched: Node[] = []
+      const real = globalThis.MutationObserver
+      globalThis.MutationObserver = class {
+        observe(target: Node) {
+          watched.push(target)
+        }
+        disconnect() {
+          watched.length = 0
+        }
+      } as unknown as typeof MutationObserver
+      try {
+        const measurer = createMeasurer({ ...config, observe: true })
+        // A site's receiver that ends the page view at a milestone.
+        measurer.subscribe(() => measurer.stop())
+        measurer.start()
+        // The milestone of 2 s fell due before the rescan, whose first
+        // settle reaches it.
+        at(3)
+        append('more', 'More words.')
+        measurer.rescan()
+        expect(measurer.isRunning).toBe(false)
+        const names = (nodes: Node[] = []) => nodes.map((node) => node.nodeName)
+        expect(names(FakeResizeObserver.latest?.observed)).toEqual([])
+        expect(names(watched)).toEqual([])
+      } finally {
+        globalThis.MutationObserver = real
+      }
+    })
+
     it('does nothing without a page view running', () => {
       const measurer = measuring()
       measurer.stop()
       append('more', 'More words.')
       measurer.rescan()
       expect(measurer.isRunning).toBe(false)
-      expect(measurer.inspect().text.map((text) => text.node.id)).toEqual(['title', 'body'])
+      // The stopped measurer keeps no text, and the rescan finds none.
+      expect(measurer.inspect().text.map((text) => text.node.id)).toEqual([])
     })
   })
 
@@ -1330,6 +1380,30 @@ describe('text added later', () => {
       setVisibility('visible')
       timers.at(-1)?.fire()
       expect(ids(measurer)).toEqual(['title', 'body', 'more'])
+      measurer.stop()
+    })
+
+    it('does no work for a change while the page is hidden', async () => {
+      const measurer = measuring({ observe: true })
+      setVisibility('hidden')
+      const clock = performance.now as unknown as Mock<() => number>
+      const reads = clock.mock.calls.length
+      append('more', 'More words.')
+      append('last', 'Last.')
+      await mutations()
+      // Every settle reads the clock. Each change may read it once, to time
+      // the rescan, which waits for the page to be shown.
+      expect(clock.mock.calls.length - reads).toBeLessThanOrEqual(1)
+      // Before the next covered-text check is due, so that only the rescan is.
+      at(30)
+      const set = timers.length
+      setVisibility('visible')
+      // Showing the page sets the timer for the rescan, overdue by now, as
+      // soon as a timer can be: in 1 ms.
+      expect(timers.length).toBe(set + 1)
+      expect(timers.at(-1)?.delay).toBe(1)
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body', 'more', 'last'])
       measurer.stop()
     })
 
@@ -1394,6 +1468,76 @@ describe('text added later', () => {
       at(6)
       measurer.stop()
       expect(reports).toEqual(['readingTime 2', 'summary 3', 'readingTime 2', 'summary 2'])
+    })
+  })
+
+  describe('stop', () => {
+    it('lets go of the text, and keeps the final figures', () => {
+      const measurer = measuring()
+      at(7.5)
+      measurer.stop()
+      const { text, letters, metrics } = measurer.inspect()
+      expect(text.length).toBe(0)
+      expect(letters).toEqual({ total: 13, credited: 7.5 })
+      expect(metrics.readingTime).toBeCloseTo(7.5, 9)
+      expect(metrics.readingRatio).toBeCloseTo(7.5 / 13, 9)
+      expect(measurer.getMetrics()).toEqual(metrics)
+    })
+
+    it('shows the text to a receiver of its summary', () => {
+      const measurer = measuring()
+      let shown: string[] = []
+      measurer.subscribe((report) => {
+        if (report.type === 'summary') shown = ids(measurer)
+      })
+      at(7.5)
+      measurer.stop()
+      expect(shown).toEqual(['title', 'body'])
+    })
+
+    for (const call of ['reset', 'start'] as const) {
+      it(`ends stopped, keeping and observing nothing, when a receiver of its summary calls ${call}()`, () => {
+        const measurer = measuring()
+        measurer.subscribe((report) => {
+          if (report.type === 'summary') measurer[call]()
+        })
+        at(7.5)
+        expect(() => measurer.stop()).not.toThrow()
+        expect(measurer.isRunning).toBe(false)
+        expect(ids(measurer)).toEqual([])
+        expect(FakeResizeObserver.latest?.observed.length).toBe(0)
+        expect(options().every((option) => option?.signal?.aborted)).toBe(true)
+      })
+    }
+
+    it('lets a new page view start, which measures as before', () => {
+      const measurer = measuring()
+      at(3)
+      measurer.stop()
+      measurer.start()
+      at(5)
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 0.4]]],
+        ['body', []],
+      ])
+      measurer.stop()
+    })
+  })
+
+  describe('inspect', () => {
+    it('leaves out text removed from the page, which keeps its credit until a rescan', () => {
+      const measurer = measuring()
+      at(3)
+      const title = document.getElementById('title') as Element
+      title.remove()
+      expect(ids(measurer)).toEqual(['body'])
+      // Attached again, as a tab panel may be, it has its credit.
+      document.getElementById('story')?.prepend(title)
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 0.6]]],
+        ['body', []],
+      ])
+      measurer.stop()
     })
   })
 })

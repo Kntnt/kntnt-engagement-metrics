@@ -52,6 +52,25 @@ const forgeries: [string, unknown][] = [
   ['summary', { type: 'summary', addedReadingTime: 12 }],
   ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingTime: NaN } }],
   ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, scrollDepth: '1' } }],
+  // Shares outside 0–1, and a negative reading time, which the core never
+  // reports. A share of 1e307 is finite, but infinite once in percent.
+  [
+    'summary',
+    { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingRatio: 1e307 } },
+  ],
+  [
+    'summary',
+    { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, scrollDepth: -1e307 } },
+  ],
+  [
+    'summary',
+    { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingRatio: 1.01 } },
+  ],
+  [
+    'summary',
+    { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, scrollDepth: -0.01 } },
+  ],
+  ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingTime: -1 } }],
   ['milestone', { type: 'milestone', metric: 'readingTime', value: '<script>x</script>', metrics }],
   ['milestone', { type: 'milestone', metric: 'readingTime', value: Symbol('30'), metrics }],
   ['milestone', { type: 'milestone', metric: 'readingTime', value: Infinity, metrics }],

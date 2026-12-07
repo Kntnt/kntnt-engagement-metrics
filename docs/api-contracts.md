@@ -49,8 +49,9 @@ interface Measurer {
 
   /**
    * Ends the page view: emits a summary of any unreported reading time,
-   * then removes every listener, observer and timer. Called while `start()`
-   * waits for the document to be parsed, it cancels the start.
+   * then removes every listener, observer and timer, and lets go of the
+   * text, while `getMetrics()` keeps the final metrics. Called while
+   * `start()` waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 
@@ -119,7 +120,7 @@ interface Measurer {
 - Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
 - Selectors must parse.
 
-An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Nothing throws, because values often come from CMS settings.
+An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Only an object's own properties are read, so settings inherited from a prototype are ignored. Nothing throws, because values often come from CMS settings.
 
 ### `Metrics`
 
@@ -186,6 +187,11 @@ interface Inspection {
   readonly zone: { readonly top: number; readonly bottom: number }
   /** Covered strips in window coordinates. */
   readonly covered: ReadonlyArray<readonly [number, number]>
+  /**
+   * The text that is still on the page, while a page view runs. Text
+   * removed from the page is left out, though its credit stays until a
+   * rescan, and a stopped measurer lists none.
+   */
   readonly text: ReadonlyArray<{
     readonly node: Element
     /**

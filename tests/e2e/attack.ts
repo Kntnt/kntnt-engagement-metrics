@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { stubMatomo } from './helpers.js'
 
 // What the attack tests of #50 share (`attack-*.spec.ts`). Each attack is
 // made on a real page with all four script-tag files on it, as a site loads
@@ -67,21 +68,6 @@ const escaped = (value: string) =>
 const tag = (file: File, attributes: Record<string, string> = {}) => {
   const written = Object.entries(attributes).map(([name, value]) => ` ${name}="${escaped(value)}"`)
   return `<script src="${files[file]}"${written.join('')} defer></script>`
-}
-
-/**
- * Stubs Matomo loaded and ready, as in together.spec.ts: `_paq` runs each
- * command pushed to it, recorded in `window.matomoCommands`, and Matomo has
- * applied its settings and has an async tracker.
- */
-export async function stubMatomo(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const page = window as unknown as Record<string, unknown>
-    const commands: unknown[][] = []
-    page.matomoCommands = commands
-    page._paq = { push: (...pushed: unknown[][]) => commands.push(...pushed) }
-    page.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
-  })
 }
 
 /**

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { type Contexts, evaluate, truthy } from './expression.js'
 import {
+  canPublish,
   canWrite,
-  type Job,
   needsOf,
   permissionsOf,
   readWorkflow,
@@ -78,16 +78,6 @@ const starts = (name: string, run: Run): boolean => {
 }
 
 /**
- * Whether a job's token can publish to npm or change the repository.
- *
- * @param job - The job.
- * @returns True for id-token: write or contents: write.
- */
-const canPublish = (job: Job): boolean =>
-  canWrite(permissionsOf(job, release), 'id-token') ||
-  canWrite(permissionsOf(job, release), 'contents')
-
-/**
  * The jobs a run starts that can publish or change the repository.
  *
  * @param run - The run.
@@ -95,7 +85,7 @@ const canPublish = (job: Job): boolean =>
  */
 const publishingJobs = (run: Run): string[] =>
   Object.entries(jobs)
-    .filter(([name, job]) => canPublish(job) && starts(name, run))
+    .filter(([name, job]) => canPublish(job, release) && starts(name, run))
     .map(([name]) => name)
 
 /** The runs that publish for real, as docs/ci-and-hooks.md describes them. */
@@ -141,6 +131,17 @@ describe('release.yml', () => {
 
   it('makes the dry run with a token that can only read the code', () => {
     expect(jobs['dry-run']?.permissions).toEqual({ contents: 'read' })
+  })
+
+  it('makes the dry run with the publish job’s steps, but for its publish', () => {
+    const publish = jobs.publish?.steps ?? []
+    const dryRun = (jobs['dry-run']?.steps ?? []).filter(
+      (step) => !(step.run ?? '').includes('npm publish --dry-run'),
+    )
+    expect(dryRun.length).toBeGreaterThan(4)
+    for (const step of dryRun) {
+      expect(step).toEqual(publish.find(({ name }) => name === step.name) as Step)
+    }
   })
 
   it('makes the dry run without publishing anything', () => {
@@ -214,6 +215,24 @@ describe('release.yml', () => {
     const dryRun = String(jobs.version?.env?.DRY_RUN ?? check?.env?.DRY_RUN)
     for (const run of [...realRuns, ...dryRuns, ...refusedRuns]) {
       expect(String(evaluate(dryRun, run.contexts))).toBe(String(starts('dry-run', run)))
+    }
+  })
+
+  it('checks that the tagged commit is on main in every run but a dry run', () => {
+    const steps = jobs.version?.steps ?? []
+    const checkout = steps.find(({ uses }) => uses?.startsWith('actions/checkout@'))
+    // The whole history, so that origin/main is there to check against,
+    // without a token left in the checkout.
+    expect(checkout?.with?.['fetch-depth']).toBe(0)
+    expect(checkout?.with?.['persist-credentials']).toBe(false)
+    const onMain = steps.find(({ run }) => run?.includes('.github/scripts/on-main.sh'))
+    expect(onMain).toBeDefined()
+    expect(steps.indexOf(onMain as Step)).toBeGreaterThan(steps.indexOf(checkout as Step))
+    const dryRun = String(jobs.version?.env?.DRY_RUN)
+    for (const run of [...realRuns, ...dryRuns, ...refusedRuns]) {
+      const env = { DRY_RUN: String(evaluate(dryRun, run.contexts)) }
+      const runs = onMain?.if === undefined || truthy(evaluate(onMain.if, { ...run.contexts, env }))
+      expect(runs).toBe(!starts('dry-run', run))
     }
   })
 })
