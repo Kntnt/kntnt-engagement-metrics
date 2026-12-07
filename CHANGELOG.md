@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
 - `SECURITY.md`, on how to report a vulnerability privately and which versions get security fixes, and the threat model in `docs/security.md`.
-- The core dispatches the DOM event `kntnt-engagement-metrics:end` on `document` when `stop()` or `reset()` ends a page view, after its summary, so that an add-on that holds reports until its tool is ready knows when to send or drop them. It is not a report, and no `subscribe()` receiver gets it.
+- The core dispatches the DOM event `kntnt-engagement-metrics:end` on `document` when `stop()` or `reset()` ends a page view, after its summary and any report that a receiver or a listener ended it during, so that an add-on that holds reports until its tool is ready knows when to send or drop them. It is not a report, and no `subscribe()` receiver gets it.
 
 ### Fixed
 

@@ -262,7 +262,7 @@ Nothing is reported while `readingTime < config.reportingThreshold` (ADR-0008). 
 
 - **Once:** each configured milestone is emitted once per page view, at the first settle where its metric is at or above it, also if the metric later falls below it and rises again, as the reading ratio and scroll depth can when text opens. Ratio and depth milestones compare `metric × 100` with the percentage.
 - **Timing:** reading time and reading ratio milestones are reached while the clock runs, so they are scheduled. Scroll depth milestones are reached on scroll and on changes in size.
-- **Order:** milestones reached at the same settle are emitted in the order above.
+- **Order:** milestones reached at the same settle are emitted in the order above. A receiver or a listener of one that calls `stop()` or `reset()` ends the page view, and the milestones after it are not emitted (see *The end of a page view*).
 
 ### Summaries
 
@@ -278,10 +278,11 @@ Because only unreported seconds are sent, several summaries in one page view nev
 
 ### The end of a page view
 
-When `stop()` or `reset()` ends a page view, the core dispatches `kntnt-engagement-metrics:end` on `document`, with no detail, as the last step of `stop()`: after the summary, once the page view's state is complete. A `stop()` without a page view running dispatches nothing.
+When `stop()` or `reset()` ends a page view, the core dispatches `kntnt-engagement-metrics:end` on `document`, with no detail, as the last step of `stop()`: after the summary, once the page view's state is complete, or, when `stop()` is called while a report is delivered, once that report has been delivered (below). A `stop()` without a page view running dispatches nothing.
 
 - **Why:** an add-on that holds reports until its tool is ready sends or drops them when the page view ends, as when the page is left. In a single-page app, `reset()` ends each view without leaving the page, and without this event the reports of an earlier view could reach a tool that became ready on a later one, with the earlier view's title.
 - **Not a report:** it goes to no `subscribe()` receiver. An add-on built for the two kinds of report would send a third kind as one of them.
+- **After every report of the page view:** a receiver or a listener that calls `stop()` or `reset()` while a report is delivered ends the page view during it. The end event then waits until that report, and any report that the call emits, such as its summary, has reached every receiver and every listener on `document`. Otherwise an add-on whose listener comes after it would hear the report after the end and hold it into the next page view. The milestones that the same settle reached after it are not emitted.
 - **One per page view:** a receiver of the summary that calls `stop()` ends the page view itself, and the outer `stop()` dispatches nothing more. One that calls `reset()` starts a new page view, which the outer `stop()` ends with an event of its own.
 - **Hiding the page and `pagehide`** do not end the page view in the core, so they dispatch no end event. An add-on listens for `pagehide` itself.
 

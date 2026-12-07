@@ -524,18 +524,60 @@ describe('reports', () => {
     })
 
     for (const call of ['stop', 'reset'] as const) {
-      it(`ends each page view once when a receiver of the summary calls ${call}()`, () => {
+      it(`ends each page view once, after its summary, when a receiver of the summary calls ${call}()`, () => {
         const measurer = measuring()
         measurer.subscribe((report) => {
           if (report.type === 'summary') measurer[call]()
         })
         at(3.5)
         measurer.stop()
-        // A reset() starts a page view, which the outer stop() then ends.
-        const views = call === 'reset' ? 2 : 1
-        expect(heardTypes().filter((type) => type === 'end')).toHaveLength(views)
+        // The summary reaches document before the end of its page view. A
+        // reset() starts a page view, which the outer stop() then ends.
+        const ends = call === 'reset' ? ['end', 'end'] : ['end']
+        expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', ...ends])
       })
     }
+
+    for (const call of ['stop', 'reset'] as const) {
+      it(`emits no milestone after a receiver of one calls ${call}(), and ends the page view last`, () => {
+        const measurer = measuring()
+        measurer.subscribe((report) => {
+          if (report.type === 'milestone' && report.metric === 'readingTime') measurer[call]()
+        })
+        at(3.5)
+        // Reaches the reading time milestone and the scroll depth one at once.
+        measurer.getMetrics()
+        // The milestone being delivered reaches every receiver and document,
+        // and the summary that the receiver's call emits comes first. The
+        // scroll depth milestone of the ended page view is not emitted.
+        expect(reports).toEqual(['readingTime 2', 'summary 3'])
+        expect(heardTypes()).toEqual(['summary', 'milestone', 'end'])
+        expect(measurer.isRunning).toBe(call === 'reset')
+        measurer.stop()
+      })
+    }
+
+    it('ends the page view after its summary has reached every listener, when one of them calls stop()', () => {
+      const measurer = measuring()
+      // A site's listener, added before an add-on's, as an inline script
+      // above the add-on's script tag adds it.
+      const stopping = () => measurer.stop()
+      document.addEventListener('kntnt-engagement-metrics:summary', stopping)
+      const addOn: string[] = []
+      const later = (event: Event) =>
+        addOn.push(event.type.replace('kntnt-engagement-metrics:', ''))
+      const ending = types.slice(1)
+      for (const type of ending) document.addEventListener(type, later)
+      try {
+        at(3.5)
+        measurer.stop()
+      } finally {
+        document.removeEventListener('kntnt-engagement-metrics:summary', stopping)
+        for (const type of ending) document.removeEventListener(type, later)
+      }
+      expect(addOn).toEqual(['summary', 'end'])
+      expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', 'end'])
+    })
 
     it('neither bubbles nor can be cancelled, also with bubbles and cancelable on Object.prototype', () => {
       const prototype = Object.prototype as Record<string, unknown>

@@ -15,7 +15,7 @@ import {
 } from './scroll.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
-import type { Config, Inspection, Measurer, Metrics } from './types.js'
+import type { Config, Inspection, Measurer, Metrics, MilestoneReport } from './types.js'
 import type { Strip } from './zone.js'
 
 /**
@@ -134,7 +134,21 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     schedule(now, dueAt(now, visible, current))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
-    for (const report of reached) emitter.emit(report)
+    emitMilestones(reached)
+  }
+
+  /**
+   * Emits the milestones that a settle reached, in order, while the page
+   * view that reached them runs. A receiver or a listener that stops or
+   * resets the measurer ends the page view, and the milestones after it
+   * would reach the add-ons after its end, to be held into the next one.
+   */
+  const emitMilestones = (reached: MilestoneReport[]) => {
+    const running = controller
+    for (const report of reached) {
+      if (controller !== running) return
+      emitter.emit(report)
+    }
   }
 
   /**
@@ -398,9 +412,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // one. It is a DOM event and not a report, because an add-on built for
     // two kinds of report would send a third as one of them. Last, so that
     // a listener that calls back into the measurer finds its state
-    // complete. Without options, the browser reads neither bubbles nor
-    // cancelable, so it neither bubbles nor can be cancelled.
-    if (ended) document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
+    // complete. When a receiver or a listener stops the page view during a
+    // report, the emitter holds the end until the report has reached the
+    // rest of them.
+    if (ended) emitter.end()
   }
 
   /**

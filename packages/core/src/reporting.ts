@@ -10,6 +10,11 @@ export interface Emitter {
   subscribe(receiver: Receiver): () => void
   /** Sends a report to every receiver, then dispatches it on `document`. */
   emit(report: Report): void
+  /**
+   * Dispatches `kntnt-engagement-metrics:end` on `document`, once every
+   * report being delivered has reached the receivers and `document`.
+   */
+  end(): void
 }
 
 /**
@@ -22,6 +27,28 @@ export interface Emitter {
 export function createEmitter(): Emitter {
   const receivers = new Set<Receiver>()
   const failed = new WeakSet<Receiver>()
+  // How many reports are being delivered, more than one when a receiver or a
+  // listener causes another, and how many ends of a page view wait for them.
+  let delivering = 0
+  let ends = 0
+  /**
+   * Dispatches the ends that wait, once no report is being delivered. A
+   * receiver or a listener that stops the page view during a report would
+   * otherwise end it before the report reaches the receivers and listeners
+   * after it, and an add-on among them would hold the report past the end
+   * of its page view, to send it to a tool that becomes ready on a later
+   * one, with the earlier view's title. Each is taken off the count before
+   * it is dispatched, so that a listener of the end that starts and ends
+   * another page view gets that end once, and this one only once.
+   */
+  const release = () => {
+    while (!delivering && ends) {
+      ends--
+      // Without options, the browser reads neither bubbles nor cancelable,
+      // so it neither bubbles nor can be cancelled.
+      document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
+    }
+  }
   return {
     subscribe(receiver) {
       receivers.add(receiver)
@@ -30,29 +57,41 @@ export function createEmitter(): Emitter {
       }
     },
     emit(report) {
-      for (const receiver of receivers) {
-        try {
-          receiver(report)
-        } catch (error) {
-          if (failed.has(receiver)) continue
-          failed.add(receiver)
-          // Logged as it is: a receiver can throw anything, and quoting
-          // something that is not a string, such as a Symbol, would throw
-          // here and skip the other receivers and the DOM event.
-          warn('a receiver of reports failed:', error)
+      delivering++
+      try {
+        for (const receiver of receivers) {
+          try {
+            receiver(report)
+          } catch (error) {
+            if (failed.has(receiver)) continue
+            failed.add(receiver)
+            // Logged as it is: a receiver can throw anything, and quoting
+            // something that is not a string, such as a Symbol, would throw
+            // here and skip the other receivers and the DOM event.
+            warn('a receiver of reports failed:', error)
+          }
         }
+        // After the receivers, as docs/api-contracts.md promises. It neither
+        // bubbles nor can be cancelled: it tells, and asks nothing back. Its
+        // options have no prototype, because the browser reads bubbles and
+        // cancelable, left out, from Object.prototype, where a script could
+        // have set them.
+        document.dispatchEvent(
+          new CustomEvent(`kntnt-engagement-metrics:${report.type}`, {
+            __proto__: null,
+            detail: report,
+          } as CustomEventInit<Report>),
+        )
+      } finally {
+        // Also if a page has made dispatchEvent throw, so that the ends of
+        // later page views are not held back for ever.
+        delivering--
       }
-      // After the receivers, as docs/api-contracts.md promises. It neither
-      // bubbles nor can be cancelled: it tells, and asks nothing back. Its
-      // options have no prototype, because the browser reads bubbles and
-      // cancelable, left out, from Object.prototype, where a script could
-      // have set them.
-      document.dispatchEvent(
-        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, {
-          __proto__: null,
-          detail: report,
-        } as CustomEventInit<Report>),
-      )
+      release()
+    },
+    end() {
+      ends++
+      release()
     },
   }
 }
