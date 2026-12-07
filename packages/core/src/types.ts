@@ -98,6 +98,12 @@ export interface Inspection {
   readonly zone: { readonly top: number; readonly bottom: number }
   /** Covered strips in window coordinates. */
   readonly covered: ReadonlyArray<readonly [number, number]>
+  /**
+   * The text that is still on the page, in its own document tree, while a
+   * page view runs. Text removed from the page, or moved into another
+   * document or into a shadow root, is left out, though its credit stays
+   * until a rescan, and a stopped measurer lists none.
+   */
   readonly text: ReadonlyArray<{
     readonly node: Element
     /**
@@ -140,8 +146,9 @@ export interface Measurer {
 
   /**
    * Ends the page view: emits a summary of any unreported reading time,
-   * then removes every listener, observer and timer. Called while `start()`
-   * waits for the document to be parsed, it cancels the start.
+   * then removes every listener, observer and timer, and lets go of the
+   * text, while `getMetrics()` keeps the final metrics. Called while
+   * `start()` waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 
@@ -164,7 +171,11 @@ export interface Measurer {
   /**
    * Registers a receiver for reports. Returns a function that unregisters
    * it. A receiver that throws affects neither other receivers nor the
-   * measurement; the error is logged once with console.warn.
+   * measurement; the error is logged once with console.warn. A receiver
+   * that is not a function is ignored, with one console.warn, and the
+   * function returned does nothing. Each report goes once to each receiver
+   * registered when it is emitted: one that subscribes during a report gets
+   * the next, and one unregistered during a report is skipped.
    */
   subscribe(receiver: (report: Report) => void): () => void
 

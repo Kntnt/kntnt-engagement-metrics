@@ -14,8 +14,8 @@ For anything larger than a small fix, open an issue first, so that we can agree 
 ```bash
 git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
 cd kntnt-engagement-metrics
-bun install                              # also installs the Git hooks (lefthook)
-bunx --bun playwright install chromium   # the browser for the end-to-end tests
+bun install                                          # also installs the Git hooks (lefthook)
+bunx --bun --no-install playwright install chromium  # the browser for the end-to-end tests
 ```
 
 Use the version of [Bun](https://bun.sh/) in `.bun-version`, the one CI uses. Install Playwright's browser with `--bun`: under Node, the unpacking can hang without an error.
@@ -42,7 +42,7 @@ bun run budget       # The size and CPU budgets
 
 The Git hooks run the fast ones for you: lint and the type check before each commit, the tests and the build before each push. CI runs them all, in the job `check`, the job `e2e` and the budget jobs, on every push to `main` and every pull request, and on any branch when started by hand. [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes the hooks and the workflows.
 
-**Secrets and security problems are looked for too.** Before each commit, the hook runs gitleaks on your staged changes and stops the commit if it finds a secret, without printing it. A hook can be skipped, and does nothing without gitleaks. GitHub's push protection checks every push whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert, so do not rely on it alone. In CI, the jobs `codeql`, `zizmor` and `osv-scanner` look for security problems in the code, the workflows and the dependencies. For now they only warn, and list the high and critical findings on the run.
+**Secrets and security problems are looked for too.** Before each commit, the hook runs gitleaks on your staged changes and stops the commit if it finds a secret, without printing it. A hook can be skipped, and does nothing without gitleaks. GitHub's push protection checks every push whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert, so do not rely on it alone. In CI, the jobs `codeql`, `zizmor` and `osv-scanner` look for security problems in the code, the workflows and the dependencies. A high or critical finding fails its job, and they list such findings on the run. Lower ones only warn.
 
 **The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)).
 
@@ -86,7 +86,7 @@ jsdom has no layout, so **anything that depends on positions is tested in Playwr
 
 1. Branch from `main`, with a prefix for the kind of change: `feat/`, `fix/`, `docs/` or `refactor/`. Keep each pull request to a single concern.
 2. Make sure the quality gates pass locally.
-3. Open the pull request against `main`. CI runs `check`, `e2e` and the budget jobs, and all of them must be green. It also runs the security jobs, which only warn for now: say in the pull request if they list a finding in your change.
+3. Open the pull request against `main`. CI runs `check`, `e2e` and the budget jobs, and all of them must be green. It also runs the security jobs, which fail on a high or critical finding and warn on lower ones: say in the pull request if they list a finding in your change.
 4. Describe what changed and why, and link any related issue.
 
 Releases are made by the maintainer. Publishing a GitHub release runs the gates again and publishes the four packages to npm with provenance, as [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes.

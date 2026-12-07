@@ -31,14 +31,28 @@ jobs:
         with:
           persist-credentials: false
 
+      # Bun's own build, checked against the SHA-256 of its bun-linux-x64.zip
+      # in SHASUMS256.txt in Bun's release, before it runs, as in the
+      # release's publish job. setup-bun runs what it downloads without
+      # checking any digest. BUN_VERSION must be the version in .bun-version,
+      # which CI's other jobs install with setup-bun
+      # (tests/workflows/pins.test.ts). Dependabot updates neither: change
+      # them with .bun-version and release.yml, by hand.
       - name: Install Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true # download Bun, rather than restore it from the cache
+        env:
+          BUN_VERSION: 1.4.5
+          BUN_SHA256: 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" \
+            "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
 
+      # Without the dependencies' scripts, which the build does not need, as
+      # in the release's publish job (tests/workflows/install-scripts.test.ts).
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build
         run: bun run build

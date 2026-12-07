@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
-import { core, matomoEvents, openAttacked, stubMatomo } from './attack.js'
+import { core, matomoEvents, openAttacked } from './attack.js'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { stubMatomo } from './helpers.js'
 
 // Hostile analytics globals (docs/security.md, *Against whom*, 4): `gtag`,
 // `_paq`, `dataLayer`, `Matomo` and Google's tag manager as objects that
@@ -305,13 +306,20 @@ for (const { name, tool, globals, overflows, restarts, finding } of hostiles) {
 
     const { running, readingTime } = await core(page)
     expect(running).toBe(true)
-    expect(readingTime).toBeGreaterThanOrEqual(restarts ? 1 : 10)
+    // A tool that restarts the measurer starts a new page view each time the
+    // add-on asks for its trackers, which it does at each report. Its reading
+    // time starts again from 0 then, so it ends anywhere below the reporting
+    // threshold: all the test can ask is that it measures on.
+    if (restarts) expect(readingTime).toBeGreaterThan(0)
+    else expect(readingTime).toBeGreaterThanOrEqual(10)
     // The other add-on goes on sending, as without the hostile tool.
     const other =
       tool === 'gtag'
         ? (await matomoEvents(page)).map((command) => String(command[2]))
         : (await ga4Events(page)).map((event) => event.name)
-    expect(other.length).toBeGreaterThan(3)
+    // Each restart re-arms the reporting threshold, so how many reports
+    // reach the other add-on then depends on when the restarts fall.
+    expect(other.length).toBeGreaterThan(restarts ? 0 : 3)
     const errors = overflows
       ? trouble.errors.filter((error) => !error.startsWith('RangeError: Maximum call stack'))
       : trouble.errors

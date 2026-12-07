@@ -1,5 +1,6 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
 import { connect } from './connect.js'
+import { own } from './tool.js'
 
 /** Settings for the GA4 add-on. */
 export interface GtagOptions {
@@ -9,7 +10,10 @@ export interface GtagOptions {
    * ID that is not loaded makes Google load GA for it, past a site that
    * holds GA back until the visitor consents. While the page has loaded
    * none of them, the reports wait, and those still waiting when the page
-   * view ends are dropped. Default: the IDs loaded on the page.
+   * view ends are dropped. Only the list's own items are read, once, when
+   * the add-on is registered. A list with a hole, or with an item that is
+   * not a string, is ignored with one warning. Default: the IDs loaded on
+   * the page.
    */
   measurementIds?: string[]
 }
@@ -30,9 +34,9 @@ export interface GtagOptions {
  * measurer.start()
  */
 export function registerGtag(measurer: Measurer, options: GtagOptions = {}): () => void {
-  // Only the options' own property: a plain object inherits from
+  // Only the options' own IDs: a plain object inherits from
   // Object.prototype, where a prototype pollution bug elsewhere on the page
-  // could set the IDs.
-  const ids = Object.hasOwn(options, 'measurementIds') ? options.measurementIds : undefined
+  // could set them.
+  const ids = own(options, 'measurementIds') as string[] | undefined
   return connect(ids, (receiver) => measurer.subscribe(receiver))
 }

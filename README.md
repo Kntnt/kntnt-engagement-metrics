@@ -89,7 +89,7 @@ Load the files as classic scripts, with or without `defer` or `async`, not with 
 - from each npm package's `dist/` directory;
 - by building them yourself, as under [Development](#development).
 
-The packages are published only from GitHub Actions, with npm provenance, so that each can be traced to its source.
+The packages are published only from GitHub Actions, with npm provenance, so that each can be traced to its source. Each release's files are attested too: to check that a file you host is the one the release built under that name, follow [Checking a release's file](docs/ci-and-hooks.md#publishing).
 
 If you load the files from unpkg or jsDelivr instead, pin an exact version, so that a new release cannot change what runs on your site without your choosing it, and give the hash from the release's `SRI.txt` in `integrity`:
 

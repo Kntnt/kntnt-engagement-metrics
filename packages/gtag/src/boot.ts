@@ -1,4 +1,4 @@
-import { connect } from './connect.js'
+import { connect, listening } from './connect.js'
 import { reportIn } from './report.js'
 import { warn } from './warn.js'
 
@@ -51,10 +51,7 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
       }
     }
     const controller = new AbortController()
-    // once: false is said, not left out: the browser reads a member that is
-    // left out from Object.prototype, where a once: true would remove each
-    // listener after its first report.
-    const options = { once: false, signal: controller.signal }
+    const options = listening(controller.signal)
     document.addEventListener('kntnt-engagement-metrics:milestone', hear, options)
     document.addEventListener('kntnt-engagement-metrics:summary', hear, options)
     return () => controller.abort()

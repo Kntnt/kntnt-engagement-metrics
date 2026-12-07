@@ -3,6 +3,18 @@ import { gtagEvent } from './send.js'
 import { createSender } from './tool.js'
 
 /**
+ * The options of the add-on's listeners, which `signal` removes. They have
+ * no prototype, because the browser reads a member that is left out from
+ * Object.prototype, where a once: true would remove each listener after its
+ * first event.
+ *
+ * @param signal - Removes the listeners.
+ * @returns The options to listen with.
+ */
+export const listening = (signal: AbortSignal) =>
+  ({ __proto__: null, signal }) as AddEventListenerOptions
+
+/**
  * Starts sending reports to the page's GA4. Both entry points share it:
  * registerGtag() receives the reports through `subscribe()`, and the
  * script-tag file through the core's DOM events.
@@ -19,10 +31,7 @@ export function connect(
 ): () => void {
   const sender = createSender(measurementIds)
   const controller = new AbortController()
-  // once: false is said, not left out: the browser reads a member that is
-  // left out from Object.prototype, where a once: true would remove each
-  // listener after its first event.
-  const options = { once: false, signal: controller.signal }
+  const options = listening(controller.signal)
   // Reports wait only for a configured ID that the page has not loaded yet.
   // A hidden page may never be shown again, so what waits goes now if the
   // page has loaded one without a later report to carry it.

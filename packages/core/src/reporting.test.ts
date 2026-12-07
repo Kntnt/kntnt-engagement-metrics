@@ -213,6 +213,52 @@ describe('createEmitter', () => {
     expect(second).toEqual([milestone, summarised])
   })
 
+  it('sends each report once to each receiver registered when it is emitted', () => {
+    const emitter = createEmitter()
+    const log: string[] = []
+    // A receiver that renews its subscription on every report, as an
+    // integration that refreshes its registration might. It stops after 10
+    // calls, so that a test of an emitter that calls it again for the same
+    // report ends.
+    let unsubscribe = () => {}
+    const renewing = (report: Report) => {
+      log.push(`renewing ${report.type}`)
+      if (log.length > 10) return
+      unsubscribe()
+      unsubscribe = emitter.subscribe(renewing)
+    }
+    unsubscribe = emitter.subscribe(renewing)
+    // One that subscribes another during a report, which gets the next one.
+    emitter.subscribe((report) => {
+      log.push(`adding ${report.type}`)
+      emitter.subscribe((later) => log.push(`added in ${report.type} gets ${later.type}`))
+    })
+    emitter.emit(milestone)
+    emitter.emit(summarised)
+    // Renewed, a receiver comes after those registered before it renewed.
+    expect(log).toEqual([
+      'renewing milestone',
+      'adding milestone',
+      'adding summary',
+      'renewing summary',
+      'added in milestone gets summary',
+    ])
+    expect(events.map((event) => event.type)).toEqual(types)
+  })
+
+  it('skips a receiver that another unsubscribes during a report', () => {
+    const emitter = createEmitter()
+    const log: string[] = []
+    let unsubscribeLast = () => {}
+    emitter.subscribe((report) => {
+      log.push(`first ${report.type}`)
+      unsubscribeLast()
+    })
+    unsubscribeLast = emitter.subscribe((report) => log.push(`last ${report.type}`))
+    emitter.emit(milestone)
+    expect(log).toEqual(['first milestone'])
+  })
+
   it('dispatches each report on document, after the receivers', () => {
     const emitter = createEmitter()
     const log: string[] = []
@@ -248,6 +294,53 @@ describe('createEmitter', () => {
     expect(received).toEqual([milestone, summarised])
     expect(events.map((event) => event.type)).toEqual(types)
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a receiver that is not a function, with one warning', () => {
+    // A site's script may pass an option it left out, as in
+    // subscribe(options.onReport). Neither a value that cannot be called,
+    // nor one that cannot be kept in a WeakSet, such as a registered
+    // Symbol, may cost the other receivers or the DOM event a report.
+    const notFunctions = [undefined, null, 42, 'receiver', Symbol.for('receiver'), {}]
+    for (const value of notFunctions) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      const unsubscribe = emitter.subscribe(value as unknown as (report: Report) => void)
+      emitter.subscribe((report) => received.push(report))
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+        unsubscribe()
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('isolates a receiver that is a function but cannot be called as one', () => {
+    // A class, and a proxy of a function that has been revoked, are
+    // functions, but calling either throws.
+    const { proxy, revoke } = Proxy.revocable(() => {}, {})
+    revoke()
+    for (const receiver of [class Receiver {}, proxy]) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      emitter.subscribe(receiver as unknown as (report: Report) => void)
+      emitter.subscribe((report) => received.push(report))
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('isolates a receiver that throws something that cannot be turned into a string', () => {

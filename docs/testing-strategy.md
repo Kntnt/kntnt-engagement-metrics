@@ -21,6 +21,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - defaults;
   - parsing every `data-` attribute (numbers, space-separated lists, booleans, `data-start="manual"`);
   - every invalid value gives one warning and keeps its default, or the current value in `configure()`;
+  - a milestone list with a hole is invalid, and each item of a list is read once, so that the list kept is the list checked;
+  - a milestone list or a reading zone with a hole is invalid also where its own prototype, `Array.prototype` or `Object.prototype` has an item at the hole's index;
   - milestone lists are sorted and de-duplicated;
   - nothing throws.
 - **`letters`:**
@@ -56,7 +58,9 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - each milestone once per page view;
   - a summary is due only from 1 whole second, and `addedReadingTime` adds up to `floor(readingTime)` over any number of hides;
   - `reset()` re-arms everything;
-  - a throwing receiver neither stops the others nor the DOM event.
+  - a throwing receiver neither stops the others nor the DOM event;
+  - a receiver that is not a function, such as `undefined` or a Symbol, is ignored with one warning, and neither stops the others, nor the DOM event, nor `stop()` and `reset()` while a summary is due;
+  - each report reaches each receiver registered when it is emitted once, also one that subscribes again during it; a receiver subscribed during a report gets the next one, and one unsubscribed during it is skipped.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **`sight`:**
   - a box is in sight when more than half of its width shows inside the window and the boxes around it that clip it sideways, or when it is wider than its space and fills more than half of it, or when it has no width;
@@ -66,8 +70,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
-  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
-  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs, sent only to those the page has loaded, held while it has loaded none of them, and dropped with one warning when the page view ends, never sent without `send_to`; nothing found; a throwing `gtag`.
+  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again.
+  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs, sent only to those the page has loaded, held while it has loaded none of them, and dropped with one warning when the page view ends, never sent without `send_to`; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
@@ -78,7 +82,21 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the median of three runs: per scenario, the median of the differences and of each count, and each run's difference, also when a run lacks the scenario, and its table;
   - the scenarios that have no row;
   - the printout fails, and says why below the table, when a scenario has no row or exceeds a limit or a ceiling.
-- **The workflows** (`tests/workflows/caches.test.ts`): no job that holds `id-token: write` or `contents: write`, by its own permissions, the workflow's, or none set at all, has a step that can restore a cache (`docs/security.md`, *CI and release*).
+- **The workflows** (`tests/workflows/`), read with Bun's YAML parser (`docs/security.md`, *CI and release*). A job whose output is published or deployed is one that holds `id-token: write`, `contents: write` or `pages: write`, by its own permissions, the workflow's, or none set at all, and every job it needs (`workflow.ts`).
+  - **Caches** (`caches.test.ts`): such a job sets `cache-mode: none`, and has no step that can restore a cache: `setup-bun` without `no-cache: true`, `setup-node` with its package-manager cache on, or `actions/cache`. A job that calls another workflow keeps that workflow's caches;
+  - **Install scripts** (`install-scripts.test.ts`): such a job installs the dependencies only with `--ignore-scripts`;
+  - **Pins** (`pins.test.ts`): a container image is named by its digest; no step uses an action that runs an image named by tag; a step that downloads with `curl` or `wget` checks a SHA-256; Node is installed by its exact version, also when the workflow's `env` holds it; a job whose output is published or deployed installs Bun not with `setup-bun` but by a download checked against a well-formed SHA-256, at the version in `.bun-version`; osv-scanner and Scorecard still run;
+  - **The release** (`release.test.ts`): which of `release.yml`'s jobs each kind of run starts, read with `expression.ts`. A published release, or a run by hand on a tag with the dry run off, starts the `publish` job alone of the jobs that can publish. A run by hand is a dry run by default, and a dry run holds no token that can publish. The dry run's token can only read, it publishes nothing, and its steps are the `publish` job's but for its publish. Only the `publish` job holds an id-token, in the `release` environment, and only it asks for `attestations: write`. It compares the packages with npm's before it publishes or attaches anything, and attests every file it attaches, with the action pinned to a SHA, before it attaches them. CI runs before both. The `version` job checks the tag, and, after a checkout of the whole history, that the tagged commit is on `main`, in every run but a dry run;
+  - **The expressions** (`expression.test.ts`): context paths, also with a hyphen; `!` before `==`, `==` before `&&`, and `&&` before `||`; strings compared and prefixes tested without regard to case; `cancelled()` read as in a run that is not cancelled; anything else throws;
+  - **CodeQL** (`codeql.test.ts`): it leaves out `legacy/`, and scans the packages and the tests;
+  - **Dependabot** (`dependabot.test.ts`): it proposes a version only 7 days after its release, for every ecosystem, and updates the actions and Bun's dependencies at the root once a week, each in one grouped pull request.
+- **The release's scripts** (`.github/scripts/`), each run against fakes:
+  - **`compare-with-npm.sh`** (`tests/workflows/compare-with-npm.test.ts`), against a fake npm and a fake curl for npm's registry: it passes when no version is on npm yet, and when npm's packages hold the files this run packs, byte for byte, with npm's provenance of `release.yml` at the release's tag, also when npm's manifest differs only in what npm writes itself, such as a deprecation. It fails, naming the file, when the script-tag file, the ESM entry or the manifest differs, when npm's tarball lacks a file this run packs or holds one it does not, when npm cannot say whether it has the version, as in an outage, and when its tarball cannot be fetched. It fails, naming the field, when npm's own manifest has other dependencies, peer dependencies, scripts, bins, C libraries (`libc`), bundled dependencies under their other spelling (`bundledDependencies`), `gypfile` or manual pages than the tarball's. It fails, saying why, when the version has no provenance, as one published by hand, when npm's registry cannot give it or gives none it can read, and when it names another repository, workflow or ref, another package or version, or other bytes than npm's tarball. It lists the versions it found on npm, and `release.yml`'s publish step, run against the same fake, publishes the others, core first, skips those alone without asking npm again, and fails, publishing nothing, without the list;
+  - **`on-main.sh`** (`tests/workflows/on-main.test.ts`), in a throwaway repository: it passes for the commit at the tip of `origin/main` and one before it, also from `GITHUB_SHA`, and fails, saying why, for a commit beside it, without `origin/main`, and for a commit that is not in the checkout;
+  - **`sri.sh`** (`tests/workflows/sri.test.ts`): it writes each file's name and its SHA-384 in base64, checked against the hash of "abc" in FIPS 180-2, and fails, writing nothing, when hashing fails or a digest is not 64 characters of base64. `release.yml` writes `SRI.txt` with it;
+  - **`security-findings.sh`** (`tests/workflows/security-findings.test.ts`): a high or critical finding is an error that fails the job with `SECURITY_FINDINGS` at `fail`, and a warning with `warn`; a finding of a lower grade is a warning and never fails it; zizmor's findings are graded by its own severity; the high and critical findings come first; a message is kept to one line and escaped as a workflow command needs; the summary lists the lower findings apart, and shows each place, rule and message as text in a cell of its own, also when it holds Markdown, HTML, backticks, `|` or a backslash.
+- **The dependencies** (`tests/dependencies/`): `bunfig.toml` installs no version published less than 7 days ago, exempts no package from it, and pins what `bun add` adds to an exact version; every `bunx` in the Git hooks, the scripts and the workflows says `--no-install`; `bun.lock` holds only versions of undici and source-map-js that have none of their known advisories.
+- **The documents** (`tests/docs/`): no file calls push protection a gate that cannot be skipped; `docs/ci-and-hooks.md` lists the security settings that the maintainer has to turn on; every `gh attestation verify` that checks a file names `release.yml` with `--signer-workflow` and the release's tag with `--source-ref`, and is part of a check in a code block, which `docs/ci-and-hooks.md` shows. Each check runs as a reader runs it, on a release's files and its `SRI.txt` as `sri.sh` writes it, with a fake gh that finds attestations by a file's SHA-256 and never by its name, as the real one does. It accepts each file under its own name, and rejects a genuine file of the release under another file's name, also with an `SRI.txt` that the release did not attest, made to list the file under that name.
 - **The READMEs' CDN snippets** (`tests/e2e/snippets.ts`):
   - a code block is found whether it is fenced with backticks or tildes, has words after its language, or is indented in a list;
   - a script tag is a CDN tag when its `src` names another host than the site's, also without `integrity`, and an HTML parser reads it as a browser does, in capitals and with any quotes;
@@ -98,10 +116,12 @@ Only what needs a DOM but no layout:
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
+- a rescan starts new text uncredited, also with `letters`, `credited` or `waiting` on `Object.prototype`;
+- `inspect()` leaves out text removed from the page, and text moved into another document or into a shadow root, where it is still connected;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
-- the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share above 100, or a getter that throws, and throw nothing into the page;
+- the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share's milestone above 100, a share outside 0–1 or a negative reading time, or a getter that throws, and throw nothing into the page;
 
 ## End-to-end tests (Playwright)
 
@@ -119,6 +139,8 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`carousel.html`:** a short article with a carousel of four slides between its lead and its last paragraph, each slide a picture with a caption. It fits in the window. `?case=` picks the carousel: slides moved by a transform inside `overflow: hidden` (the default), a carousel that scrolls sideways with scroll snapping, one as wide as the window with padded slides, or one whose slides are three quarters of its width, so that a third of the next slide shows. The slides change by themselves every `?autoplay=` ms, 3000 by default, 0 for never, and each change takes `?transition=` ms, 500 by default, 0 for at once. `window.show(index)` moves to a slide, and where a transform moves the slides, a fraction moves that share of the way.
 - **`app-shell.html`:** a long article, several screens high, in an app shell: the window does not scroll, and the article scrolls in the page's frame, a box between a header 60 px high and a bottom bar 56 px high, both inside the window. `?case=no-bar` leaves out the bottom bar, `?case=scrolling-window` lets the window scroll, with the frame 80 % of its height and a footer below it, and `?case=above` puts a heading at `top: -9999px` before the title, above the top of the frame's content. `window.bar(show)` collapses the bottom bar or shows it again, which resizes the frame but not the text.
 - **`pointer-events.html`:** a short article with a title, a lead and a last paragraph of 80 letters each, and between them a paragraph of 160 letters. `?case=` picks what the hit test skips: `pointer-events: none` on the paragraph (`text`) or on the article (`article`), `visibility: hidden` on the paragraph (`hidden`), or `pointer-events: none` on the paragraph below a fixed header, with room below the article to scroll it under the header (`header`). It fits in the window, except with the header.
+- **`huge.html`:** an article built while the page is parsed, so that its text is in place before the script tags with `defer` run: `?n=` paragraphs, 1000 by default, each split into `?spans=` spans, each a part of its text, and wrapped in `?depth=` divs, each an element around it.
+- **`strict.html`:** `article.html` with its styles in `strict.css`, a file of their own, so that the page keeps a strict Content Security Policy itself, without `'unsafe-inline'`.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -164,6 +186,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Carousel that changes its slides by itself, with a transition of 500 ms | No measurement; the first slide still counts |
 | `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
+| `article.html` with `overflow-x: hidden` on `<html>`, on `<body>` or on both, or with `overflow-y: scroll` on `<html>` | No frame: at the top the zone is as without them; two screens down it is the usual band, the clock runs, and the text there is credited |
+| `article.html` scrolled in `<body>`, with the window locked | No frame: all the text counts and the zone is the whole window; idle, only the text in the window is credited, and the text that scrolling inside `<body>` brings in earns nothing until the next measurement |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | App shell, idle for 3 minutes | All the text counts; the reading ratio and scroll depth stay below 0.25, with no reading ratio or scroll depth milestone |
 | Fold inside the page's frame, in an app shell and in a smooth-scroll wrapper | It counts no letters, and every other text element counts all its letters |
@@ -176,16 +200,40 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with a header 60 px high and a bottom bar 56 px high inside the window | The zone is the frame's box; no covered strip; the text under the bars, also text scrolled under the header, earns nothing; once the text in the frame is credited, 2 idle minutes make no hit test |
 | App shell, its frame scrolled to each whole pixel from 0 to 200 and measured again | No covered strip at the frame's bottom edge, where a strip thinner than a pixel lies above the bottom bar |
 | App shell whose bottom bar collapses after load, and shows again | The zone reaches the frame's new bottom edge, and the text the bar hid is credited; shown again, the bar ends the zone again |
+| App shell whose article the page moves into a new frame | The former frame's changes in size measure nothing; the new frame's are followed; a text root that was the frame is still observed |
 | Frame that is not fixed, in a window that scrolls | The zone moves with the frame as the window scrolls, without a new measurement |
 | App shell with a heading at `top: -9999px`, above the top of the frame's content | The heading has no letters and no covered strip; the rest counts, and idling credits it, as without the heading |
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
+| Text added with `data-observe` just before the visitor scrolls and hides the page, in a browser without `scrollend` | Nothing is measured while the page is hidden, though the timer ends the scroll after the rescan is due; shown again, the text is found |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
+| `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
 | GA4 stub: `gtag`, data layer, GTM-like globals with G- IDs | `send_to` only with IDs on the page, and of configured IDs only those the page has loaded; reports for a configured ID that is not loaded wait until it is; names and parameters per ADR-0010 |
 | Overlay in check mode | Only the button is visible; start and stop give the expected values |
+| A `data-scroll-release` or `data-coverage-interval` of 3e9 ms, longer than a browser's timer waits | No timer after a fast scroll, nor while covered text waits |
+| A release and an interval of a day | Few timers are set |
+| A list of 200,000 reading time milestones | Nothing is thrown into the page |
+| Every attribute of every file a megabyte long | Each of the core's is invalid, with one warning each; the defaults hold, and every file works |
+| An invalid value in each of the core's attributes, such as a word, `NaN`, `1e400` or a selector that does not parse | Each warns once and keeps its default |
+| Markup and script in every attribute of every file | Nothing runs and nothing is added; the defaults hold, and every file works |
+| Nested `:has()` in each selector | Invalid, with one warning each |
+| `gtag`, the data layer, Google's globals, `_paq` or `Matomo` that throw an error, a symbol or an object whose `toString` throws, proxies that throw on every trap, a tool that calls itself or sends a report back without end, and one that calls back into the measurer | Nothing is thrown into the page; the core measures on and the other add-on sends on; at most one warning |
+| A receiver that throws a symbol | The other reports, the DOM events and the measurement go on |
+| `huge.html`, four times larger: more paragraphs, more parts in each, more elements around each | The start, a settle and a re-measurement each take at most eight times as long |
+| `huge.html` with 10,000 paragraphs | The start and a re-measurement each take at most six of the page's own layouts, and a settle at most 2 ms |
+| A slow `exclude` selector with `:has()`, on `huge.html` four times larger | The start takes at most eight times as long |
+| A page view that reads, scrolls, opens the overlay, rescans, resets and leaves for another page | No network request; nothing stored |
+| `strict.html` under a strict Content Security Policy with Trusted Types, with the overlay in inspect mode and in check mode | No violation and no error; every file does all it does |
+| Settings, measurement IDs and the overlay's mode on `Object.prototype` | Each is taken from the script tags and the analytics tools only |
+| The members of the browser's options dictionaries on `Object.prototype`, with text that only `Intl.Segmenter` counts | The library reads, reports and listens as without them; the core's DOM events neither bubble nor can be cancelled; the overlay's closed shadow root is neither serialized nor cloned with its host |
+| The members of `MutationObserverInit` on `Object.prototype`, with `data-observe` | A changed attribute or text finds no text again |
+| `once: true` on `Object.prototype` | Every listener stays |
+| Enumerable methods on the prototypes, a `then` on `Object.prototype`, and methods and setters wrapped as instrumentation wraps them | Nothing changes; the `then` is never read by the library |
+
+The attack scenarios (`attack-*.spec.ts`) load all four script-tag files on the fixture, `article.html` unless they say otherwise, in place of its own tag, with Matomo and GA4 stubbed, as `tests/e2e/attack.ts` sets them up. They check what `docs/security.md` requires: the library throws nothing into the page, holds no timer or main thread for long, and keeps its promises to the host page.
 
 **Analytics stubs.** Matomo's tracker is GPL-licensed, so it is not copied into this repository. The stubs reproduce only what the add-ons depend on:
 

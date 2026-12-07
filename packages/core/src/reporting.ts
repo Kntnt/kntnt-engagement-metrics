@@ -24,13 +24,29 @@ export function createEmitter(): Emitter {
   const failed = new WeakSet<Receiver>()
   return {
     subscribe(receiver) {
+      // A receiver that is not a function, as when a site's script passes an
+      // option it left out, is ignored. It could never take a report, and
+      // the catch below could not record its failure: a WeakSet holds only
+      // objects, so the add would throw there, and every report would miss
+      // the receivers after it and the DOM event, and stop() its clean-up.
+      // Only functions get past this, so the catch cannot throw.
+      if (typeof receiver !== 'function') {
+        warn('a receiver of reports must be a function; ignored')
+        return () => {}
+      }
       receivers.add(receiver)
       return () => {
         receivers.delete(receiver)
       }
     },
     emit(report) {
-      for (const receiver of receivers) {
+      // The receivers registered when the report is emitted, each once. A
+      // receiver that subscribes during the report, or unsubscribes and
+      // subscribes again, would otherwise be reached again by the loop: one
+      // that renews itself on every report would get the same report without
+      // end, and hold the page. One removed during the report is skipped.
+      for (const receiver of [...receivers]) {
+        if (!receivers.has(receiver)) continue
         try {
           receiver(report)
         } catch (error) {
@@ -43,9 +59,15 @@ export function createEmitter(): Emitter {
         }
       }
       // After the receivers, as docs/api-contracts.md promises. It neither
-      // bubbles nor can be cancelled: it tells, and asks nothing back.
+      // bubbles nor can be cancelled: it tells, and asks nothing back. Its
+      // options have no prototype, because the browser reads bubbles and
+      // cancelable, left out, from Object.prototype, where a script could
+      // have set them.
       document.dispatchEvent(
-        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, { detail: report }),
+        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, {
+          __proto__: null,
+          detail: report,
+        } as CustomEventInit<Report>),
       )
     },
   }
