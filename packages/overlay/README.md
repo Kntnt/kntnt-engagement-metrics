@@ -65,6 +65,8 @@ Check mode shows only a small start and stop button. It is for timing your own r
 
 It also offers the result as JSON to copy, with the page's address without its query and fragment, its title and the settings. Of a page opened from a file it gives only the file's name, and of a `data:` or `blob:` page only the scheme. Nothing is sent anywhere.
 
+The address keeps its path, because the path names the page. On a private page, such as a preview whose path names a reader or a draft, the address and the title can tell more than you mean to share. Share the JSON only for a public page.
+
 ## License
 
 [MIT](https://github.com/Kntnt/kntnt-engagement-metrics/blob/main/LICENSE) — Copyright (c) 2026 Kntnt Sweden AB
