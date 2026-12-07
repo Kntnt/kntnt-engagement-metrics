@@ -20,7 +20,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
 - **`config`:**
   - defaults;
   - parsing every `data-` attribute (numbers, space-separated lists, booleans, `data-start="manual"`);
-  - every invalid value gives one warning and keeps its default, or the current value in `configure()`;
+  - every invalid value gives one warning and keeps its default, or the current value in `configure()`, also a `coverageInterval` below 1000;
   - milestone lists are sorted and de-duplicated;
   - nothing throws.
 - **`letters`:**

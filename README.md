@@ -190,7 +190,7 @@ Text under something else on the page cannot be read, so it earns nothing. Examp
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
-| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. At least 1000. |
 | `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported. |
 | `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
 | `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |

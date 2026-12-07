@@ -91,7 +91,14 @@ const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   scrollSpeed: isPositive,
   scrollAverage: isPositive,
   scrollRelease: isPositive,
-  coverageInterval: isPositive,
+  // At least a second. The check runs this often on a page where nobody
+  // does anything, while covered text alone stops the clock, and a value
+  // near 0 would make it run many times a second. A person who may change
+  // a CMS setting but not add scripts can set it (docs/security.md).
+  // Nothing on a page needs it sooner: it only notices a pop-up opening or
+  // closing over the text, and a second late costs at most a second of
+  // credit.
+  coverageInterval: (value) => isPositive(value) && (value as number) >= 1000,
   reportingThreshold: isPositive,
   readingTimeMilestones: isList(Infinity),
   readingRatioMilestones: isList(100),

@@ -89,6 +89,11 @@ describe('valid values', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('include a coverageInterval of a second, the shortest', () => {
+    expect(resolveConfig({ coverageInterval: 1000 }).coverageInterval).toBe(1000)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('do not share a reading zone with the caller', () => {
     const zone: [number, number] = [0.2, 0.7]
     const config = resolveConfig({ readingZone: zone })
@@ -145,6 +150,11 @@ describe('an invalid value', () => {
     ['scrollAverage', -1],
     ['scrollRelease', Number.NaN],
     ['coverageInterval', 0],
+    // Below a second, an idle page would check for covered text many times
+    // a second, and a CMS setting can set it.
+    ['coverageInterval', 1],
+    ['coverageInterval', 1e-9],
+    ['coverageInterval', 999.5],
     ['reportingThreshold', 0],
     ['readingTimeMilestones', [10, 0]],
     ['readingTimeMilestones', [10, Number.POSITIVE_INFINITY]],
@@ -171,6 +181,12 @@ describe('an invalid value', () => {
   it('in configure() keeps the current value instead of the default', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     expect(resolveConfig({ readingSpeed: -1 }, current).readingSpeed).toBe(900)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('in configure() keeps the current coverageInterval for one below a second', () => {
+    const current = resolveConfig({ coverageInterval: 5000 })
+    expect(resolveConfig({ coverageInterval: 500 }, current).coverageInterval).toBe(5000)
     expect(warn).toHaveBeenCalledTimes(1)
   })
 

@@ -104,7 +104,7 @@ interface Measurer {
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
-| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. At least 1000. |
 | `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported (ADR-0008). |
 | `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
 | `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |
@@ -116,6 +116,7 @@ interface Measurer {
 **Validation.** Every field is checked when given, whether at creation or in `configure()`:
 
 - Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0.
+- `coverageInterval` must be at least 1000 ms. The check runs this often on a page where nobody does anything, while covered text is all that stops the clock, so a value near 0 would make it run many times a second, and a person who may change a CMS setting but not add scripts can set it (`docs/security.md`). Nothing needs it sooner: a pop-up that opens or closes over the text is noticed at most a second late.
 - `readingZone` must be exactly two numbers, its top and bottom, with 0 ≤ top < bottom ≤ 1 and bottom − top ≥ 0.1.
 - Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
 - Selectors must parse.
