@@ -375,6 +375,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     clearTimeout(timer)
     controller = undefined
     due = Infinity
+    // Last, so that a receiver of the summary still finds the text. The
+    // measurer then lets go of the text and the frame, which a page may
+    // remove, as a single-page app removes a view: kept here, they could not
+    // be freed, and a script that comes later could read them. The figures
+    // stay, as summed at the last settle, until start() finds the text
+    // again.
+    clock.texts.length = 0
+    view.frame = watchedFrame = undefined
   }
 
   /**
@@ -440,17 +448,22 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
       covered: frozen(covered),
+      // Text removed from the page is left out, so that a script that comes
+      // later cannot read it here. Its credit stays until a rescan, as it
+      // may be attached again, as a tab panel is.
       text: freeze(
-        clock.texts.map(({ node, letters, top, height, credited }) =>
-          freeze({
-            node,
-            letters,
-            // Cached in document coordinates, given in window coordinates
-            // like the zone and the covered strips.
-            box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
-            credited: frozen(credited),
-          }),
-        ),
+        clock.texts
+          .filter(({ node }) => node.isConnected)
+          .map(({ node, letters, top, height, credited }) =>
+            freeze({
+              node,
+              letters,
+              // Cached in document coordinates, given in window coordinates
+              // like the zone and the covered strips.
+              box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
+              credited: frozen(credited),
+            }),
+          ),
       ),
       letters: freeze({ total: clock.letters, credited: clock.credited }),
       config: settings,

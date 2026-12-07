@@ -1348,7 +1348,8 @@ describe('text added later', () => {
       append('more', 'More words.')
       measurer.rescan()
       expect(measurer.isRunning).toBe(false)
-      expect(measurer.inspect().text.map((text) => text.node.id)).toEqual(['title', 'body'])
+      // The stopped measurer keeps no text, and the rescan finds none.
+      expect(measurer.inspect().text.map((text) => text.node.id)).toEqual([])
     })
   })
 
@@ -1475,6 +1476,76 @@ describe('text added later', () => {
       at(6)
       measurer.stop()
       expect(reports).toEqual(['readingTime 2', 'summary 3', 'readingTime 2', 'summary 2'])
+    })
+  })
+
+  describe('stop', () => {
+    it('lets go of the text, and keeps the final figures', () => {
+      const measurer = measuring()
+      at(7.5)
+      measurer.stop()
+      const { text, letters, metrics } = measurer.inspect()
+      expect(text.length).toBe(0)
+      expect(letters).toEqual({ total: 13, credited: 7.5 })
+      expect(metrics.readingTime).toBeCloseTo(7.5, 9)
+      expect(metrics.readingRatio).toBeCloseTo(7.5 / 13, 9)
+      expect(measurer.getMetrics()).toEqual(metrics)
+    })
+
+    it('shows the text to a receiver of its summary', () => {
+      const measurer = measuring()
+      let shown: string[] = []
+      measurer.subscribe((report) => {
+        if (report.type === 'summary') shown = ids(measurer)
+      })
+      at(7.5)
+      measurer.stop()
+      expect(shown).toEqual(['title', 'body'])
+    })
+
+    for (const call of ['reset', 'start'] as const) {
+      it(`ends stopped, keeping and observing nothing, when a receiver of its summary calls ${call}()`, () => {
+        const measurer = measuring()
+        measurer.subscribe((report) => {
+          if (report.type === 'summary') measurer[call]()
+        })
+        at(7.5)
+        expect(() => measurer.stop()).not.toThrow()
+        expect(measurer.isRunning).toBe(false)
+        expect(ids(measurer)).toEqual([])
+        expect(FakeResizeObserver.latest?.observed.length).toBe(0)
+        expect(options().every((option) => option?.signal?.aborted)).toBe(true)
+      })
+    }
+
+    it('lets a new page view start, which measures as before', () => {
+      const measurer = measuring()
+      at(3)
+      measurer.stop()
+      measurer.start()
+      at(5)
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 0.4]]],
+        ['body', []],
+      ])
+      measurer.stop()
+    })
+  })
+
+  describe('inspect', () => {
+    it('leaves out text removed from the page, which keeps its credit until a rescan', () => {
+      const measurer = measuring()
+      at(3)
+      const title = document.getElementById('title') as Element
+      title.remove()
+      expect(ids(measurer)).toEqual(['body'])
+      // Attached again, as a tab panel may be, it has its credit.
+      document.getElementById('story')?.prepend(title)
+      expect(credit(measurer)).toEqual([
+        ['title', [[0, 0.6]]],
+        ['body', []],
+      ])
+      measurer.stop()
     })
   })
 })

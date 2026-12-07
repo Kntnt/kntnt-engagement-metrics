@@ -45,7 +45,7 @@ Three rules carry the model:
 8. **Set the state.** The page is visible if `document.visibilityState === 'visible'`. The window has focus if `document.hasFocus()`. A page opened in a background tab therefore starts hidden.
 9. **Check for covered text** (see *Covered text*), then **settle and schedule** (see *The clock*).
 
-`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. `reset()` is `stop()` followed by `start()` with all state cleared.
+`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. Last, after any receiver of the summary has run, it lets go of the text elements and the page's frame, so that the page can free them once it removes them, as a single-page app removes a view. The metrics stay as of the last settle. `reset()` is `stop()` followed by `start()` with all state cleared.
 
 ## Counting letters
 
