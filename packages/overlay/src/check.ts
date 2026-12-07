@@ -1,6 +1,7 @@
 import type { Measurer, Metrics } from '@kntnt/engagement-metrics'
-import { element } from './dom.js'
+import { element, fromDocument } from './dom.js'
 import { percent, rows, rowsStyle } from './rows.js'
+import { guard } from './warn.js'
 
 /** What a check records when it starts. */
 interface Start {
@@ -68,20 +69,23 @@ export function check(measurer: Measurer): HTMLElement {
   const json = element('textarea', { readOnly: true, hidden: true })
   const card = element('div', { className: 'result', hidden: true }, rows, copy, json)
   const toggle = element('button', { type: 'button', textContent: 'Start' })
-  toggle.addEventListener('click', () => {
-    if (start) {
-      const result = compare(start, performance.now(), measurer.getMetrics())
-      rows.replaceChildren(...describe(result))
-      json.value = record(result, measurer)
-      json.hidden = true
-      copy.textContent = 'Copy JSON'
-      start = undefined
-    } else {
-      start = { time: performance.now(), metrics: measurer.getMetrics() }
-    }
-    card.hidden = !!start
-    toggle.textContent = start ? 'Stop' : 'Start'
-  })
+  toggle.addEventListener(
+    'click',
+    guard(() => {
+      if (start) {
+        const result = compare(start, performance.now(), measurer.getMetrics())
+        rows.replaceChildren(...describe(result))
+        json.value = record(result, measurer)
+        json.hidden = true
+        copy.textContent = 'Copy JSON'
+        start = undefined
+      } else {
+        start = { time: performance.now(), metrics: measurer.getMetrics() }
+      }
+      card.hidden = !!start
+      toggle.textContent = start ? 'Stop' : 'Start'
+    }),
+  )
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(json.value)
@@ -103,7 +107,9 @@ export function check(measurer: Measurer): HTMLElement {
  * reader copies it.
  */
 function record(result: Result, measurer: Measurer): string {
-  const { URL: url, title } = document
+  // Read through the prototype, for a name in the page can take their place.
+  const url = fromDocument('URL')
+  const title = fromDocument('title')
   const { config } = measurer.inspect()
   return JSON.stringify({ url, title, ...result, config }, null, 2)
 }

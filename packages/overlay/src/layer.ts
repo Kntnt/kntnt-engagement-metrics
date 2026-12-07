@@ -1,5 +1,5 @@
 import type { Inspection } from '@kntnt/engagement-metrics'
-import { element } from './dom.js'
+import { boxOf, element } from './dom.js'
 
 /** A part of inspect mode that shows an inspection. */
 export interface Part {
@@ -99,8 +99,9 @@ function textBox(
   origin: DOMRect,
 ): HTMLElement[] {
   if (!(bottom > top)) return []
-  // Clips cut only from top to bottom, so the rect gives the sides.
-  const rect = node.getBoundingClientRect()
+  // Clips cut only from top to bottom, so the rect gives the sides. Read
+  // through the prototype, for the text can be a form (see dom.ts).
+  const rect = boxOf(node)
   const shares = credited.map(([start, end]) => {
     const share = element('div', { className: 'credited' })
     share.style.top = `${start * 100}%`

@@ -7,6 +7,7 @@ import { JSDOM } from 'jsdom'
 import { takeCaught as takeCoreCaught } from './packages/core/src/warn.ts'
 import { takeCaught as takeGtagCaught } from './packages/gtag/src/warn.ts'
 import { takeCaught as takeMatomoCaught } from './packages/matomo/src/warn.ts'
+import { takeCaught as takeOverlayCaught } from './packages/overlay/src/warn.ts'
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
   url: 'https://localhost',
@@ -84,6 +85,7 @@ const guards = [
   ['the core', takeCoreCaught],
   ['the GA4 add-on', takeGtagCaught],
   ['the Matomo add-on', takeMatomoCaught],
+  ['the overlay', takeOverlayCaught],
 ] as const
 
 afterEach(() => {

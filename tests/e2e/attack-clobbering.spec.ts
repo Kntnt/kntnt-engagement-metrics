@@ -10,6 +10,7 @@ import {
 } from './attack.js'
 import { ga4Events } from './ga4.js'
 import {
+  addScripts,
   countHitTests,
   hitTests,
   open,
@@ -119,6 +120,26 @@ test.describe('markup in the place of the globals on window', () => {
     })
   }
 
+  // C-8b, the overlay: without the core on the page, the namespace that
+  // the overlay looks for is the window of a frame of that name. A
+  // sandboxed frame's window is of another origin, and the overlay threw
+  // into the page when it read the brand.
+  test('C-8b: a sandboxed frame in the place of the namespace, without the core, does not make the overlay throw', async ({
+    page,
+  }) => {
+    await page.route('**/kntnt-engagement-metrics.min.js', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: '' }),
+    )
+    const trouble = await openAttacked(page, {
+      markup: '<iframe name="KntntEngagementMetrics" sandbox></iframe>',
+    })
+    await page.clock.runFor(1_000)
+    expect(trouble.errors).toEqual([])
+    expect(trouble.warnings).toContain(
+      'Kntnt Engagement Metrics overlay: the core is not loaded; load kntnt-engagement-metrics.min.js too',
+    )
+  })
+
   // The core tells whether the browser has the scrollend event by its
   // handler property. In a browser without it, Safari before 26.2, an
   // element with the id onscrollend took window's property, and the core
@@ -196,14 +217,10 @@ const documentProperties: { readonly name: string; readonly finding?: string }[]
   { name: 'URL' },
 ]
 
-/** Not yet fixed: the add-ons and the overlay still read these through the document. */
-const broken = new Set(['addEventListener', 'createElement'])
-
 test.describe('markup named after a property of document', () => {
   for (const { name, finding } of documentProperties) {
     const id = finding ? `${finding}: ` : ''
     test(`${id}a form named ${name} neither breaks nor changes the library`, async ({ page }) => {
-      test.fail(broken.has(name), `${finding}: markup named ${name} breaks the library`)
       const trouble = await openAttacked(page, { markup: `<form name="${name}"></form>` })
       // The form is in the document's property's place.
       expect(
@@ -235,10 +252,9 @@ test.describe('markup named after a property of document', () => {
       }
       return [...names]
     })
-    const named = names.filter((name) => !broken.has(name))
-    expect(named.length).toBeGreaterThan(200)
+    expect(names.length).toBeGreaterThan(200)
     const trouble = await openAttacked(page, {
-      markup: named.map((name) => `<form name="${name}"></form>`).join(''),
+      markup: names.map((name) => `<form name="${name}"></form>`).join(''),
     })
     // The forms are in the document's properties' places.
     const shadowed = await page.evaluate(
@@ -247,9 +263,9 @@ test.describe('markup named after a property of document', () => {
           const value = (document as unknown as Record<string, unknown>)[name]
           return Object.prototype.toString.call(value) === '[object HTMLFormElement]'
         }).length,
-      named,
+      names,
     )
-    expect(shadowed).toBe(named.length)
+    expect(shadowed).toBe(names.length)
     await expectSentAsWithoutMarkup(page)
     expect(trouble.errors).toEqual([])
   })
@@ -332,23 +348,46 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
     })
   }
 
-  // A-3: the overlay reads data-mode and data-hotkey from
-  // document.currentScript without checking that it is a script
+  // A-3: the overlay read data-mode and data-hotkey from
+  // document.currentScript without checking that it was a script
   // (packages/overlay/src/iife.ts, boot() in boot.ts). An image named
-  // currentScript sets its mode. The overlay is never to run in production
+  // currentScript set its mode. The overlay is never to run in production
   // (docs/security.md, *Overlay*).
-  test('A-3: the overlay takes its mode from its own tag, not from markup', async ({ page }) => {
-    test.fail(true, 'A-3: markup in the place of the script tag sets the overlay')
+  for (const tag of ['form', 'img', 'embed', 'object']) {
+    test(`A-3: the overlay takes its mode from its own tag, not from <${tag} name="currentScript">`, async ({
+      page,
+    }) => {
+      await recordShadowRoots(page)
+      await openAttacked(page, { markup: named(tag, 'data-mode="check"') })
+      expect(await overlayMode(page)).toBe('inspect')
+    })
+  }
+
+  test('the overlay still takes the mode of its own tag', async ({ page }) => {
     await recordShadowRoots(page)
-    await openAttacked(page, { markup: '<img name="currentScript" data-mode="check">' })
-    // Inspect mode, the default, shows the HUD; check mode only a Start button.
-    const buttons = await page.evaluate((key) => {
-      const [root] = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)] ?? []
-      return [...(root?.querySelectorAll('button') ?? [])].map((button) => button.textContent)
-    }, shadowRoots)
-    expect(buttons).not.toContain('Start')
+    await openAttacked(page, {
+      attributes: { overlay: { 'data-mode': 'check' } },
+      markup: named('img', 'data-mode="inspect"'),
+    })
+    expect(await overlayMode(page)).toBe('check')
   })
 })
+
+/**
+ * The overlay's mode, as it shows: inspect mode, the default, shows the
+ * HUD with its sliders, and check mode only a Start button.
+ */
+const overlayMode = (page: Page) =>
+  page.evaluate((key) => {
+    const [root] = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)] ?? []
+    const buttons = [...(root?.querySelectorAll('button') ?? [])].map(
+      (button) => button.textContent,
+    )
+    const sliders = root?.querySelectorAll('input[type="range"]').length ?? 0
+    if (sliders && !buttons.includes('Start')) return 'inspect'
+    if (!sliders && buttons.includes('Start')) return 'check'
+    return 'unknown'
+  }, shadowRoots)
 
 /**
  * What the core measured on a page, in a form that survives serialisation.
@@ -503,6 +542,26 @@ test.describe('a form with a field named after each of its properties', () => {
       if (formCase.kind === 'through') expect(plain.measured.covered).toEqual([])
     })
   }
+
+  // The overlay draws each text element's box, which it reads from the
+  // element, and a text element can be a form.
+  test('part: the overlay draws text that is a form with such fields', async ({ page }) => {
+    await recordShadowRoots(page)
+    await addScripts(page, [{ src: '/kntnt-engagement-metrics-overlay.min.js' }])
+    const trouble = collect(page)
+    await open(page, 'forms', {
+      attributes: formCases.find(({ kind }) => kind === 'part')?.attributes,
+      query: { case: 'part', fields: 'all' },
+    })
+    await page.clock.runFor(2_000)
+    const boxes = await page.evaluate((key) => {
+      const [root] = (window as unknown as Record<symbol, ShadowRoot[]>)[Symbol.for(key)] ?? []
+      return root?.querySelectorAll('.text').length ?? 0
+    }, shadowRoots)
+    expect(boxes).toBeGreaterThan(10)
+    expect(trouble.errors).toEqual([])
+    expect(trouble.warnings.filter((warning) => warning.includes('Kntnt'))).toEqual([])
+  })
 })
 
 test.describe('an error that the library did not foresee', () => {
@@ -521,7 +580,6 @@ test.describe('an error that the library did not foresee', () => {
   test('a box that cannot be read throws nothing into the page and warns once', async ({
     page,
   }) => {
-    test.fail(true, 'the overlay does not yet guard its timer')
     await page.addInitScript(() => {
       Element.prototype.getBoundingClientRect = () => {
         throw new Error('no box')

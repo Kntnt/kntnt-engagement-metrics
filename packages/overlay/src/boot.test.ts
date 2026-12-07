@@ -65,7 +65,6 @@ afterEach(() => {
   warn.mockRestore()
   delete (window as unknown as Page).KntntEngagementMetrics
   delete (window as unknown as Page)[guard]
-  delete (document as unknown as Page).readyState
   document.body.textContent = ''
 })
 
@@ -82,7 +81,10 @@ describe('boot', () => {
 
   /** Pretends the document is in this ready state. */
   const readyState = (state: DocumentReadyState) =>
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => state })
+    Object.defineProperty(Document.prototype, 'readyState', {
+      configurable: true,
+      get: () => state,
+    })
 
   // A tag in the head runs while the document loads, and a deferred tag
   // runs after it has been parsed, but both before DOMContentLoaded, so
