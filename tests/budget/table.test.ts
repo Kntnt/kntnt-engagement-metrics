@@ -51,8 +51,11 @@ describe('median', () => {
   })
 })
 
-/** Limits for the tests that are about the times. */
-const fillerLimits = {
+/**
+ * Limits with a time limit of 10 ms, which the tests assert, and ceilings
+ * that fillerCounts stay within.
+ */
+const limitsOf10ms = {
   limit: 10,
   ceilings: counted({
     measurements: 4,
@@ -66,7 +69,7 @@ const fillerLimits = {
 describe('row', () => {
   it("holds the medians of a scenario's runs with and without the library, and their difference", () => {
     const runs = { withLibrary: [12, 30, 9], withoutLibrary: [4, 2, 3], counts: oneCountingRun }
-    expect(row('idle', runs, fillerLimits)).toMatchObject({
+    expect(row('idle', runs, limitsOf10ms)).toMatchObject({
       scenario: 'idle',
       withLibrary: 12,
       withoutLibrary: 3,
@@ -228,7 +231,7 @@ describe('table', () => {
     const idle = row(
       'idle',
       { withLibrary: [25], withoutLibrary: [3], counts: oneCountingRun },
-      fillerLimits,
+      limitsOf10ms,
     )
     expect(table([idle]).split('\n')[2]).toStartWith(
       '| Idle     |      25.0 |          3.0 |            22.0 | 10, exceeded |    1 |',
@@ -242,7 +245,7 @@ describe('medians', () => {
     row(
       scenario,
       { withLibrary: [10 + difference], withoutLibrary: [10], counts: [counts] },
-      fillerLimits,
+      limitsOf10ms,
     )
 
   it("holds, in the scenarios' order, the median of three runs' differences and of each count, and each run's difference", () => {
@@ -287,7 +290,7 @@ describe('medians', () => {
         differences: [4.5, 9, 3],
         limit: 10,
         counts: loadCounts,
-        ceilings: fillerLimits.ceilings,
+        ceilings: limitsOf10ms.ceilings,
       },
       {
         scenario: 'idle',
@@ -295,7 +298,7 @@ describe('medians', () => {
         differences: [11.75, 5.75, 4.5],
         limit: 10,
         counts: counted({ measurements: 1, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
-        ceilings: fillerLimits.ceilings,
+        ceilings: limitsOf10ms.ceilings,
       },
     ])
   })
