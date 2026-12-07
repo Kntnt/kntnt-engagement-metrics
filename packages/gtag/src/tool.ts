@@ -93,16 +93,124 @@ function loadedIds(page: Page): string[] {
   return [...new Set(ids)]
 }
 
+/** Sends events to GA4 for one registration of the add-on (ADR-0011). */
+export interface Sender {
+  /** Sends an event, after any that wait, or holds it until it can be sent. */
+  send(event: GtagEvent): void
+  /** Sends the events that wait, if they can be sent now. */
+  flush(): void
+  /**
+   * The page view ends: sends the events that wait, or, if they still
+   * cannot be sent, drops them and warns, once.
+   */
+  end(): void
+}
+
+/** What both kinds of sender share. */
+interface Delivery {
+  /** Calls `gtag` with one event, sent to `ids`, or without `send_to` to none. Never throws. */
+  readonly deliver: (gtag: Gtag, event: GtagEvent, ids: readonly string[]) => void
+  /**
+   * Logs a problem, once per registration rather than on every event, with
+   * any values to show as they are, such as a caught error.
+   */
+  readonly once: (problem: string, ...details: unknown[]) => void
+}
+
 /**
- * Creates the function that sends events to GA4 for one registration. Each
- * send uses whatever is on the page at that moment, because GA may load
- * late (ADR-0011). A problem is logged once per registration, not on every
- * event, and nothing is ever thrown into the page.
- *
- * @param measurementIds - IDs to send to, as given. Without any, the IDs loaded on the page.
- * @returns A function that sends one event.
+ * The sender without configured IDs: each event goes at once, to the IDs
+ * loaded on the page at that moment, because GA may load late.
  */
-export function createSender(measurementIds: readonly string[] = []): (event: GtagEvent) => void {
+function directSender({ deliver, once }: Delivery): Sender {
+  const send = (event: GtagEvent) => {
+    try {
+      const page = window as unknown as Page
+      const gtag = gtagOf(page)
+      // The tool is never loaded or set up here (ADR-0011): a site may hold
+      // GA back until the visitor consents.
+      if (!gtag) return once('GA4 is not on the page (no gtag and no data layer); not sent')
+      // Under Tag Manager, and since November 2026 under Google's own
+      // snippet too, an event without send_to is dropped. The IDs found are
+      // those already loaded, never others: an ID that is not on the page
+      // would make Google load GA itself, past a site that holds GA back
+      // until consent. Without any, the event reaches every ID with an
+      // in-page config command.
+      deliver(gtag, event, loadedIds(page))
+    } catch (error) {
+      // Logged as it is: quoting something that is not a string, such as a
+      // Symbol, would throw here, into the page.
+      once('sending to GA4 failed:', error)
+    }
+  }
+  // Nothing ever waits.
+  return { send, flush() {}, end() {} }
+}
+
+/**
+ * The sender with configured IDs: each event goes only to those of them
+ * that the page has loaded when it is sent, and waits while the page has
+ * loaded none, as before the visitor consents (ADR-0011). An ID that is not
+ * loaded gets nothing, because an event sent to it would make Google's tag
+ * load GA for it by itself, past a site that holds GA back until consent.
+ */
+function holdingSender(configured: readonly string[], { deliver, once }: Delivery): Sender {
+  let waiting: GtagEvent[] = []
+  let dropped = false
+  const flush = () => {
+    if (waiting.length === 0) return
+    try {
+      const page = window as unknown as Page
+      const gtag = gtagOf(page)
+      const loaded = loadedIds(page)
+      const ids = configured.filter((id) => loaded.includes(id))
+      if (!gtag || ids.length === 0) return
+      // Emptied first, so that nothing is sent twice even if gtag leads
+      // back here.
+      const events = waiting
+      waiting = []
+      for (const event of events) deliver(gtag, event, ids)
+    } catch (error) {
+      // Logged as it is: quoting something that is not a string, such as a
+      // Symbol, would throw here, into the page.
+      once('sending to GA4 failed:', error)
+    }
+  }
+  const end = () => {
+    flush()
+    if (waiting.length === 0) return
+    const count = waiting.length
+    // Never sent without send_to instead: once GA has loaded, such an event
+    // would reach every ID configured on the page, also those the site
+    // left out of its setting.
+    waiting = []
+    // A page that never loads the IDs would otherwise warn on every hide.
+    if (dropped) return
+    dropped = true
+    warn(
+      `the page had loaded none of the measurement IDs it was given when the page view ended, so ${count} events were not sent`,
+    )
+  }
+  return {
+    send(event) {
+      waiting.push(event)
+      flush()
+    },
+    flush,
+    end,
+  }
+}
+
+/**
+ * Creates the sender for one registration. Each send uses whatever is on
+ * the page at that moment, because GA may load late (ADR-0011). A problem
+ * is logged once per registration, not on every event, and nothing is ever
+ * thrown into the page.
+ *
+ * @param measurementIds - IDs to send to, once the page has loaded them.
+ *   Without any, the IDs loaded on the page.
+ * @returns The sender, with nothing waiting.
+ */
+export function createSender(measurementIds: readonly string[] = []): Sender {
   const warned = new Set<string>()
   const once = (problem: string, ...details: unknown[]) => {
     if (!warned.has(problem)) warn(problem, ...details)
@@ -117,21 +225,9 @@ export function createSender(measurementIds: readonly string[] = []): (event: Gt
   if (configured !== measurementIds) {
     warn('measurementIds must be a list of strings; using the IDs on the page instead')
   }
-  return (event) => {
+  const deliver = (gtag: Gtag, event: GtagEvent, ids: readonly string[]) => {
     try {
-      const page = window as unknown as Page
-      const gtag = gtagOf(page)
-      // The tool is never loaded or set up here (ADR-0011): a site may hold
-      // GA back until the visitor consents.
-      if (!gtag) return once('GA4 is not on the page (no gtag and no data layer); not sent')
-      // Under Tag Manager, and since November 2026 under Google's own
-      // snippet too, an event without send_to is dropped. The IDs found are
-      // those already loaded, never others: an ID that is not on the page
-      // would make Google load GA itself, past a site that holds GA back
-      // until consent. Without any, the event reaches every ID with an
-      // in-page config command.
-      const ids = configured.length > 0 ? [...configured] : loadedIds(page)
-      const params = ids.length > 0 ? { ...event.params, send_to: ids } : event.params
+      const params = ids.length > 0 ? { ...event.params, send_to: [...ids] } : event.params
       gtag('event', event.name, params)
     } catch (error) {
       // Logged as it is: quoting something that is not a string, such as a
@@ -139,4 +235,8 @@ export function createSender(measurementIds: readonly string[] = []): (event: Gt
       once('sending to GA4 failed:', error)
     }
   }
+  // A copy, so that a caller who changes its list later changes nothing.
+  return configured.length > 0
+    ? holdingSender([...configured], { deliver, once })
+    : directSender({ deliver, once })
 }

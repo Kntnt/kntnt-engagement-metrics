@@ -200,7 +200,9 @@ test.describe('huge values', () => {
       },
     })
     expect(await config(page)).toEqual(defaults)
-    await expectAllWorking(page)
+    // The page has not loaded the measurement ID, so the GA4 add-on sends
+    // it nothing.
+    await expectAllWorking(page, 10.5, { ga4Sent: false })
     expect(trouble.errors).toEqual([])
     expect(coreWarnings(trouble.warnings)).toHaveLength(Object.keys(defaults).length)
   })
@@ -267,7 +269,9 @@ test.describe('markup and script', () => {
       },
     })
     expect(await config(page)).toEqual(defaults)
-    await expectAllWorking(page)
+    // The page has not loaded the measurement IDs, so the GA4 add-on sends
+    // them nothing.
+    await expectAllWorking(page, 10.5, { ga4Sent: false })
     expect(await page.evaluate(() => 'attacked' in window)).toBe(false)
     // The page's own elements and the overlay's, and no more: no script,
     // image or svg came of the payload.

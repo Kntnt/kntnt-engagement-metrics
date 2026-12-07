@@ -1,0 +1,51 @@
+import type { Report } from '@kntnt/engagement-metrics'
+import { gtagEvent } from './send.js'
+import { createSender } from './tool.js'
+
+/**
+ * Starts sending reports to the page's GA4. Both entry points share it:
+ * registerGtag() receives the reports through `subscribe()`, and the
+ * script-tag file through the core's DOM events.
+ *
+ * @param measurementIds - IDs to send to, once the page has loaded them.
+ *   Without any, the IDs loaded on the page.
+ * @param subscribe - Registers a receiver for the reports, and returns a
+ *   function that unregisters it.
+ * @returns A function that stops it, sending or dropping what waits.
+ */
+export function connect(
+  measurementIds: readonly string[] | undefined,
+  subscribe: (receiver: (report: Report) => void) => () => void,
+): () => void {
+  const sender = createSender(measurementIds)
+  const controller = new AbortController()
+  // once: false is said, not left out: the browser reads a member that is
+  // left out from Object.prototype, where a once: true would remove each
+  // listener after its first event.
+  const options = { once: false, signal: controller.signal }
+  // Reports wait only for a configured ID that the page has not loaded yet.
+  // A hidden page may never be shown again, so what waits goes now if the
+  // page has loaded one without a later report to carry it.
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'hidden') sender.flush()
+    },
+    options,
+  )
+  // The page view ends when the page is left. pagehide also covers a page
+  // closed without being hidden first. A page put in the back/forward cache
+  // may come back with its page view going on, so what waits is kept, and
+  // sent now if it can be.
+  window.addEventListener(
+    'pagehide',
+    (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
+    options,
+  )
+  const unsubscribe = subscribe((report) => sender.send(gtagEvent(report)))
+  return () => {
+    unsubscribe()
+    controller.abort()
+    sender.end()
+  }
+}

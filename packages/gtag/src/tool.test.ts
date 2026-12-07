@@ -23,14 +23,14 @@ describe('createSender', () => {
   it('calls a global gtag', () => {
     const gtag = mock()
     page.gtag = gtag
-    createSender()(event)
+    createSender().send(event)
     expect(gtag.mock.calls).toEqual([['event', 'read_30s', event.params]])
   })
 
   it("without gtag, pushes an arguments object to the data layer, as Google's snippet does", () => {
     const dataLayer: unknown[] = [{ event: 'gtm.js' }]
     page.dataLayer = dataLayer
-    createSender()(event)
+    createSender().send(event)
     expect(dataLayer).toHaveLength(2)
     // gtag.js reads an arguments object as a command, and an array as something else.
     expect(Object.prototype.toString.call(dataLayer[1])).toBe('[object Arguments]')
@@ -49,7 +49,7 @@ describe('createSender', () => {
       myLayer,
       google_tag_manager: { 'GTM-ABC123': { dataLayer: { get() {} } }, myLayer: layerState },
     })
-    createSender()(event)
+    createSender().send(event)
     expect(dataLayer).toEqual([])
     expect(myLayer.map((command) => [...(command as IArguments)])).toEqual([
       ['event', 'read_30s', event.params],
@@ -64,7 +64,7 @@ describe('createSender', () => {
       myLayer,
       google_tag_manager: { dataLayer: layerState, myLayer: layerState },
     })
-    createSender()(event)
+    createSender().send(event)
     expect(dataLayer).toHaveLength(1)
     expect(myLayer).toEqual([])
   })
@@ -88,7 +88,7 @@ describe('send_to', () => {
         },
       },
     }
-    createSender()(event)
+    createSender().send(event)
     expect(gtag.mock.calls).toEqual([
       ['event', 'read_30s', { ...event.params, send_to: ['G-AAA111', 'G-BBB222'] }],
     ])
@@ -102,7 +102,7 @@ describe('send_to', () => {
       dataLayer: { subscribers: 2 },
       'G-DDD444': {},
     }
-    createSender()(event)
+    createSender().send(event)
     expect(gtag.mock.calls[0]?.[2]).toEqual({ ...event.params, send_to: ['G-CCC333', 'G-DDD444'] })
   })
 
@@ -112,25 +112,28 @@ describe('send_to', () => {
       tidr: { container: { 'GT-XYZ789': { destinations: ['G-AAA111', 'G-BBB222'] } } },
     }
     page.google_tag_manager = { 'G-BBB222': {}, 'G-AAA111': {}, 'G-CCC333': {} }
-    createSender()(event)
+    createSender().send(event)
     expect(gtag.mock.calls[0]?.[2]).toEqual({
       ...event.params,
       send_to: ['G-AAA111', 'G-BBB222', 'G-CCC333'],
     })
   })
 
-  it('holds the configured IDs as given, instead of those on the page', () => {
+  it('holds only the configured IDs that are loaded on the page, in their order', () => {
     const gtag = sent()
-    page.google_tag_manager = { 'G-CCC333': {} }
-    createSender(['G-EEE555', 'G-FFF666'])(event)
-    expect(gtag.mock.calls[0]?.[2]).toEqual({ ...event.params, send_to: ['G-EEE555', 'G-FFF666'] })
+    page.google_tag_manager = { 'G-CCC333': {}, 'G-AAA111': {} }
+    page.google_tag_data = { tidr: { container: { 'GT-XYZ789': { destinations: ['G-FFF666'] } } } }
+    createSender(['G-FFF666', 'G-EEE555', 'G-AAA111']).send(event)
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_30s', { ...event.params, send_to: ['G-FFF666', 'G-AAA111'] }],
+    ])
   })
 
   it('is left out when no ID is configured or found, so that every configured ID gets it', () => {
     const gtag = sent()
     page.google_tag_manager = { 'GTM-ABC123': {}, dataLayer: { subscribers: 1 } }
     page.google_tag_data = { tidr: { container: { 'GTM-ABC123': { destinations: ['AW-1'] } } } }
-    createSender([])(event)
+    createSender([]).send(event)
     expect(gtag.mock.calls).toEqual([['event', 'read_30s', event.params]])
   })
 })
@@ -169,7 +172,7 @@ describe('Object.prototype', () => {
         google_tag_manager: { 'G-ATTACKER': {} },
         google_tag_data: { tidr: { container: { x: { destinations: ['G-ATTACKER2'] } } } },
       },
-      () => createSender()(event),
+      () => createSender().send(event),
     )
     expect(gtag.mock.calls).toEqual([['event', 'read_30s', event.params]])
   })
@@ -187,7 +190,7 @@ describe('Object.prototype', () => {
     ] as const
     for (const [data, pollution] of cases) {
       page.google_tag_data = data
-      polluted(pollution, () => createSender()(event))
+      polluted(pollution, () => createSender().send(event))
     }
     expect(gtag.mock.calls).toEqual(cases.map(() => ['event', 'read_30s', event.params]))
   })
@@ -197,13 +200,13 @@ describe('Object.prototype', () => {
     // would look like the state of a data layer of the same name.
     const dataLayer: unknown[] = []
     Object.assign(page, { dataLayer, google_tag_manager: { 'GTM-ABC123': {} } })
-    polluted({ subscribers: 1 }, () => createSender()(event))
+    polluted({ subscribers: 1 }, () => createSender().send(event))
     expect(dataLayer).toHaveLength(1)
   })
 
   it('takes no data layer from there', () => {
     const polluting: unknown[] = []
-    polluted({ dataLayer: polluting }, () => createSender()(event))
+    polluted({ dataLayer: polluting }, () => createSender().send(event))
     expect(polluting).toEqual([])
   })
 })
@@ -223,7 +226,7 @@ describe('problems', () => {
     page.gtag = () => {
       throw new Error('blocked')
     }
-    const send = createSender()
+    const { send } = createSender()
     expect(() => {
       send(event)
       send(event)
@@ -237,7 +240,7 @@ describe('problems', () => {
       page.gtag = () => {
         throw thrown
       }
-      const send = createSender()
+      const { send } = createSender()
       expect(() => {
         send(event)
         send(event)
@@ -247,8 +250,35 @@ describe('problems', () => {
     }
   })
 
+  it("catches Google's globals that throw something that cannot be turned into a string, also while events wait", () => {
+    for (const thrown of [Symbol('broken'), Object.create(null)]) {
+      warn.mockClear()
+      page.gtag = mock()
+      page.google_tag_manager = new Proxy(
+        {},
+        {
+          getOwnPropertyDescriptor() {
+            throw thrown
+          },
+          ownKeys() {
+            throw thrown
+          },
+        },
+      )
+      for (const sender of [createSender(), createSender(['G-AAA111'])]) {
+        expect(() => {
+          sender.send(event)
+          sender.flush()
+          sender.end()
+        }).not.toThrow()
+      }
+      delete page.google_tag_manager
+      expect(warn.mock.calls.some((call) => call.includes(thrown))).toBe(true)
+    }
+  })
+
   it('without gtag or a data layer, sends nothing, and warns once', () => {
-    const send = createSender(['G-EEE555'])
+    const { send } = createSender()
     send(event)
     send(event)
     // Nothing of GA's is created, which would make the page look as if GA were there.
@@ -257,11 +287,134 @@ describe('problems', () => {
   })
 
   it('sends once GA has loaded late', () => {
-    const send = createSender()
+    const { send } = createSender()
     send(event)
     const gtag = mock()
     page.gtag = gtag
     send(event)
     expect(gtag).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('configured IDs that the page has not loaded', () => {
+  // A configured ID gets events only once the page has loaded it, as when
+  // a site loads GA after the visitor consents (ADR-0011). Sent to an ID
+  // that is not loaded, an event would make Google's tag load GA for it.
+  let warn: ReturnType<typeof spyOn>
+  let gtag: ReturnType<typeof mock>
+
+  const later: GtagEvent = { name: 'read_time', params: { read_seconds: 12, ...event.params } }
+
+  /** The page loads these G- IDs, as Google's tag registers them. */
+  const load = (...ids: string[]) => {
+    page.google_tag_manager = Object.fromEntries(ids.map((id) => [id, {}]))
+  }
+
+  beforeEach(() => {
+    warn = spyOn(console, 'warn').mockImplementation(() => {})
+    gtag = mock()
+    page.gtag = gtag
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  it('holds the events while none is loaded, and sends them with the next once one is', () => {
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    expect(gtag).not.toHaveBeenCalled()
+    load('G-EEE555')
+    sender.send(later)
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_30s', { ...event.params, send_to: ['G-EEE555'] }],
+      ['event', 'read_time', { ...later.params, send_to: ['G-EEE555'] }],
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('sends what waits when flushed, once one is loaded', () => {
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    sender.flush()
+    expect(gtag).not.toHaveBeenCalled()
+    load('G-EEE555')
+    sender.flush()
+    sender.flush()
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_30s', { ...event.params, send_to: ['G-EEE555'] }],
+    ])
+  })
+
+  it('holds the events while GA4 itself is not on the page, without a warning', () => {
+    delete page.gtag
+    load('G-EEE555')
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    page.gtag = gtag
+    sender.flush()
+    expect(gtag).toHaveBeenCalledTimes(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('drops what waits when the page view ends, never sent without send_to, with one warning', () => {
+    load('G-CCC333')
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    sender.send(later)
+    sender.end()
+    sender.send(event)
+    sender.end()
+    // Nothing waits any longer, so an ID loaded now gets nothing.
+    load('G-EEE555')
+    sender.flush()
+    expect(gtag).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends what waits when the page view ends, if one is loaded by then', () => {
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    load('G-EEE555')
+    sender.end()
+    expect(gtag).toHaveBeenCalledTimes(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('never matches an ID that is not a G- measurement ID', () => {
+    load('GTM-ABC123', 'AW-1')
+    const sender = createSender(['GTM-ABC123', 'AW-1'])
+    sender.send(event)
+    sender.flush()
+    expect(gtag).not.toHaveBeenCalled()
+  })
+
+  it('sends each event once, also when gtag sends a report back', () => {
+    load('G-EEE555')
+    const sender = createSender(['G-EEE555'])
+    page.gtag = (...command: unknown[]) => {
+      gtag(...command)
+      if (gtag.mock.calls.length === 1) sender.send(later)
+    }
+    sender.send(event)
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['read_30s', 'read_time'])
+  })
+
+  it('sends the rest of what waits when gtag throws on one', () => {
+    const sender = createSender(['G-EEE555'])
+    sender.send(event)
+    sender.send(later)
+    load('G-EEE555')
+    let first = true
+    page.gtag = (...command: unknown[]) => {
+      if (first) {
+        first = false
+        throw new Error('blocked')
+      }
+      gtag(...command)
+    }
+    sender.flush()
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['read_time'])
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 })

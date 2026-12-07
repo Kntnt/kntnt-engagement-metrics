@@ -104,15 +104,44 @@ test("with Tag Manager's globals, send_to holds exactly the G- IDs on the page",
   }
 })
 
-test('with data-measurement-id, send_to holds the configured IDs', async ({ page }) => {
+test('with data-measurement-id, send_to holds the configured IDs that the page has loaded', async ({
+  page,
+}) => {
   await stubGa4(page, 'tagManager')
-  await addScripts(page, [{ src: addOn, 'data-measurement-id': 'G-CCC333 G-DDD444' }])
+  await addScripts(page, [{ src: addOn, 'data-measurement-id': 'G-CCC333 G-BBB222' }])
   await open(page, 'article', { visibility: 'visible' })
   const reports = await readAndHide(page)
 
   const events = await ga4Events(page)
   expectEvents(events, reports)
   for (const { params } of events) {
-    expect(params.send_to).toEqual(['G-CCC333', 'G-DDD444'])
+    expect(params.send_to).toEqual(['G-BBB222'])
+  }
+})
+
+test('with data-measurement-id that the page has not loaded, the reports wait until it is', async ({
+  page,
+}) => {
+  await stubGa4(page, 'tagManager')
+  await addScripts(page, [{ src: addOn, 'data-measurement-id': 'G-CCC333' }])
+  await open(page, 'article', { visibility: 'visible' })
+  const reports = await readAndHide(page)
+  // An event sent to an ID that is not loaded would make Google's tag load
+  // GA for it, past a site that holds GA back until consent.
+  expect(await ga4Events(page)).toEqual([])
+
+  // The page loads the ID, as a site may once the visitor has consented,
+  // and the reports that waited go when the page is hidden again.
+  await page.evaluate(() => {
+    const manager = (window as unknown as { google_tag_manager: Record<string, unknown> })
+      .google_tag_manager
+    manager['G-CCC333'] = {}
+  })
+  await setVisibility(page, 'visible')
+  await setVisibility(page, 'hidden')
+  const events = await ga4Events(page)
+  expectEvents(events, reports)
+  for (const { params } of events) {
+    expect(params.send_to).toEqual(['G-CCC333'])
   }
 })

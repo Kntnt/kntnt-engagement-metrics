@@ -163,13 +163,23 @@ export const overlayShown = async (page: Page) =>
  * Checks that all four files work on the page after `seconds` of reading:
  * the core measures, the add-ons sent its first reading time milestone to
  * the stubs, and the overlay is on the page. Needs the stubs.
+ *
+ * With `ga4Sent` false, the GA4 add-on must have sent nothing instead, as
+ * when its tag names a measurement ID that the page has not loaded, to
+ * which it sends nothing (ADR-0011).
  */
-export async function expectAllWorking(page: Page, seconds = 10.5): Promise<void> {
+export async function expectAllWorking(
+  page: Page,
+  seconds = 10.5,
+  { ga4Sent = true }: { ga4Sent?: boolean } = {},
+): Promise<void> {
   await page.clock.runFor(seconds * 1000)
   const { running, readingTime } = await core(page)
   expect(running).toBe(true)
   expect(readingTime).toBeGreaterThanOrEqual(10)
   expect((await matomoEvents(page)).map((command) => command[2])).toContain('read 10s')
-  expect((await ga4Events(page)).map(({ name }) => name)).toContain('read_10s')
+  const ga4 = (await ga4Events(page)).map(({ name }) => name)
+  if (ga4Sent) expect(ga4).toContain('read_10s')
+  else expect(ga4).toEqual([])
   expect(await overlayShown(page)).toBe(true)
 }

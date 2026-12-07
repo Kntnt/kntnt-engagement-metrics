@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The listeners of the core, the Matomo and GA4 add-ons and the overlay say `once: false`, so that a `once` added to `Object.prototype` no longer removes them after their first event.
 - The GA4 add-on takes the measurement IDs it sends to only from its own script tag's `data-measurement-id`, from the `measurementIds` it is given, and from the globals that Google's tag sets on the page, never from properties that every object inherits from `Object.prototype`.
 - The Matomo and GA4 add-ons' script-tag files send a report from the core's DOM events only when it has the shape of one of the event's own kind, with whole numbers where a report has them and finite metrics, and ignore any other with one warning. The Matomo add-on no longer throws into the page on such an event, and the GA4 add-on no longer sends one without a type as a summary.
+- The GA4 add-on sends to the measurement IDs in `data-measurement-id` or `measurementIds` only once the page has loaded them, and only to those it has loaded. Until then the events wait, and those still waiting when the visitor leaves the page are dropped with one warning. An event sent to an ID that the page did not load made Google's tag load GA for it by itself, also on a site that holds GA back until the visitor consents.
 
 ## [2.0.0] – 2026-12-04
 
