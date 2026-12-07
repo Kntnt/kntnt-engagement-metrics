@@ -927,6 +927,27 @@ describe('covered text', () => {
     measurer.stop()
   })
 
+  it('sets the timer no further ahead than a browser can, and reaches a far check in steps', () => {
+    // A browser takes the delay as a 32-bit integer, and fires a longer one,
+    // which wraps around, at once: the timer would find nothing due and be
+    // set again, without end.
+    const longest = 2 ** 31 - 1
+    const measurer = createMeasurer({ readingSpeed: 60, coverageInterval: 3e9 })
+    measurer.start()
+    // The body runs out at 8 s, and the covered title is all that is left.
+    runUntil(8000)
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(time.delay).toBe(longest)
+    hit.mockClear()
+    // Fired when due, it checks nothing yet, and waits for the rest.
+    runUntil(8000 + longest)
+    expect(hit).not.toHaveBeenCalled()
+    expect(time.delay).toBe(3e9 - 8000 - longest)
+    runUntil(3e9)
+    expect(hit).toHaveBeenCalled()
+    measurer.stop()
+  })
+
   it('runs a due check from the timer only, never from a handler, getMetrics() or inspect()', () => {
     const measurer = measuring()
     // The timer is set for the check at 3 s, but has not fired yet.

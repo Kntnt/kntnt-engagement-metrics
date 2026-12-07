@@ -203,8 +203,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // least 1 ms, because rounding can leave a milestone or the next check a
     // hair away, too close for performance.now() to tell apart: a timer due
     // at once would find nothing due, and under a fake clock it would fire
-    // again forever.
-    timer = setTimeout(fire, Math.max(1, Math.ceil(next - now)))
+    // again forever. At most 2^31 − 1 ms, about 24.8 days, the longest delay
+    // a browser takes: it reads the delay as a 32-bit integer, and a longer
+    // one, as from a huge scrollRelease or coverageInterval, wraps around and
+    // fires at once, again and again. A timer that fires before the event
+    // finds nothing due and is set again for the rest.
+    timer = setTimeout(fire, Math.min(2 ** 31 - 1, Math.max(1, Math.ceil(next - now))))
   }
 
   const fire = () => {

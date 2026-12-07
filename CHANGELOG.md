@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- A `scrollRelease` or `coverageInterval` longer than about 24.8 days, 2^31 ms, no longer makes the core's timer fire every few milliseconds for as long as the page is shown. The core sets its timer at most that far ahead, the longest a browser's timer waits, and sets it again for the rest.
 - A list of reading time milestones with more than about 100,000 values no longer makes the core throw errors into the page on every event, nor keeps `stop()` from removing its listeners.
 - `exclude` is matched once each time the text is found, instead of once for each piece of text and each part of it. A slow selector, such as one with `:has()`, made the start, and each rescan, take time that grew with the square of the page's size: 1.8 seconds for an article of 4,000 paragraphs.
 - The warnings for a `root` that matches nothing and for an unknown overlay mode name the setting without quoting its value, which could print lines of its own in the console.
