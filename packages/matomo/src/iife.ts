@@ -3,5 +3,6 @@
 // listens for the core's DOM events, so it may come before or after the
 // core's tag.
 import { boot } from './boot.js'
+import { guard } from './warn.js'
 
-boot()
+guard(boot)()

@@ -1,6 +1,7 @@
 import type { Report } from '@kntnt/engagement-metrics'
 import { connect } from './connect.js'
-import { warn } from './warn.js'
+import { listen } from './dom.js'
+import { guard, warn } from './warn.js'
 
 const loaded = Symbol.for('kntnt-engagement-metrics-matomo')
 
@@ -24,17 +25,17 @@ export function boot(): () => void {
   page[loaded] = true
   return connect((receiver) => {
     const controller = new AbortController()
-    const receive = (event: Event) => {
+    const receive = guard((event: Event) => {
       // Any script can dispatch these events. One without a report is
       // ignored rather than allowed to throw into the page.
       const report = (event as CustomEvent<Report | null>).detail
       if (report?.type) receiver(report)
-    }
+    })
     for (const type of types) {
       // once: false is said, not left out: the browser reads a member that
       // is left out from Object.prototype, where a once: true would remove
       // the listener after its first report.
-      document.addEventListener(type, receive, { once: false, signal: controller.signal })
+      listen(type, receive, { once: false, signal: controller.signal })
     }
     return () => controller.abort()
   })

@@ -1,6 +1,8 @@
 import type { Report } from '@kntnt/engagement-metrics'
+import { fromDocument, listen } from './dom.js'
 import { createSender } from './send.js'
 import { findMatomo } from './tool.js'
+import { guard } from './warn.js'
 
 /**
  * Starts sending reports to the page's Matomo. Both entry points share it:
@@ -19,12 +21,13 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   // listener after its first event.
   const options = { once: false, signal: controller.signal }
   // A hidden page may never be shown again, so what waits goes now if
-  // Matomo has become ready without a later report to carry it.
-  document.addEventListener(
+  // Matomo has become ready without a later report to carry it. The
+  // listeners are guarded, so that no error reaches the page from them.
+  listen(
     'visibilitychange',
-    () => {
-      if (document.visibilityState === 'hidden') sender.flush()
-    },
+    guard(() => {
+      if (fromDocument('visibilityState') === 'hidden') sender.flush()
+    }),
     options,
   )
   // The page view ends when the page is left. pagehide also covers a page
@@ -33,7 +36,9 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   // Matomo, and sent now if it is ready.
   window.addEventListener(
     'pagehide',
-    (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
+    guard((event: Event) =>
+      (event as PageTransitionEvent).persisted ? sender.flush() : sender.end(),
+    ),
     options,
   )
   const unsubscribe = subscribe(sender.send)

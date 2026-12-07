@@ -197,7 +197,7 @@ const documentProperties: { readonly name: string; readonly finding?: string }[]
 ]
 
 /** Not yet fixed: the add-ons and the overlay still read these through the document. */
-const broken = new Set(['title', 'addEventListener', 'createElement'])
+const broken = new Set(['addEventListener', 'createElement'])
 
 test.describe('markup named after a property of document', () => {
   for (const { name, finding } of documentProperties) {
@@ -261,7 +261,7 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   // or an image named currentScript takes its place, with data- attributes
   // of its own.
 
-  /** A element of `tag` named currentScript, with these attributes. */
+  /** An element of `tag` named currentScript, with these attributes. */
   const named = (tag: string, attributes: string) => {
     const element = `<${tag} name="currentScript" ${attributes}>`
     return ['img', 'embed'].includes(tag) ? element : `${element}</${tag}>`
@@ -275,7 +275,9 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   // markup sent the visitors' events to someone else's property. An image,
   // an embed or an object named currentScript takes the place as a form does.
   for (const tag of ['form', 'img', 'embed', 'object']) {
-    test(`A-1: the GA4 add-on takes no measurement ID from a ${tag}`, async ({ page }) => {
+    test(`A-1: the GA4 add-on takes no measurement ID from <${tag} name="currentScript">`, async ({
+      page,
+    }) => {
       const trouble = await openAttacked(page, {
         markup: named(tag, 'data-measurement-id="G-ATTACKER"'),
       })
@@ -305,7 +307,7 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   // kept the core from ever starting. An image, an embed or an object named
   // currentScript takes the place as a form does.
   for (const tag of ['form', 'img', 'embed', 'object']) {
-    test(`A-2: the core takes its settings from its own tag, not from a ${tag}`, async ({
+    test(`A-2: the core takes its settings from its own tag, not from <${tag} name="currentScript">`, async ({
       page,
     }) => {
       await openAttacked(page, {
@@ -537,7 +539,6 @@ test.describe('an error that the library did not foresee', () => {
   test('a title that cannot be read throws nothing into the page and warns once', async ({
     page,
   }) => {
-    test.fail(true, 'the Matomo add-on does not yet guard its listeners')
     await page.addInitScript(() => {
       Object.defineProperty(Document.prototype, 'title', {
         configurable: true,

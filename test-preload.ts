@@ -6,6 +6,7 @@ import { afterEach, expect } from 'bun:test'
 import { JSDOM } from 'jsdom'
 import { takeCaught as takeCoreCaught } from './packages/core/src/warn.ts'
 import { takeCaught as takeGtagCaught } from './packages/gtag/src/warn.ts'
+import { takeCaught as takeMatomoCaught } from './packages/matomo/src/warn.ts'
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
   url: 'https://localhost',
@@ -82,6 +83,7 @@ const jsdomDocument = Object.getOwnPropertyDescriptors(window.Document.prototype
 const guards = [
   ['the core', takeCoreCaught],
   ['the GA4 add-on', takeGtagCaught],
+  ['the Matomo add-on', takeMatomoCaught],
 ] as const
 
 afterEach(() => {

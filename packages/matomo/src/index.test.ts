@@ -81,7 +81,11 @@ beforeEach(() => {
   snippet = [['trackPageView']]
   Object.assign(window, { _paq: snippet })
   visibility = 'visible'
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+  // On the prototype, where the add-on reads it. test-preload.ts puts jsdom's back.
+  Object.defineProperty(Document.prototype, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  })
   document.title = 'An article'
   warn = spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -92,7 +96,6 @@ afterEach(() => {
   warn.mockRestore()
   delete (window as unknown as Page)._paq
   delete (window as unknown as Page).Matomo
-  delete (document as unknown as Page).visibilityState
 })
 
 describe('registerMatomo', () => {

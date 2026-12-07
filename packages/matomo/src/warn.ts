@@ -11,3 +11,40 @@
 export function warn(message: string, ...details: unknown[]): void {
   console.warn(`Kntnt Engagement Metrics Matomo add-on: ${message}`, ...details)
 }
+
+/** Whether guard() has warned of an unexpected error. */
+let caught = false
+
+/**
+ * Wraps a function that the browser calls into the add-on: its script-tag
+ * file as it runs, and its event listeners. An error that the add-on did
+ * not foresee then never reaches the page. It is warned of once, because
+ * the same fault would otherwise warn on every report. The tests fail on
+ * that warning, so that the guard hides no fault of the add-on's own.
+ *
+ * @param run - The function.
+ * @returns The function, which returns nothing if it fails.
+ */
+export const guard =
+  <A extends unknown[]>(run: (...args: A) => void) =>
+  (...args: A): void => {
+    try {
+      run(...args)
+    } catch (error) {
+      if (!caught) warn('unexpected error:', error)
+      caught = true
+    }
+  }
+
+/**
+ * Whether guard() has caught an error since this was last asked, for the
+ * unit tests, which fail when it has. Asking lets guard() warn again. The
+ * script-tag file does not import it, so it adds nothing to the file.
+ *
+ * @returns True if guard() has caught an error.
+ */
+export function takeCaught(): boolean {
+  const was = caught
+  caught = false
+  return was
+}
