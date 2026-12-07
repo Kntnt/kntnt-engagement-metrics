@@ -72,13 +72,15 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
 - **Add-ons, `tool`:**
   - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
-- **The CPU budget's table** (`tests/budget/table.ts`):
+- **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
-  - a row's difference is that of its two medians, and only a scenario with a limit shows one;
-  - the rows in the scenarios' order, whatever order they come in, and a limit that is exceeded marked;
+  - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings, or none in a row without them;
+  - the rows in the scenarios' order, whatever order they come in, with each count and its ceiling, and a limit or a ceiling that is exceeded marked;
   - each count is the median of the counting runs, and the table prints it, whole unless it is the median of an even number of runs;
+  - what a row exceeds: nothing when each figure is at most its bound, and otherwise each limit and ceiling exceeded, with its figure;
   - the median of three runs: per scenario, the median of the differences and of each count, and each run's difference, also when a run lacks the scenario, and its table;
-  - the scenarios that have no row.
+  - the scenarios that have no row;
+  - the printout fails, and says why below the table, when a scenario has no row or exceeds a limit or a ceiling.
 
 ## Component tests (jsdom)
 
@@ -197,18 +199,18 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 ## Budgets (ADR-0015)
 
 - **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 6656 bytes. The goal is 3072.
-- **CPU:** the main-thread task time of a page with the library, less that of the same page with the core's script-tag file served empty, in six scenarios.
+- **CPU:** the main-thread task time of a page with the library, less that of the same page with the core's script-tag file served empty, in six scenarios, and the work behind it.
   - **Measurement:** Chromium headless shell, real time, a window of 1024 × 768 and a new browser context for each run. Task time is the sum of `TaskDuration` from CDP `Performance.getMetrics`, read at the start and the end of the scenario's span. The method is the one from #1.
-  - **Scenarios:**
+  - **Scenarios,** each with its limit on CI (see *Limits and ceilings*):
 
-    | Scenario | Page | Span |
-    |---|---|---|
-    | Load | `article.html` | From navigation until 2 s after `load`: finding the text, counting letters, the geometry measured at load and the first covered-text check. |
-    | Idle | `article.html` | 30 s with no input, after load. |
-    | Reading | `article.html` | After load, down a third of the window at a time to the bottom, with a pause of 3 s after each step. Each step is a jump, so the clock runs throughout. |
-    | Fast scrolling | `article.html` | After load, to the bottom and back, about 2 s each way with a step every frame, and 1 s after. |
-    | Carousel | `carousel.html` | 30 s with no input, after load, while the slides change by themselves every 3 s. |
-    | App shell | `app-shell.html`, with a reading speed of 20,000 | 30 s with no input, from 8 s after load. At that speed the text in the window is credited in about 3 s, so the span starts on a page with nothing left to read. |
+    | Scenario | Page | Span | Limit (ms) |
+    |---|---|---|---:|
+    | Load | `article.html` | From navigation until 2 s after `load`: finding the text, counting letters, the geometry measured at load and the first covered-text check. | 15 |
+    | Idle | `article.html` | 30 s with no input, after load. | 11 |
+    | Reading | `article.html` | After load, down a third of the window at a time to the bottom, with a pause of 3 s after each step. Each step is a jump, so the clock runs throughout. | 14 |
+    | Fast scrolling | `article.html` | After load, to the bottom and back, about 2 s each way with a step every frame, and 1 s after. | 46 |
+    | Carousel | `carousel.html` | 30 s with no input, after load, while the slides change by themselves every 3 s. | 27 |
+    | App shell | `app-shell.html`, with a reading speed of 20,000 | 30 s with no input, from 8 s after load. At that speed the text in the window is credited in about 3 s, so the span starts on a page with nothing left to read. | 2 |
 
   - **Runs:** each scenario runs several times, alternating without and with the library, one browser at a time: five times each way for load and fast scrolling, which are short, and three for the others. A median of each way is less noisy than one run, which varies by several milliseconds.
   - **Counts:** time is noisy, so each scenario also counts the work behind it, over the same span, in one more run with the library. That run counts instead of being timed, because counting costs time of its own. The counts hardly depend on how busy the machine is, so an agent can steer by them while it works (#41):
@@ -217,16 +219,21 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
     - **computed-style reads,** the core's calls of `getComputedStyle`;
     - **layouts and style recalculations,** `LayoutCount` and `RecalcStyleCount` from CDP `Performance.getMetrics`. These are the page's, so they include its own, such as the style recalculations of the carousel's transitions.
 
-    The core is not changed for counting. An init script wraps the browser's functions before the core loads, and counts a call only when the core's script-tag file is in its stack, so the page's and the scenario's own calls do not count. Run on the same commit, most counts were the same in every run:
-    - **on CI's Linux runners,** in three runs, fast scrolling's hit tests and the carousel's style recalculations varied by at most about 1 %, and the other counts not at all;
-    - **on a Mac,** the carousel's style recalculations varied by about 2 %, fast scrolling's hit tests by about 1 %, and reading's hit tests, which depend on when the clock's checks fall, by up to 20 %.
+    The core is not changed for counting. An init script wraps the browser's functions before the core loads, and counts a call only when the core's script-tag file is in its stack, so the page's and the scenario's own calls do not count. In 13 CI runs of the same core, most counts were the same in every run. Reading's hit tests were 126, and 146 or 152 in three runs, when one more covered-text check fell in its span. Fast scrolling's were 326 to 355, and the carousel's page recalculated style 62 to 66 times. Once, in an earlier run of another core, fast scrolling counted 1 geometry measurement, with its 26 computed-style reads, where every other run counted none.
   - **Checks:** every run checks that the library runs in the run with it and is absent in the run without it. In the runs with it, app shell also checks that the text in the window was credited before the span, and reading that the clock still runs at its end.
-  - **The table:** `bun run budget:cpu` prints one row per scenario: the median milliseconds with the library and without it, the difference of the two medians, the limit, the number of runs each way, and the counts. Counts get no limits until #47 sets them. Each scenario's figures are also in its test's annotations. `--grep` picks scenarios by name, as in `--grep " (load|idle)$"`.
-  - **The median of three runs:** one run's difference varies by several milliseconds between two runs of the same core, on CI as on a Mac, so #41 judges its targets by the median of three runs of the budget on CI. `bun tests/budget/cpu-median.ts <run> <run> <run>` prints one table of them: per scenario, the median of the three differences, each run's difference, the limit and the median of each count. Each `<run>` is one run's rows: a file that `CPU_RESULTS` named, or a directory of a CI run's artifacts (`docs/ci-and-hooks.md`).
-  - **Limit:** idle's difference must be at most 10 ms. The other scenarios have no limit until #41 sets them from real figures.
+  - **Limits and ceilings:** every scenario has a limit on its difference and a ceiling on each count, kept with the scenario in `tests/budget/cpu.spec.ts`. They come from the medians of three CI runs at `6b67651`, the commit that #41's last change landed with (#47):
+    - **the limit** is twice the median difference, rounded up to a whole millisecond. Twice the median absorbs the noise seen on CI, where one run of a core could take twice as long as another, and still catches a real regression, such as the carousel's 45 ms before #53;
+    - **each ceiling** is the median count plus the larger of 10 % and a margin of its own, rounded up: 1 for geometry measurements, layouts and style recalculations, and 30 for hit tests and computed-style reads. The margins take the single runs above: one more covered-text check, as in reading's 152 hit tests, or one more geometry measurement, as in fast scrolling's, each about 26 calls on the article.
+
+    A figure may reach its limit or ceiling, and fails the scenario when it is over it. The counts catch more work long before the noisy time does. A change that is meant to make the core do more work needs new limits or ceilings, set by the same rule and decided by the maintainer.
+  - **Outside CI,** every limit and ceiling is twice as high. They were set on CI's Linux runners, which `GITHUB_ACTIONS` tells, and apply as they are only there. Another machine's timers, frames and processor differ, and so do the time and the counts that timers and frames decide. On the maintainer's Mac, the core at `6b67651` made the same geometry measurements, computed-style reads and layouts as on CI, but reading made 168 to 229 hit tests against 126 to 152 on CI, idle 207 against 230, and fast scrolling 299 to 329 against 326 to 355. The carousel's page recalculated style 74 to 79 times against 62 to 66, and idle took 9.9 ms against 5.3. The article's first font, Georgia, is missing on Linux, but it is not why: set in Times New Roman, which lays out alike on both, the article gave the Mac about the same counts. CI's bounds would fail an unchanged core on the Mac in every run. Twice them hold it, and still fail a core that does many times the work, such as one that measures the geometry on every scroll event (#47). The scenarios are the same everywhere, and the table says when the bounds are loosened. A local pass is therefore a first check: CI's run judges the change.
+  - **The table:** `bun run budget:cpu` prints one row per scenario: the median milliseconds with the library and without it, the difference of the two medians, the limit, the number of runs each way, and each count with its ceiling after a slash. A limit or a ceiling that is exceeded is marked. Each scenario's figures are also in its test's annotations. `--grep` picks scenarios by name, as in `--grep " (load|idle)$"`.
+  - **The median of three runs:** one run's difference varies by several milliseconds between two runs of the same core, on CI as on a Mac, so an agent judges how a change moves the figures by the median of three runs of the budget on CI. `bun tests/budget/cpu-median.ts <run> <run> <run>` prints one table of them: per scenario, the median of the three differences, each run's difference, the limit, and the median of each count with its ceiling. Below it, it names each limit and ceiling that a median exceeds. Each `<run>` is one run's rows: a file that `CPU_RESULTS` named, or a directory of a CI run's artifacts (`docs/ci-and-hooks.md`).
   - **Run time:** run one after another, the scenarios take about 16 minutes, of which the counting runs take about 2. CI shares them out over four machines (`docs/ci-and-hooks.md`).
-- **When a budget fails:** until the core has been made faster and smaller (#41), the budgets are goals. The agent finishes and lands the change, and reports the figures on #41. It does not optimise on its own, and does not raise the limit.
+- **When a budget fails:**
+  - **The CPU budget is a requirement.** A scenario over its limit, or a count over its ceiling, fails its test, and on CI its `budget-cpu` job and the `budget` job, which stops `main` and a release. The agent stops and raises it with the maintainer, with the figures. It does not optimise on its own, and does not raise a limit or a ceiling.
+  - **The size budget is a goal until the core's code has been simplified (#44).** The agent finishes and lands the change, and reports the figures on #44. It does not optimise on the side, and does not raise the limit.
 
 ## CI
 
-The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget-size` job runs the size budget, four `budget-cpu` jobs share the CPU budget's scenarios, and the `budget` job prints their table. CI can also be started by hand on any branch, so that the budget can be measured before a change lands. Until #41 is done, a failing budget only warns. See `docs/ci-and-hooks.md`.
+The `check` job runs lint, typecheck, unit and component tests, and the build. The `e2e` job builds all four packages and runs Playwright in Chromium. The `budget-size` job runs the size budget, four `budget-cpu` jobs share the CPU budget's scenarios, and the `budget` job prints their table. CI can also be started by hand on any branch, so that the budget can be measured before a change lands. A failing CPU budget stops CI, while a failing size budget only warns until #44 is done. See `docs/ci-and-hooks.md`.

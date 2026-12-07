@@ -72,18 +72,20 @@ The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs 
 The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take about 16 minutes one after another, their counting runs included. A matrix shares them out over four machines, so that the budget takes less than 10 minutes of wall-clock time: load and idle, reading and fast scrolling, the carousel, and the app shell, each about 3.5 to 4.5 minutes after some 2 minutes of setup. Each machine measures its scenarios with and without the library, alternating, and no run is compared with a run on another machine. Each job:
 
 1. installs Bun and the dependencies, builds, and runs `bunx playwright install chromium`;
-2. runs Playwright on `tests/budget/` with `--grep` for its scenarios, which also runs each scenario's counting run;
+2. runs Playwright on `tests/budget/` with `--grep` for its scenarios, which also runs each scenario's counting run, and fails when a scenario exceeds its time limit or a ceiling on its counts;
 3. keeps its rows, with the times and the counts, which the reporter writes to the file that `CPU_RESULTS` names, as an artifact.
 
 #### Job 8: `budget`
 
-Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. A scenario that no machine measured is named below the table.
+Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. Below the table it names any scenario that no machine measured, and any limit or ceiling that a scenario exceeds, and then it fails.
 
-Until the core has been made faster and smaller (#41), the budgets are goals. A failing budget only warns: every budget step runs with `continue-on-error`, so it stops neither `main` nor a release. The agent lands the change and reports the figures on #41 (ADR-0015). When #41 is done, the budgets become requirements again.
+**The CPU budget is a requirement** (ADR-0015). A scenario over its time limit, or a count over its ceiling, fails its `budget-cpu` job and the `budget` job, and so stops `main` and a release. The agent stops and raises it with the maintainer, with the figures, and neither optimises on its own nor raises a limit or a ceiling.
+
+**The size budget is a goal until the core's code has been simplified (#44).** Its step runs with `continue-on-error`, so a failing size budget only warns, and stops neither `main` nor a release. The agent lands the change and reports the figures on #44.
 
 ### Measuring a branch on CI
 
-Work lands on `main` without pull requests, so an agent that wants CI's figures for a change before it lands starts CI by hand on its branch. The run has every job of a push, the budget jobs included, and the `budget` job's summary shows the table. One run's CPU figures vary by several milliseconds, so start three, and judge by the table of their medians (`docs/testing-strategy.md`, *Budgets*):
+Work lands on `main` without pull requests, so an agent that wants CI's figures for a change before it lands starts CI by hand on its branch. The run has every job of a push, the budget jobs included, and the `budget` job's summary shows the table. A run that fails the CPU budget shows that the branch would fail it on `main`. One run's CPU figures vary by several milliseconds, so start three, and judge by the table of their medians (`docs/testing-strategy.md`, *Budgets*):
 
 ```bash
 # Push the branch first: CI runs what is on GitHub.

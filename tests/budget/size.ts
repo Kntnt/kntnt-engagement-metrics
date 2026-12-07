@@ -4,9 +4,9 @@
  * 6656 bytes, with 3072 bytes as the goal. Build first (`bun run
  * budget:size` does).
  *
- * Until the core has been made faster and smaller (#41), the budget is a
- * goal: when it fails, finish the change and report the figures on #41. Do
- * not optimise on the side, and do not raise the limit.
+ * Until the core's code has been simplified (#44), the budget is a goal:
+ * when it fails, finish the change and report the figures on #44. Do not
+ * optimise on the side, and do not raise the limit.
  */
 const limit = 6656
 const goal = 3072
@@ -24,7 +24,9 @@ console.log(
   `Core: ${code.byteLength} bytes minified, ${gzipped} bytes gzipped (limit ${limit}, goal ${goal}).`,
 )
 if (gzipped > limit) {
-  console.error('The size budget is exceeded. Stop and report the figures (ADR-0015).')
+  console.error(
+    'The size budget is exceeded. It is a goal until #44: finish the change, and report the figures on #44 (ADR-0015).',
+  )
   process.exit(1)
 }
 
