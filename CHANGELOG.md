@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `exclude` is matched once each time the text is found, instead of once for each piece of text and each part of it. A slow selector, such as one with `:has()`, made the start, and each rescan, take time that grew with the square of the page's size: 1.8 seconds for an article of 4,000 paragraphs.
 - The warnings for a `root` that matches nothing and for an unknown overlay mode name the setting without quoting its value, which could print lines of its own in the console.
 - A receiver of reports, Matomo or `gtag` that throws something that cannot be turned into a string, such as a Symbol, is caught as other errors are, and the warning shows what it threw. The warning itself threw into the page, and the reports for the receivers after it, the DOM events and the reports waiting for Matomo were lost.
+- The core's script-tag file is ASCII only, so it parses on a page in a legacy encoding, such as windows-1252 or Shift_JIS, when it is served without a charset. It failed with a `SyntaxError`, and nothing was measured.
 
 ## [2.0.0] – 2026-12-04
 
