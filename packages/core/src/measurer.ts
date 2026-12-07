@@ -362,15 +362,31 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
-   * Listens to the page for what moves the text, hides the page or ends the
-   * page view. Every listener is passive and tied to the page view's signal.
+   * Listens for each of `types` on `target` while the page view runs. Every
+   * listener is passive and tied to the page view's signal, so that stop()
+   * removes it with the rest.
    *
-   * @param signal - The page view's signal.
+   * @param target - The window, the document or an element.
+   * @param types - The types of the events.
+   * @param handler - What each event calls.
+   * @param capture - Whether to listen in the capture phase.
    */
-  const listenToPage = (signal: AbortSignal) => {
-    const listen = (target: EventTarget, types: string[], handler: () => void) => {
-      for (const type of types) target.addEventListener(type, handler, { passive: true, signal })
+  const listen = (
+    target: EventTarget,
+    types: string[],
+    handler: (event: Event) => void,
+    capture = false,
+  ) => {
+    for (const type of types) {
+      target.addEventListener(type, handler, { capture, passive: true, signal: controller?.signal })
     }
+  }
+
+  /**
+   * Listens to the page for what moves the text, hides the page or ends the
+   * page view.
+   */
+  const listenToPage = () => {
     // The handler does arithmetic only, and settles at most once per
     // scrollAverage, at the speed samples.
     listen(window, ['scroll'], () => {
@@ -403,17 +419,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * leaves it without any change in size, and the listeners that pause it
    * while transitions move boxes by a transform (ADR-0016). It observes
    * nothing until watch() tells it what.
-   *
-   * @param signal - The page view's signal, which the listeners are tied to.
    */
-  const watchSight = (signal: AbortSignal) => {
+  const watchSight = () => {
     // No transition is known to run yet.
     pause = createSightPause()
     // In the capture phase, so that a page that stops a transition's events
     // at its element does not hide them.
-    for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) {
-      document.addEventListener(type, transition, { capture: true, passive: true, signal })
-    }
+    listen(document, ['transitionrun', 'transitionend', 'transitioncancel'], transition, true)
     // Measured again only where a report disagrees with the latest
     // measurement (ADR-0016). Reports come when a box crosses a threshold,
     // whether or not it showed then, and also at the start, and most say
@@ -433,19 +445,27 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     )
   }
 
+  /**
+   * Whether start() waits for the document to be parsed, because the text
+   * must be on the page before it is found. Started while the document is
+   * still being parsed, as by a script tag in the head without defer, the
+   * page view starts once it has been, unless stop() comes first. Started
+   * again meanwhile, it still starts once.
+   *
+   * @returns True if start() waits, to be called again once the document
+   *   has been parsed.
+   */
+  const waitsForParsing = (): boolean => {
+    waiting?.abort()
+    if (document.readyState !== 'loading') return false
+    waiting = new AbortController()
+    document.addEventListener('DOMContentLoaded', start, { once: true, signal: waiting.signal })
+    return true
+  }
+
   const start = () => {
     // An older browser is not measured, and nothing is said (ADR-0005).
-    if (controller || !supported()) return
-    // The text must be on the page before it is found. Started while the
-    // document is still being parsed, as by a script tag in the head without
-    // defer, the page view starts once it has been, unless stop() comes
-    // first. Started again meanwhile, it still starts once.
-    waiting?.abort()
-    if (document.readyState === 'loading') {
-      waiting = new AbortController()
-      document.addEventListener('DOMContentLoaded', start, { once: true, signal: waiting.signal })
-      return
-    }
+    if (controller || !supported() || waitsForParsing()) return
     const { root, texts } = findText(settings)
     clock = createClock(texts, performance.now())
     // A new page view re-arms the threshold and every milestone.
@@ -455,9 +475,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     controller = new AbortController()
     presence = watchPresence(controller.signal, update)
     scroll = createScroll(!('onscrollend' in window))
-    listenToPage(controller.signal)
+    listenToPage()
     observer = new ResizeObserver(() => update(remeasure))
-    watchSight(controller.signal)
+    watchSight()
     // Measured before watching, which watches the frame it finds.
     view = measure(texts)
     watch(root)
