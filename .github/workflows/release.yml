@@ -104,8 +104,9 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
+      # As in the publish job, without the dependencies' scripts.
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build
         run: bun run build
@@ -187,8 +188,13 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false # a poisoned cache could reach the OIDC token
 
+      # Without the dependencies' scripts, which the build does not need. The
+      # root's prepare script runs lefthook install, and Bun trusts
+      # lefthook's own postinstall, so with them a tool that only sets up
+      # Git hooks would run in the job that holds the OIDC token
+      # (tests/workflows/install-scripts.test.ts).
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build
         run: bun run build

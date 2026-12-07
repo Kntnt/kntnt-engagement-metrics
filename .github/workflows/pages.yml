@@ -37,8 +37,10 @@ jobs:
           bun-version-file: .bun-version
           no-cache: true # download Bun, rather than restore it from the cache
 
+      # Without the dependencies' scripts, which the build does not need, as
+      # in the release's publish job (tests/workflows/install-scripts.test.ts).
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build
         run: bun run build

@@ -133,6 +133,17 @@ describe('release.yml', () => {
     expect(jobs['dry-run']?.permissions).toEqual({ contents: 'read' })
   })
 
+  it('makes the dry run with the publish job’s steps, but for its publish', () => {
+    const publish = jobs.publish?.steps ?? []
+    const dryRun = (jobs['dry-run']?.steps ?? []).filter(
+      (step) => !(step.run ?? '').includes('npm publish --dry-run'),
+    )
+    expect(dryRun.length).toBeGreaterThan(4)
+    for (const step of dryRun) {
+      expect(step).toEqual(publish.find(({ name }) => name === step.name) as Step)
+    }
+  })
+
   it('makes the dry run without publishing anything', () => {
     const scripts = (jobs['dry-run']?.steps ?? []).map((step) => step.run ?? '').join('\n')
     expect(scripts).toContain('npm publish --dry-run')
