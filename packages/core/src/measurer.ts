@@ -262,11 +262,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Debounced, so that a burst of changes, such as a list rendered item by
     // item, finds the text once. The single timer waits for the last change.
     // While the page is hidden, the core does no work: showing it sets the
-    // timer for the rescan.
-    mutations ??= new MutationObserver(() => {
-      rescanAt = performance.now() + rescanDelay
-      if (shown()) update()
-    })
+    // timer for the rescan. Guarded, as every entry point is, since it asks
+    // the document outside update().
+    mutations ??= new MutationObserver(
+      guard(() => {
+        rescanAt = performance.now() + rescanDelay
+        if (shown()) update()
+      }),
+    )
     // Only elements added or removed, and no other change: the options have
     // no prototype, from which the browser would read attributes or
     // characterData, left out, where a script could have set them.

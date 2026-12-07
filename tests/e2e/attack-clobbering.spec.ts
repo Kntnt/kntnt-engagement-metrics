@@ -269,6 +269,43 @@ test.describe('markup named after a property of document', () => {
     await expectSentAsWithoutMarkup(page)
     expect(trouble.errors).toEqual([])
   })
+
+  // With observe, a change in the text root while the page is hidden waits
+  // until it is shown, and the core asks the document whether it is. A
+  // form named visibilityState must not make it wait while the page shows.
+  // The text is read at once at this speed, so that no timer runs but the
+  // one that the change sets, and the added paragraph is hidden, so that no
+  // size changes and the size observer sets none either.
+  test('a form named visibilityState keeps no text added with data-observe from being found', async ({
+    page,
+  }) => {
+    const trouble = collect(page)
+    await open(page, 'short', { config: { observe: true, readingSpeed: 1_000_000 } })
+    await page.clock.runFor(1_000)
+    const inspected = () =>
+      page.evaluate(() => {
+        const { stoppedBy, text } = (
+          window as unknown as { KntntEngagementMetrics: { measurer: Measurer } }
+        ).KntntEngagementMetrics.measurer.inspect()
+        return { stoppedBy, text: text.length }
+      })
+    const before = await inspected()
+    expect(before.stoppedBy).toBe('zone-empty')
+    await page.evaluate(() => {
+      const form = document.createElement('form')
+      form.setAttribute('name', 'visibilityState')
+      form.hidden = true
+      document.body.append(form)
+      const added = document.createElement('p')
+      added.hidden = true
+      added.textContent = 'The office reopens on Monday at nine.'
+      document.querySelector('article')?.append(added)
+    })
+    await page.clock.runFor(1_000)
+    expect((await inspected()).text).toBe(before.text + 1)
+    expect(trouble.errors).toEqual([])
+    expect(trouble.warnings.filter((warning) => warning.includes('Kntnt'))).toEqual([])
+  })
 })
 
 test.describe('markup in the place of the script tag (document.currentScript)', () => {

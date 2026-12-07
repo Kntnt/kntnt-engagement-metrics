@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test'
 import { createMeasurer } from './measurer.js'
 import type { Config, Measurer } from './types.js'
+import { takeCaught } from './warn.js'
 
 // jsdom has no layout, so these tests cover only the wiring. Everything that
 // depends on positions is tested in Playwright (docs/testing-strategy.md).
@@ -1415,6 +1416,32 @@ describe('text added later', () => {
       timers.at(-1)?.fire()
       expect(ids(measurer)).toEqual(['title', 'body'])
       measurer.stop()
+    })
+
+    it('warns once of an error it did not foresee, and raises nothing in the page', async () => {
+      const measurer = measuring({ observe: true })
+      const raised: unknown[] = []
+      const raise = (event: ErrorEvent) => raised.push(event.error)
+      window.addEventListener('error', raise)
+      // The change asks the document whether the page shows, outside the
+      // settle, which has a guard of its own.
+      const broken = new Error('broken')
+      Object.defineProperty(Document.prototype, 'visibilityState', {
+        configurable: true,
+        get: () => {
+          throw broken
+        },
+      })
+      append('more', 'More words.')
+      await mutations()
+      append('last', 'Last.')
+      await mutations()
+      window.removeEventListener('error', raise)
+      expect(raised).toEqual([])
+      expect(warn.mock.calls).toEqual([['Kntnt Engagement Metrics: unexpected error:', broken]])
+      expect(takeCaught()).toBe(true)
+      measurer.stop()
+      takeCaught()
     })
 
     it('stops with the page view', () => {
