@@ -78,12 +78,11 @@ jobs:
       - name: Run E2E tests
         run: bun run test:e2e
 
-  # The CPU budget is a requirement (ADR-0015): a scenario over its time limit
-  # or a count over its ceiling fails its job and the table, which stops main
-  # and a release. The size budget is a goal until the core's code has been
-  # simplified (#44): its step runs with continue-on-error, so it only warns.
-  # Report its figures on #44, and neither optimise on the side nor raise the
-  # limit.
+  # Both budgets are requirements (ADR-0015): a core over the size limit, a
+  # scenario over its time limit or a count over its ceiling fails its job
+  # and the budget job, which stops main and a release. Raise it with the
+  # maintainer, with the figures, and neither optimise on the side nor raise
+  # a limit.
   budget-size:
     name: Size budget
     runs-on: ubuntu-latest
@@ -105,8 +104,6 @@ jobs:
 
       - name: Size budget
         run: bun run budget:size
-        # A goal until #44 is done: warn only.
-        continue-on-error: true
 
   # The CPU budget's six scenarios take some 16 minutes one after another,
   # their counting runs included, so they are spread over four machines,
@@ -206,3 +203,15 @@ jobs:
       # it measured it, or when a scenario exceeds its limit or a ceiling.
       - name: CPU budget table
         run: bun tests/budget/cpu-table.ts cpu-results/*.json
+
+      # The size budget is a requirement too, and requiring this job requires
+      # it. Checked also when the table failed, so that the log names both.
+      - name: Size budget
+        if: ${{ !cancelled() }}
+        env:
+          SIZE: ${{ needs.budget-size.result }}
+        run: |
+          if [ "$SIZE" != success ]; then
+            echo "The size budget job ended with: $SIZE (ADR-0015)."
+            exit 1
+          fi

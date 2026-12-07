@@ -72,7 +72,7 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 5. **Private fields:** use `#` syntax, not the `private` keyword.
 6. **Passive event listeners:** all scroll/touch listeners must use `{ passive: true }`.
 7. **Layout reads** happen only in the batched geometry measurement and the covered-text check (`docs/algorithm.md`).
-8. **The CPU budget is a requirement, and the size budget a goal until #44 is done (ADR-0015):** when the CPU budget fails, stop and raise it with the maintainer, with the figures. When the size budget fails, finish and land the change anyway, and report the figures on #44. Do not optimise on the side, and leave every limit and ceiling as it is.
+8. **Both budgets are requirements (ADR-0015):** when the CPU budget or the size budget fails, stop and raise it with the maintainer, with the figures. Do not optimise on the side, and leave every limit and ceiling as it is.
 
 ## Gotchas
 

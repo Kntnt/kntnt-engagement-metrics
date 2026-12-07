@@ -77,11 +77,9 @@ The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take abou
 
 #### Job 8: `budget`
 
-Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. Below the table it names any scenario that no machine measured, and any limit or ceiling that a scenario exceeds, and then it fails.
+Once `budget-size` and every `budget-cpu` job are done, also when one has failed, it gathers the rows and prints them as one table, with `bun tests/budget/cpu-table.ts`, in the log and in the job's summary. It needs no dependencies. Below the table it names any scenario that no machine measured, and any limit or ceiling that a scenario exceeds, and then it fails. It also fails when the `budget-size` job did, so that requiring it requires both budgets.
 
-**The CPU budget is a requirement** (ADR-0015). A scenario over its time limit, or a count over its ceiling, fails its `budget-cpu` job and the `budget` job, and so stops `main` and a release. The agent stops and raises it with the maintainer, with the figures, and neither optimises on its own nor raises a limit or a ceiling.
-
-**The size budget is a goal until the core's code has been simplified (#44).** Its step runs with `continue-on-error`, so a failing size budget only warns, and stops neither `main` nor a release. The agent lands the change and reports the figures on #44.
+**Both budgets are requirements** (ADR-0015). A core over the size limit fails the `budget-size` job, and a scenario over its time limit, or a count over its ceiling, fails its `budget-cpu` job. Either fails the `budget` job, and so stops `main` and a release. The agent stops and raises it with the maintainer, with the figures, and neither optimises on its own nor raises a limit or a ceiling.
 
 ### Measuring a branch on CI
 
