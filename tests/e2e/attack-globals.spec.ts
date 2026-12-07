@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test'
-import { core, matomoEvents, openAttacked, stubMatomo } from './attack.js'
+import { core, matomoEvents, openAttacked } from './attack.js'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { stubMatomo } from './helpers.js'
 
 // Hostile analytics globals (docs/security.md, *Against whom*, 4): `gtag`,
 // `_paq`, `dataLayer`, `Matomo` and Google's tag manager as objects that
