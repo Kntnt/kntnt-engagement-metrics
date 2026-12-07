@@ -234,14 +234,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * element again reports its size again, which would measure again without
    * end. A former frame is no longer observed: it holds none of the text,
    * and each change in its size would measure all of it for nothing. The
-   * document and the text root, which a frame may be, are observed on their
-   * own account. A text element never is the frame, which lies around it.
+   * text root, which a frame may be, is observed on its own account. The
+   * document never is the frame, and nor is a text element, for the frame
+   * lies around the text.
    */
   const follow = () => {
     const node = view.frame?.node
     if (node === watchedFrame) return
-    if (watchedFrame && watchedFrame !== document.documentElement && watchedFrame !== watchedRoot)
-      observer?.unobserve(watchedFrame)
+    if (watchedFrame && watchedFrame !== watchedRoot) observer?.unobserve(watchedFrame)
     watchedFrame = node
     if (node) observer?.observe(node)
   }

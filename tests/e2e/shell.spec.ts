@@ -14,6 +14,8 @@ import {
   minutes,
   open,
   openCase,
+  readingSpeed,
+  readingZone,
   record,
   reports,
   scrollTo,
@@ -546,4 +548,88 @@ test('app shell: text scrolled up inside the frame still counts, for the frame c
   )
   expect(item(scrolled, 'above')?.letters).toBe(0)
   expect(scrolled.covered).toEqual([])
+})
+
+/**
+ * Adds `css` to the fixture as it is served, in a style element at the end
+ * of its head, as a site's own styles would be. Call it before open().
+ */
+const withStyle = (page: Page, css: string) =>
+  page.route(
+    (url) => url.pathname.endsWith('.html'),
+    async (route) => {
+      const response = await route.fetch()
+      const body = (await response.text()).replace('</head>', `<style>${css}</style></head>`)
+      await route.fulfill({ response, body })
+    },
+  )
+
+// Neither <html> nor <body> is ever the page's frame (ADR-0016). Their
+// overflow usually applies to the window, which a frame stands in for.
+// overflow-x: hidden on either is common, to keep a page from scrolling
+// sideways, and makes overflow-y compute to auto. Taken for the frame,
+// <html> would end the zone at the bottom of the document's first screen.
+for (const css of [
+  'html { overflow-x: hidden }',
+  'html { overflow-y: scroll }',
+  'body { overflow-x: hidden }',
+  'html, body { overflow-x: hidden }',
+]) {
+  test(`${css}: no frame, so the zone follows the window and text far down is read`, async ({
+    page,
+  }) => {
+    await withStyle(page, css)
+    await open(page, 'article')
+    const [top, bottom] = readingZone.map((share) => share * height)
+
+    // At the top, the zone is the window's usual band, from the window's top
+    // edge, which the page cannot scroll above.
+    expect((await inspect(page)).zone).toEqual({ top: 0, bottom })
+
+    // Two screens down, well past the first screen and short of the bottom,
+    // the zone is the usual band, and the clock runs for the text in it.
+    const y = 2 * height
+    expect((await viewport(page)).maxScroll).toBeGreaterThan(y + 100)
+    await scrollTo(page, y)
+    const down = await inspect(page)
+    expect(down.zone).toEqual({ top, bottom })
+    expect(down.stoppedBy).toBeNull()
+
+    // Five seconds of reading credit the letters of five seconds, all of
+    // them in the zone.
+    await page.clock.runFor(5000)
+    expect(await creditedIn(page, [top, bottom])).toBeCloseTo((readingSpeed / 60) * 5, 0)
+  })
+}
+
+test('a page that scrolls its text in <body>, with the window locked, has no frame', async ({
+  page,
+}) => {
+  // <body> scrolls on its own while the window cannot. It is not the frame,
+  // and its overflow clips nothing, so all the text counts, and the zone is
+  // the whole window. The core follows only the window's scroll, so, as in
+  // an app shell, only the text in the window at the latest measurement can
+  // be credited.
+  await withStyle(
+    page,
+    'html { height: 100%; overflow: hidden } body { height: 100%; overflow-y: auto }',
+  )
+  await open(page, 'article')
+  const all = await lettersIn(page)
+  const start = await inspect(page)
+  expect(start.zone).toEqual({ top: 0, bottom: height })
+  expect(start.letters.total).toBeCloseTo(all, -1)
+
+  // Idle, the text in the window is credited, and the rest is not.
+  await page.clock.runFor(minutes(3))
+  const idle = await inspect(page)
+  expect(idle.stoppedBy).toBe('zone-empty')
+  expect(await creditedIn(page, [0, height])).toBeCloseTo(await lettersIn(page, [0, height]), 0)
+  expect(idle.metrics.readingRatio).toBeLessThan(0.5)
+
+  // Scrolled in <body>, which the core does not follow, the text that comes
+  // into the window earns nothing until the next measurement.
+  await page.evaluate(() => document.body.scrollTo(0, 1000))
+  await page.clock.runFor(minutes(1))
+  expect((await inspect(page)).letters.credited).toBeCloseTo(idle.letters.credited, 6)
 })

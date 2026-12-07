@@ -183,6 +183,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Carousel that changes its slides by itself, with a transition of 500 ms | No measurement; the first slide still counts |
 | `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
+| `article.html` with `overflow-x: hidden` on `<html>`, on `<body>` or on both, or with `overflow-y: scroll` on `<html>` | No frame: at the top the zone is as without them; two screens down it is the usual band, the clock runs, and the text there is credited |
+| `article.html` scrolled in `<body>`, with the window locked | No frame: all the text counts and the zone is the whole window; idle, only the text in the window is credited, and the text that scrolling inside `<body>` brings in earns nothing until the next measurement |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
 | App shell, idle for 3 minutes | All the text counts; the reading ratio and scroll depth stay below 0.25, with no reading ratio or scroll depth milestone |
 | Fold inside the page's frame, in an app shell and in a smooth-scroll wrapper | It counts no letters, and every other text element counts all its letters |
