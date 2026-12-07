@@ -1,11 +1,31 @@
-# Keeps the SHA-pinned actions in .github/workflows/ up to date. One grouped
-# pull request a week at most, so updates do not arrive one action at a time.
+# Keeps the SHA-pinned actions in .github/workflows/ and the dependencies in
+# bun.lock up to date. One grouped pull request a week at most for each, so
+# updates do not arrive one at a time. A new version is proposed only once it
+# has been out for 7 days, as bunfig.toml's minimumReleaseAge lets Bun
+# resolve one, so that a hijacked release is likely to be caught first.
+# Security updates do not wait (tests/workflows/dependabot.test.ts).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
+        patterns: ["*"]
+
+  # package.json and bun.lock, the workspaces' manifests included. Dependabot
+  # has no security updates for Bun, and GitHub's dependency graph does not
+  # read bun.lock, so the osv-scanner job in ci.yml finds known
+  # vulnerabilities in it instead.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dependencies:
         patterns: ["*"]

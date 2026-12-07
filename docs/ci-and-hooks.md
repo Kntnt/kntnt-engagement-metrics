@@ -49,7 +49,7 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 
 ### Hardening
 
-- **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them.
+- **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them, and the dependencies in `bun.lock`, once a week, and proposes a version only once it has been out for 7 days (`.github/dependabot.yml`). Bun itself resolves no version younger than that (`minimumReleaseAge` in `bunfig.toml`).
 - **Bun is pinned in one place,** `.bun-version`, and every workflow passes it to `oven-sh/setup-bun` as `bun-version-file`.
 - **Other tools are pinned in the workflows,** where Dependabot does not update them: Node by its exact version in `release.yml`, osv-scanner's binary by its version and SHA-256 in `ci.yml`, and Scorecard's container image by its digest in `scorecard.yml`. Their actions run images named by tag, so the workflows do not use them. Change these pins by hand, as each one's comment says. `tests/workflows/pins.test.ts` fails on an image named by tag, a download without a SHA-256 check, or a Node version that is not exact.
 - **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block, with a comment on why. Only the jobs that upload findings to code scanning ask for `security-events: write`.
