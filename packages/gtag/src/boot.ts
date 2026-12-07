@@ -1,4 +1,5 @@
 import type { Report } from '@kntnt/engagement-metrics'
+import { listen } from './dom.js'
 import { gtagEvent } from './send.js'
 import { createSender } from './tool.js'
 import { warn } from './warn.js'
@@ -17,7 +18,7 @@ interface Page {
  * nothing from the core's namespace, so the order of the script tags does
  * not matter.
  *
- * @param script - The script tag, `document.currentScript` while the file runs.
+ * @param script - The script tag that runs, or null if it is not one (see dom.ts).
  * @returns A function that stops it again, for tests.
  */
 export function boot(script: HTMLOrSVGScriptElement | null): () => void {
@@ -45,7 +46,7 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   }
   const controller = new AbortController()
   const { signal } = controller
-  document.addEventListener('kntnt-engagement-metrics:milestone', hear, { signal })
-  document.addEventListener('kntnt-engagement-metrics:summary', hear, { signal })
+  listen('kntnt-engagement-metrics:milestone', hear, { signal })
+  listen('kntnt-engagement-metrics:summary', hear, { signal })
   return () => controller.abort()
 }

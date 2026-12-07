@@ -5,6 +5,7 @@
 import { afterEach, expect } from 'bun:test'
 import { JSDOM } from 'jsdom'
 import { takeCaught as takeCoreCaught } from './packages/core/src/warn.ts'
+import { takeCaught as takeGtagCaught } from './packages/gtag/src/warn.ts'
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
   url: 'https://localhost',
@@ -76,9 +77,12 @@ Object.defineProperty(globalThis, 'getComputedStyle', {
 // as visibilityState. jsdom's own are put back after each test.
 const jsdomDocument = Object.getOwnPropertyDescriptors(window.Document.prototype)
 
-// The core's guard catches the errors that it did not foresee, so that none
-// reaches the page. In a test it must catch none: it would hide a fault.
-const guards = [['the core', takeCoreCaught]] as const
+// Each package's guard catches the errors that it did not foresee, so that
+// none reaches the page. In a test it must catch none: it would hide a fault.
+const guards = [
+  ['the core', takeCoreCaught],
+  ['the GA4 add-on', takeGtagCaught],
+] as const
 
 afterEach(() => {
   const prototype = window.Document.prototype

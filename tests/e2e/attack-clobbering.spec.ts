@@ -261,22 +261,41 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   // or an image named currentScript takes its place, with data- attributes
   // of its own.
 
-  // A-1: the GA4 add-on reads data-measurement-id from document.currentScript
-  // without checking that it is a script (packages/gtag/src/iife.ts, boot()
-  // in boot.ts). A form named currentScript with a data-measurement-id gives
-  // it the IDs, and every event is sent with send_to the attacker's ID, which
-  // makes Google load GA for it (docs/security.md, *GA4 add-on*): markup
-  // sends the visitors' events to someone else's property.
-  test('A-1: the GA4 add-on takes no measurement ID from markup', async ({ page }) => {
-    test.fail(true, 'A-1: markup in the place of the script tag sets send_to')
-    const trouble = await openAttacked(page, {
-      markup: '<form name="currentScript" data-measurement-id="G-ATTACKER"></form>',
+  /** A element of `tag` named currentScript, with these attributes. */
+  const named = (tag: string, attributes: string) => {
+    const element = `<${tag} name="currentScript" ${attributes}>`
+    return ['img', 'embed'].includes(tag) ? element : `${element}</${tag}>`
+  }
+
+  // A-1: the GA4 add-on read data-measurement-id from document.currentScript
+  // without checking that it was a script (packages/gtag/src/iife.ts, boot()
+  // in boot.ts). A form named currentScript with a data-measurement-id gave
+  // it the IDs, and every event was sent with send_to the attacker's ID,
+  // which makes Google load GA for it (docs/security.md, *GA4 add-on*):
+  // markup sent the visitors' events to someone else's property. An image,
+  // an embed or an object named currentScript takes the place as a form does.
+  for (const tag of ['form', 'img', 'embed', 'object']) {
+    test(`A-1: the GA4 add-on takes no measurement ID from a ${tag}`, async ({ page }) => {
+      const trouble = await openAttacked(page, {
+        markup: named(tag, 'data-measurement-id="G-ATTACKER"'),
+      })
+      await expectAllWorking(page)
+      const events = await ga4Events(page)
+      expect(events.length).toBeGreaterThan(0)
+      for (const { params } of events) expect(params).not.toHaveProperty('send_to')
+      expect(trouble.errors).toEqual([])
+    })
+  }
+
+  test('the GA4 add-on still takes the measurement ID of its own tag', async ({ page }) => {
+    await openAttacked(page, {
+      attributes: { gtag: { 'data-measurement-id': 'G-SITE' } },
+      markup: named('form', 'data-measurement-id="G-ATTACKER"'),
     })
     await expectAllWorking(page)
-    const events = await ga4Events(page)
-    expect(events.length).toBeGreaterThan(0)
-    for (const { params } of events) expect(params).not.toHaveProperty('send_to')
-    expect(trouble.errors).toEqual([])
+    for (const { params } of await ga4Events(page)) {
+      expect(params).toHaveProperty('send_to', ['G-SITE'])
+    }
   })
 
   // A-2: the core read its settings from document.currentScript without
@@ -289,10 +308,9 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
     test(`A-2: the core takes its settings from its own tag, not from a ${tag}`, async ({
       page,
     }) => {
-      const element = `<${tag} name="currentScript" data-start="manual" data-reading-speed="7">`
       await openAttacked(page, {
         attributes: { core: { 'data-reading-speed': '900' } },
-        markup: ['img', 'embed'].includes(tag) ? element : `${element}</${tag}>`,
+        markup: named(tag, 'data-start="manual" data-reading-speed="7"'),
       })
       // The element is in the place of the tag, once the scripts have run.
       expect(await page.evaluate(() => String(document.currentScript))).not.toBe('null')
