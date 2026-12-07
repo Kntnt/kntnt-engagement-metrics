@@ -5,9 +5,10 @@ import { join } from 'node:path'
 
 /**
  * `.github/scripts/compare-with-npm.sh`, which release.yml runs before it
- * publishes, so that the script-tag files attached to a release are the
- * bytes npm has also when a re-run skips a version already there (#51). It
- * runs here against a fake `npm` that serves tarballs made by the test.
+ * publishes, so that a re-run that skips a version already on npm finds
+ * npm's package to be the one this run packs, every file of it, and the
+ * script-tag files attached to the release the bytes npm has (#51). It runs
+ * here against a fake `npm` that serves tarballs made by the test.
  */
 
 const script = join(import.meta.dir, '../../.github/scripts/compare-with-npm.sh')
@@ -23,7 +24,9 @@ const packages = [
 /**
  * A fake npm. `npm view <name>@<version> version` succeeds for the specs
  * listed in `published`. `npm pack <spec> --pack-destination <dir>` copies
- * the tarball the test made for the spec's name into the directory.
+ * the tarball the test made for the spec's name into the directory, and
+ * `npm pack` without a spec packs every file of the current directory, as
+ * the real one packs those of a package.
  */
 const fakeNpm = `#!/usr/bin/env bash
 set -euo pipefail
@@ -42,15 +45,38 @@ done
 case "$command" in
   view) grep -qxF "$spec" "$FAKE_NPM/published" && echo "\${spec##*@}" ;;
   pack)
-    file=$(echo "\${spec%@*}" | tr '/@' '__').tgz
-    cp "$FAKE_NPM/$file" "$dest/$file"
-    echo "$file"
+    if [ -z "$spec" ]; then
+      staging=$(mktemp -d)
+      mkdir "$staging/package"
+      cp -R . "$staging/package/"
+      tar -czf "$dest/local.tgz" -C "$staging" package
+      rm -rf "$staging"
+      echo local.tgz
+    else
+      file=$(echo "\${spec%@*}" | tr '/@' '__').tgz
+      cp "$FAKE_NPM/$file" "$dest/$file"
+      echo "$file"
+    fi
     ;;
   *) exit 1 ;;
 esac
 `
 
 let root: string
+
+/**
+ * The files of a package as this run builds it: its manifest, its ESM entry
+ * and its script-tag file.
+ *
+ * @param name - The package's name.
+ * @param file - Its script-tag file.
+ * @returns Paths inside the package, and their contents.
+ */
+const built = (name: string, file: string): Record<string, string> => ({
+  'package.json': JSON.stringify({ name }),
+  'dist/index.js': `built ESM entry of ${name}\n`,
+  [`dist/${file}`]: `built ${file}\n`,
+})
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'compare-with-npm-'))
@@ -61,8 +87,9 @@ beforeEach(() => {
   writeFileSync(join(root, 'npm/published'), '')
   for (const [dir, name, file] of packages) {
     mkdirSync(join(root, 'repo/packages', dir, 'dist'), { recursive: true })
-    writeFileSync(join(root, 'repo/packages', dir, 'package.json'), JSON.stringify({ name }))
-    writeFileSync(join(root, 'repo/packages', dir, 'dist', file), `built ${file}\n`)
+    for (const [path, content] of Object.entries(built(name, file))) {
+      writeFileSync(join(root, 'repo/packages', dir, path), content)
+    }
   }
 })
 
@@ -111,27 +138,63 @@ describe('compare-with-npm.sh', () => {
     expect(compare().code).toBe(0)
   })
 
-  it('passes when the files on npm are the bytes this run built', () => {
-    for (const [, name, file] of packages) publish(name, { [`dist/${file}`]: `built ${file}\n` })
+  it('passes when the packages on npm hold the files this run packs, byte for byte', () => {
+    for (const [, name, file] of packages) publish(name, built(name, file))
     expect(compare().code).toBe(0)
   })
 
-  it('fails, naming the file, when one file on npm differs', () => {
+  it('fails, naming the file, when one script-tag file on npm differs', () => {
     for (const [, name, file] of packages) {
       const content = name.endsWith('-gtag') ? 'other bytes\n' : `built ${file}\n`
-      publish(name, { [`dist/${file}`]: content })
+      publish(name, { ...built(name, file), [`dist/${file}`]: content })
     }
     const { code, output } = compare()
     expect(code).toBe(1)
     expect(output).toContain('kntnt-engagement-metrics-gtag.min.js')
-    expect(output).not.toContain('kntnt-engagement-metrics-matomo.min.js differs')
+    expect(output).not.toContain('kntnt-engagement-metrics-matomo.min.js differ')
   })
 
-  it('fails when npm’s tarball lacks the file', () => {
-    publish('@kntnt/engagement-metrics', { 'README.md': 'no script-tag file\n' })
+  it('fails when npm’s tarball lacks the script-tag file', () => {
+    const [, name, file] = packages[0]
+    const { [`dist/${file}`]: _, ...rest } = built(name, file)
+    publish(name, rest)
     const { code, output } = compare()
     expect(code).toBe(1)
     expect(output).toContain('kntnt-engagement-metrics.min.js')
+  })
+
+  it('fails, naming the file, when the ESM entry on npm differs', () => {
+    const [, name, file] = packages[0]
+    publish(name, { ...built(name, file), 'dist/index.js': 'other ESM entry\n' })
+    const { code, output } = compare()
+    expect(code).toBe(1)
+    expect(output).toContain('dist/index.js')
+  })
+
+  it('fails when npm’s tarball lacks a file this run packs', () => {
+    const [, name, file] = packages[1]
+    const { 'dist/index.js': _, ...rest } = built(name, file)
+    publish(name, rest)
+    const { code, output } = compare()
+    expect(code).toBe(1)
+    expect(output).toContain('index.js')
+  })
+
+  it('fails when npm’s tarball holds a file this run does not pack', () => {
+    const [, name, file] = packages[2]
+    publish(name, { ...built(name, file), 'dist/extra.js': 'not built here\n' })
+    const { code, output } = compare()
+    expect(code).toBe(1)
+    expect(output).toContain('extra.js')
+  })
+
+  it('fails when the manifest on npm differs, as with an added install script', () => {
+    const [, name, file] = packages[3]
+    const manifest = JSON.stringify({ name, scripts: { postinstall: 'node evil.js' } })
+    publish(name, { ...built(name, file), 'package.json': manifest })
+    const { code, output } = compare()
+    expect(code).toBe(1)
+    expect(output).toContain('package.json')
   })
 
   it('fails when npm has the version but its tarball cannot be fetched', () => {

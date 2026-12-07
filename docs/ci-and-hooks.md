@@ -131,12 +131,12 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 
 1. checks that the release tag equals the version in every `package.json`;
 2. runs `check`, `e2e`, the budget jobs and the security jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
-3. compares each IIFE file it built with the one in npm's tarball, for each package whose version is already on npm, and fails on any difference (`.github/scripts/compare-with-npm.sh`);
+3. compares each package whose version is already on npm, as this run packs it with `npm pack`, with npm's tarball, every file of it, the IIFE file, the ESM entry, the declarations and the manifest, and fails on any difference (`.github/scripts/compare-with-npm.sh`);
 4. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
 5. attests the four IIFE files, and `SRI.txt` with their SRI hashes, with `actions/attest-build-provenance`, so that `gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics` can check where each was built;
 6. attaches them to the release.
 
-A version already on npm is skipped, so a run that failed halfway can be re-run. The files attached to the release are then still those this run built, which step 3 has found to be npm's.
+A version already on npm is skipped, so a run that failed halfway can be re-run. Step 3 has then found npm's package to be the one this run would have published, and the files attached to the release, which this run built, to be npm's.
 
 Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on any branch or tag. After the same checks, its `dry-run` job builds and packs the packages, stops at `npm publish --dry-run` and attaches nothing. Its token can only read the code, and it has no OIDC token. To publish for real by hand, turn the dry run off and run the workflow on the release tag. Only the `publish` job holds `id-token: write` and `contents: write`, and it runs only then and when a release is published. `tests/workflows/release.test.ts` checks which jobs each kind of run starts.
 

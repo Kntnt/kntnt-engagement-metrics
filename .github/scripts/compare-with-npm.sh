@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 #
-# Compares each package's script-tag file, as this run built it, with the
-# one in npm's tarball of the same version, for each package whose version
-# is already on npm (#51). release.yml skips such a version, as when a
-# failed release is re-run, but still attaches the files it built to the
-# release, so they must be the bytes that npm has. Run it from the
-# repository's root, after the build and before anything is published.
+# Compares each package, as this run packs it, with npm's tarball of the
+# same version, for each package whose version is already on npm (#51).
+# release.yml skips such a version, as when a failed release is re-run, so
+# npm's package must be the one this run would have published: every file,
+# its ESM entry, its declarations and its manifest, not only its script-tag
+# file. The release also attaches the script-tag files this run built, so
+# they must be the bytes npm has. Run it from the repository's root, after
+# the build and before anything is published.
 #
-# Exits with 1 when a file differs or npm's tarball lacks it, and fails when
+# Each package is packed with npm pack in its directory, as npm publish
+# packs it there. Exits with 1 when npm's package lacks a file this run
+# packs, holds one it does not, or has one with other bytes, and fails when
 # npm has the version but its tarball cannot be fetched. npm checks the
 # tarball against the integrity hash in its registry, and runs no script.
 #
@@ -27,27 +31,23 @@ trap 'rm -rf "$work"' EXIT
 status=0
 for dir in core matomo gtag overlay; do
   name=$(jq -r .name "packages/$dir/package.json")
-  if [ "$dir" = core ]; then
-    file=kntnt-engagement-metrics.min.js
-  else
-    file=kntnt-engagement-metrics-$dir.min.js
-  fi
   if ! npm view "$name@$version" version > /dev/null 2>&1; then
     echo "$name@$version is not on npm, so this run publishes it from this build."
     continue
   fi
-  mkdir "$work/$dir"
-  npm pack "$name@$version" --ignore-scripts --loglevel=warn --pack-destination "$work/$dir" > /dev/null
-  tar -xzf "$work/$dir"/*.tgz -C "$work/$dir"
-  on_npm="$work/$dir/package/dist/$file"
-  if [ ! -f "$on_npm" ]; then
-    echo "::error::$name@$version on npm has no dist/$file."
-    status=1
-  elif ! cmp -s "packages/$dir/dist/$file" "$on_npm"; then
-    echo "::error::$file as built here differs from the one in $name@$version on npm."
-    status=1
+  mkdir -p "$work/$dir/here" "$work/$dir/npm"
+  (cd "packages/$dir" && npm pack --ignore-scripts --loglevel=warn --pack-destination "$work/$dir/here") > /dev/null
+  npm pack "$name@$version" --ignore-scripts --loglevel=warn --pack-destination "$work/$dir/npm" > /dev/null
+  tar -xzf "$work/$dir"/here/*.tgz -C "$work/$dir/here"
+  tar -xzf "$work/$dir"/npm/*.tgz -C "$work/$dir/npm"
+  # Relative paths, so that each difference names the file, as in
+  # "Files here/package/dist/index.js and npm/package/dist/index.js differ".
+  if differences=$(cd "$work/$dir" && diff -rq here/package npm/package); then
+    echo "$name@$version as packed here is the one on npm."
   else
-    echo "$file as built here is the one in $name@$version on npm."
+    echo "::error::$name@$version as packed here differs from the one on npm."
+    printf '%s\n' "$differences"
+    status=1
   fi
 done
 
