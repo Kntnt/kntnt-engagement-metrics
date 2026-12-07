@@ -1375,6 +1375,24 @@ describe('text added later', () => {
       measurer.stop()
     })
 
+    it('does no work for a change while the page is hidden', async () => {
+      const measurer = measuring({ observe: true })
+      setVisibility('hidden')
+      const clock = performance.now as unknown as Mock<() => number>
+      const reads = clock.mock.calls.length
+      append('more', 'More words.')
+      append('last', 'Last.')
+      await mutations()
+      // Every settle reads the clock. Each change may read it once, to time
+      // the rescan, which waits for the page to be shown.
+      expect(clock.mock.calls.length - reads).toBeLessThanOrEqual(1)
+      at(60)
+      setVisibility('visible')
+      timers.at(-1)?.fire()
+      expect(ids(measurer)).toEqual(['title', 'body', 'more', 'last'])
+      measurer.stop()
+    })
+
     it('is off by default, and text added is not found', async () => {
       const measurer = measuring()
       append('more', 'More words.')

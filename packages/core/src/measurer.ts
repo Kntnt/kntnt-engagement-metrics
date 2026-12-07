@@ -251,9 +251,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (!settings.observe) return
     // Debounced, so that a burst of changes, such as a list rendered item by
     // item, finds the text once. The single timer waits for the last change.
+    // While the page is hidden, the core does no work: showing it sets the
+    // timer for the rescan.
     mutations ??= new MutationObserver(() => {
       rescanAt = performance.now() + rescanDelay
-      update()
+      if (shown()) update()
     })
     mutations.observe(root, { childList: true, subtree: true })
   }
