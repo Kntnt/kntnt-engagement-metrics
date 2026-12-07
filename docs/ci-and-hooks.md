@@ -104,7 +104,7 @@ A job still fails when its tool cannot run, as when osv-scanner fails without wr
 
 ### OpenSSF Scorecard, once a week
 
-The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
+The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. Scorecard's action runs only on the default branch, so the workflow cannot be tried on another one. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
 
 ### Measuring a branch on CI
 
