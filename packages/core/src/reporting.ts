@@ -134,7 +134,14 @@ export function nextMilestone(
 ): number {
   const { readingTime, readingRatio } = metrics
   const { readingSpeed, reportingThreshold } = config
-  const time = [reportingThreshold, ...config.readingTimeMilestones].filter((v) => v > readingTime)
+  // The list is sorted, so the first milestone above the reading time is the
+  // next. It is not spread into Math.min(): a data- attribute can hold more
+  // milestones than a function call takes as arguments, and the call would
+  // throw a RangeError on every settle.
+  const time = Math.min(
+    reportingThreshold > readingTime ? reportingThreshold : Infinity,
+    config.readingTimeMilestones.find((v) => v > readingTime) ?? Infinity,
+  )
   // The reading ratio falls when text opens (ADR-0016), and can fall below
   // milestones already emitted. They are not emitted again, so the timer is
   // not set for them. Reading time never falls, so no milestone above it has
@@ -144,7 +151,7 @@ export function nextMilestone(
   )
   // The clock credits letters at the reading speed while it runs.
   const toRatio = ratio ? (((ratio / 100 - readingRatio) * letters) / readingSpeed) * 60 : Infinity
-  return Math.min(Math.min(...time) - readingTime, toRatio) * 1000
+  return Math.min(time - readingTime, toRatio) * 1000
 }
 
 /**

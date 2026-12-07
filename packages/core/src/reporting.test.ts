@@ -161,6 +161,14 @@ describe('nextMilestone', () => {
       Number.POSITIVE_INFINITY,
     )
   })
+
+  it('is found in a list of reading time milestones of any length', () => {
+    // A data- attribute can hold millions of milestones, more than a
+    // function call takes as arguments.
+    const many = { ...slow, readingTimeMilestones: Array.from({ length: 3e6 }, (_, i) => i + 1) }
+    expect(nextMilestone(createReporting(), at(12.5), 100_000, many)).toBe(500)
+    expect(nextMilestone(createReporting(), at(4), 100_000, many)).toBe(1000)
+  })
 })
 
 describe('createEmitter', () => {
