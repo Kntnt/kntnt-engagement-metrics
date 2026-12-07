@@ -11,9 +11,10 @@
 #
 # Each package is packed with npm pack in its directory, as npm publish
 # packs it there. Exits with 1 when npm's package lacks a file this run
-# packs, holds one it does not, or has one with other bytes, and fails when
-# npm has the version but its tarball cannot be fetched. npm checks the
-# tarball against the integrity hash in its registry, and runs no script.
+# packs, holds one it does not, or has one with other bytes. Fails when npm
+# cannot say whether it has the version, as in an outage, and when it has
+# the version but its tarball cannot be fetched. npm checks the tarball
+# against the integrity hash in its registry, and runs no script.
 #
 # Usage: compare-with-npm.sh <version>
 
@@ -28,10 +29,31 @@ version=$1
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# Whether npm has a version: returns 0 when it has, and 1 when npm answers
+# that it has not (E404). npm view exits with 1 also when npm cannot be
+# asked, as in an outage. Taken for "not on npm", that would skip the
+# comparison of a version that the publish step, asking again, could then
+# skip as published, so any other answer stops the run.
+on_npm() {
+  local spec=$1 answer code=''
+  if answer=$(npm view "$spec" version --json 2> /dev/null); then
+    if [ "$(jq -r . <<< "$answer" 2> /dev/null)" = "${spec##*@}" ]; then
+      return 0
+    fi
+  else
+    code=$(jq -r '.error.code? // empty' <<< "$answer" 2> /dev/null || true)
+    if [ "$code" = E404 ]; then
+      return 1
+    fi
+  fi
+  echo "::error::npm could not say whether it has $spec (${code:-no answer it could read}), so the run stops."
+  exit 1
+}
+
 status=0
 for dir in core matomo gtag overlay; do
   name=$(jq -r .name "packages/$dir/package.json")
-  if ! npm view "$name@$version" version > /dev/null 2>&1; then
+  if ! on_npm "$name@$version"; then
     echo "$name@$version is not on npm, so this run publishes it from this build."
     continue
   fi

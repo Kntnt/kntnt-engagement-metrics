@@ -22,8 +22,10 @@ const packages = [
 ] as const
 
 /**
- * A fake npm. `npm view <name>@<version> version` succeeds for the specs
- * listed in `published`. `npm pack <spec> --pack-destination <dir>` copies
+ * A fake npm. `npm view <name>@<version> version` answers as the real one
+ * does with `--json`: the version for the specs listed in `published`, an
+ * error with the code E404 for other specs, and an error with another code
+ * for the specs listed in `down`, as in an outage. `npm pack <spec> --pack-destination <dir>` copies
  * the tarball the test made for the spec's name into the directory, and
  * `npm pack` without a spec packs every file of the current directory, as
  * the real one packs those of a package.
@@ -43,7 +45,17 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 case "$command" in
-  view) grep -qxF "$spec" "$FAKE_NPM/published" && echo "\${spec##*@}" ;;
+  view)
+    if grep -qxF "$spec" "$FAKE_NPM/down"; then
+      echo '{"error": {"code": "ECONNREFUSED", "summary": "connect ECONNREFUSED"}}'
+      exit 1
+    elif grep -qxF "$spec" "$FAKE_NPM/published"; then
+      printf '"%s"\\n' "\${spec##*@}"
+    else
+      echo '{"error": {"code": "E404", "summary": "No match found"}}'
+      exit 1
+    fi
+    ;;
   pack)
     if [ -z "$spec" ]; then
       staging=$(mktemp -d)
@@ -85,6 +97,7 @@ beforeEach(() => {
   writeFileSync(join(root, 'bin/npm'), fakeNpm)
   chmodSync(join(root, 'bin/npm'), 0o755)
   writeFileSync(join(root, 'npm/published'), '')
+  writeFileSync(join(root, 'npm/down'), '')
   for (const [dir, name, file] of packages) {
     mkdirSync(join(root, 'repo/packages', dir, 'dist'), { recursive: true })
     for (const [path, content] of Object.entries(built(name, file))) {
@@ -195,6 +208,15 @@ describe('compare-with-npm.sh', () => {
     const { code, output } = compare()
     expect(code).toBe(1)
     expect(output).toContain('package.json')
+  })
+
+  it('fails when npm cannot say whether it has the version, as in an outage', () => {
+    for (const [, name, file] of packages) publish(name, built(name, file))
+    writeFileSync(join(root, 'npm/down'), '@kntnt/engagement-metrics-matomo@2.0.0\n')
+    const { code, output } = compare()
+    expect(code).not.toBe(0)
+    expect(output).toContain('@kntnt/engagement-metrics-matomo@2.0.0')
+    expect(output).not.toContain('is not on npm')
   })
 
   it('fails when npm has the version but its tarball cannot be fetched', () => {
