@@ -30,7 +30,8 @@ export const rowAnnotation = 'cpu-row'
 export const caption =
   'CPU per scenario (ADR-0015): median milliseconds of main-thread task time with the library and without it, ' +
   "and what a run with the library that counts instead of timing saw: the core's geometry measurements, " +
-  "hit tests and computed-style reads, and the page's layouts and style recalculations."
+  "hit tests and computed-style reads, and the page's layouts and style recalculations. " +
+  'Each count is followed by its ceiling, after a slash.'
 
 /**
  * The line printed above the table of the medians of several runs.
@@ -40,7 +41,7 @@ export const caption =
  */
 export const medianCaption = (runs: number) =>
   `CPU per scenario over ${runs} runs of the budget (ADR-0015): the median of the runs' differences ` +
-  "in milliseconds, each run's difference, and the median of each count."
+  "in milliseconds, each run's difference, and the median of each count, followed by its ceiling after a slash."
 
 /**
  * The counts of what the core does over one run's span, counted in a run
@@ -91,6 +92,53 @@ export interface Runs {
   readonly counts: readonly Counts[]
 }
 
+/**
+ * What a scenario may reach (ADR-0015, docs/testing-strategy.md): a limit on
+ * its time, and a ceiling on each count, which catches more work long before
+ * the noisy time does.
+ */
+export interface Limits {
+  /** Milliseconds the difference may reach. */
+  readonly limit: number
+  /** The most each count may reach. */
+  readonly ceilings: Counts
+}
+
+/**
+ * What the limits and ceilings are multiplied by on a machine other than
+ * CI's runners, which they were set from. Its timers, frames and processor
+ * differ, and with them the times and the counts that timers and frames
+ * decide: on the maintainer's Mac, reading made up to 229 hit tests against
+ * 126 to 152 on CI, idle took 9.9 ms against 5.3, and the carousel's page
+ * recalculated style up to 79 times against 62 to 66. Twice the bounds
+ * holds an unchanged core there, and still fails a core that does many
+ * times the work, as a regression of the kind #46 and #53 removed does.
+ */
+export const localFactor = 2
+
+/**
+ * Whether the budget runs on one of CI's runners, which the limits and
+ * ceilings were set from, as GitHub Actions tells.
+ *
+ * @param env - The process's environment.
+ * @returns True on GitHub Actions.
+ */
+export const onRunner = (env: Readonly<Record<string, string | undefined>>) =>
+  env.GITHUB_ACTIONS === 'true'
+
+/**
+ * Limits made looser by a factor, for a machine that is not one of CI's
+ * runners (localFactor).
+ *
+ * @param limits - A scenario's limits.
+ * @param factor - What the limit and every ceiling are multiplied by.
+ * @returns The looser limits.
+ */
+export const loosened = ({ limit, ceilings }: Limits, factor: number): Limits => ({
+  limit: limit * factor,
+  ceilings: countsOf((name) => ceilings[name] * factor),
+})
+
 /** One scenario's row in the table. */
 export interface Row {
   readonly scenario: Name
@@ -100,12 +148,17 @@ export interface Row {
   readonly withoutLibrary: number
   /** The first median less the second: what the library costs. */
   readonly difference: number
-  /** Milliseconds the difference may reach, or null where #41 has set none yet. */
+  /** Milliseconds the difference may reach, or null in a row without limits. */
   readonly limit: number | null
   /** Runs with the library, each matched by one without. */
   readonly runs: number
   /** The median of each count over the counting runs. */
   readonly counts: Counts
+  /**
+   * The most each count may reach, or null in a row without limits, such as
+   * one that a run from before #47 wrote.
+   */
+  readonly ceilings: Counts | null
 }
 
 /**
@@ -114,10 +167,10 @@ export interface Row {
  *
  * @param scenario - The scenario's name.
  * @param runs - Milliseconds of task time in each run, with and without the library.
- * @param limit - Milliseconds the difference may reach, if #41 has set a limit.
+ * @param limits - What the scenario may reach, if it has limits.
  * @returns The scenario's row in the table.
  */
-export function row(scenario: Name, runs: Runs, limit: number | null = null): Row {
+export function row(scenario: Name, runs: Runs, limits?: Limits): Row {
   const withLibrary = median(runs.withLibrary)
   const withoutLibrary = median(runs.withoutLibrary)
   return {
@@ -125,9 +178,10 @@ export function row(scenario: Name, runs: Runs, limit: number | null = null): Ro
     withLibrary,
     withoutLibrary,
     difference: withLibrary - withoutLibrary,
-    limit,
+    limit: limits?.limit ?? null,
     runs: runs.withLibrary.length,
     counts: medianCounts(runs.counts),
+    ceilings: limits?.ceilings ?? null,
   }
 }
 
@@ -179,10 +233,12 @@ export interface MedianRow {
   readonly difference: number
   /** Each run's difference, in the order of the runs. */
   readonly differences: readonly number[]
-  /** Milliseconds the difference may reach, or null where #41 has set none yet. */
+  /** Milliseconds the difference may reach, or null in a row without limits. */
   readonly limit: number | null
   /** The median of each count over the runs. */
   readonly counts: Counts
+  /** The most each count may reach, or null in a row without limits. */
+  readonly ceilings: Counts | null
 }
 
 /**
@@ -209,12 +265,56 @@ export function medians(
       differences,
       limit: rows[0]?.limit ?? null,
       counts: medianCounts(rows.map((row) => row.counts)),
+      // A row from before #47 has no ceilings.
+      ceilings: rows[0]?.ceilings ?? null,
     }
   })
 }
 
+/** What a row is checked by: its figures, and its limit and ceilings. */
+type Checked = Pick<Row, 'difference' | 'limit' | 'counts' | 'ceilings'>
+
+/**
+ * Whether a figure is over its bound. A figure may reach its bound.
+ *
+ * @param value - The figure.
+ * @param bound - Its limit or ceiling, or null where there is none.
+ * @returns True when there is a bound and the figure is over it.
+ */
+const over = (value: number, bound: number | null) => bound !== null && value > bound
+
+/**
+ * A count as printed: whole, unless it is the median of an even number of
+ * runs that differ.
+ *
+ * @param value - The count, or the median of the counting runs' counts.
+ * @returns The count's text.
+ */
+const countText = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
+
+/**
+ * What a row exceeds: its time limit and each ceiling that its figures are
+ * over, which fails the CPU budget (ADR-0015).
+ *
+ * @param row - A run's row, or the row of several runs' medians.
+ * @returns For each limit or ceiling exceeded, in the table's order, the
+ *   figure and its bound in words. None for a row without limits.
+ */
+export function exceeded(row: Checked): string[] {
+  const time = over(row.difference, row.limit)
+    ? [`difference ${row.difference.toFixed(1)} ms, limit ${row.limit}`]
+    : []
+  const counts = countNames.flatMap((name) => {
+    const ceiling = row.ceilings?.[name] ?? null
+    return over(row.counts[name], ceiling)
+      ? [`${countKinds[name].words} ${countText(row.counts[name])}, ceiling ${ceiling}`]
+      : []
+  })
+  return [...time, ...counts]
+}
+
 /** What both tables print of a scenario. */
-type PrintedRow = Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts'>
+type PrintedRow = Pick<Row, 'scenario'> & Checked
 
 /** A column of a table. */
 interface Column<T> {
@@ -236,27 +336,36 @@ const differenceColumn: Column<PrintedRow> = {
   figure: true,
 }
 
+/**
+ * A bound as a cell prints it, marked when its figure is over it. Marked
+ * here, because CI prints the table apart from the failing test.
+ *
+ * @param value - The figure.
+ * @param bound - Its limit or ceiling.
+ * @returns The bound, followed by ", exceeded" when the figure is over it.
+ */
+const boundText = (value: number, bound: number) =>
+  `${bound}${over(value, bound) ? ', exceeded' : ''}`
+
 const limitColumn: Column<PrintedRow> = {
   heading: 'Limit (ms)',
-  // Marked here, because CI prints the table apart from the failing test.
-  cell: (row) =>
-    row.limit === null ? '' : `${row.limit}${row.difference > row.limit ? ', exceeded' : ''}`,
+  cell: (row) => (row.limit === null ? '' : boundText(row.difference, row.limit)),
   figure: true,
 }
 
 /**
- * A count as printed: whole, unless it is the median of an even number of
- * runs that differ.
- *
- * @param value - The count, or the median of the counting runs' counts.
- * @returns The cell's text.
+ * The columns of the counts, which both tables print after the times: each
+ * count, and after a slash its ceiling, where the row has ceilings.
  */
-const countCell = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1))
-
-/** The columns of the counts, which both tables print after the times. */
 const countColumns: readonly Column<PrintedRow>[] = countNames.map((name) => ({
   heading: countKinds[name].heading,
-  cell: (row: PrintedRow) => countCell(row.counts[name]),
+  cell: (row: PrintedRow) => {
+    const count = row.counts[name]
+    const ceiling = row.ceilings?.[name]
+    return ceiling === undefined
+      ? countText(count)
+      : `${countText(count)} / ${boundText(count, ceiling)}`
+  },
   figure: true,
 }))
 

@@ -13,7 +13,12 @@ import {
   countKinds,
   countNames,
   countsOf,
+  exceeded,
+  type Limits,
+  localFactor,
+  loosened,
   type Name,
+  onRunner,
   type Row,
   row,
   rowAnnotation,
@@ -37,21 +42,24 @@ import {
  * not changed for them: countCalls() wraps the browser's functions before
  * the core loads.
  *
- * Only the idle scenario has a limit: the library may use at most 10 ms
- * more over 30 idle seconds after load. #41 sets the others once real
- * figures exist. Until the core has been made faster and smaller (#41), the
- * limit is a goal: when it fails, finish the change and report the figures
- * on #41. Do not optimise on the side, and do not raise the limit.
+ * Every scenario has a limit on its difference and a ceiling on each count,
+ * set from three CI runs by the rule in docs/testing-strategy.md (#47). The
+ * budget is a requirement: a scenario that exceeds a limit or a ceiling
+ * fails, and the agent stops and raises it with the maintainer, with the
+ * figures. Do not optimise on the side, and do not raise a limit or a
+ * ceiling. Outside CI, the limits and ceilings are loosened (localFactor).
  */
 
-interface Scenario {
+/**
+ * A scenario, with its limit on time and its ceiling on each count
+ * (docs/testing-strategy.md, Budgets).
+ */
+interface Scenario extends Limits {
   readonly name: Name
   /** The page, with any data- settings for the core's script tag (`tests/e2e/server.ts`). */
   readonly url: string
   /** Runs with the library, each matched by one without. Short scenarios afford more. */
   readonly runs: number
-  /** Milliseconds the difference may reach, where #41 has set a limit. */
-  readonly limit?: number
   /** True when the span starts before the page is opened, instead of after its load event. */
   readonly fromNavigation?: boolean
   /** Brings the opened page to where the span starts. Not measured. */
@@ -70,13 +78,15 @@ const coreFile = '/kntnt-engagement-metrics.min.js'
 
 /**
  * Counting runs per scenario, after the timed runs. One is enough, because
- * the counts hardly vary between runs of the same commit. In three runs on
- * CI's Linux runners, fast scrolling's hit tests and the carousel's style
- * recalculations varied by at most about 1 %, and the other counts were the
- * same in every run. On a Mac, the carousel's style recalculations varied by
- * about 2 %, fast scrolling's hit tests by about 1 %, and reading's hit tests
- * by up to 20 %, as the clock's checks fall. Each counting run of the long
- * scenarios adds half a minute or more.
+ * the counts hardly vary between runs of the same commit, and the ceilings'
+ * margins take what varies. In 13 CI runs of the core at `053daa8` and
+ * `6b67651`, most counts were the same in every run. Reading's hit tests
+ * were 126, and 146 or 152 in three runs, when one more covered-text check
+ * fell in its span. Fast scrolling's were 326 to 355, and the carousel's
+ * page recalculated style 62 to 66 times. Once, in an earlier run, fast
+ * scrolling counted 1 geometry measurement, with its 26 style reads, where
+ * every other run counted none. Each counting run of the long scenarios
+ * adds half a minute or more.
  */
 const countingRuns = 1
 
@@ -134,6 +144,19 @@ const stoppedBy = (page: Page) =>
     () => (window as CoreGlobal).KntntEngagementMetrics?.measurer.inspect().stoppedBy ?? null,
   )
 
+/**
+ * The scenarios, each with its limits for CI's runners (docs/testing-strategy.md,
+ * Budgets). They come from the medians of three CI runs at `6b67651`
+ * (47713425689, 47713428649 and 47713431457), given in each comment as the
+ * difference in milliseconds and then the counts in the table's order:
+ * - **the limit** is twice the median difference, rounded up to a whole
+ *   millisecond;
+ * - **each ceiling** is the median count plus the larger of 10 % and a margin
+ *   of its own, rounded up: 1 for geometry measurements, layouts and style
+ *   recalculations, and 30 for hit tests and computed-style reads, a little
+ *   more than one covered-text check or one geometry measurement makes on the
+ *   article, 26 each.
+ */
 const budgetScenarios: readonly Scenario[] = [
   {
     // Finding the text, counting letters, the geometry measured at load and
@@ -143,13 +166,18 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 5,
     fromNavigation: true,
     during: wait(2000),
+    // 7.05 ms; 5, 23, 130, 1 and 1.
+    limit: 15,
+    ceilings: { measurements: 6, hitTests: 53, styleReads: 160, layouts: 2, styleRecalcs: 2 },
   },
   {
     name: 'idle',
     url: '/article.html',
     runs: 3,
-    limit: 10,
     during: wait(30_000),
+    // 5.29 ms; 0, 230, 0, 0 and 0.
+    limit: 11,
+    ceilings: { measurements: 1, hitTests: 260, styleReads: 30, layouts: 1, styleRecalcs: 1 },
   },
   {
     name: 'reading',
@@ -157,12 +185,18 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 3,
     during: read,
     after: async (page) => expect(await stoppedBy(page), 'why the clock stopped').toBeNull(),
+    // 6.80 ms; 0, 126, 0, 0 and 0.
+    limit: 14,
+    ceilings: { measurements: 1, hitTests: 156, styleReads: 30, layouts: 1, styleRecalcs: 1 },
   },
   {
     name: 'fast scrolling',
     url: '/article.html',
     runs: 5,
     during: fling,
+    // 22.53 ms; 0, 352, 0, 0 and 0.
+    limit: 46,
+    ceilings: { measurements: 1, hitTests: 388, styleReads: 30, layouts: 1, styleRecalcs: 1 },
   },
   {
     // The slides change by themselves every 3 s.
@@ -170,6 +204,9 @@ const budgetScenarios: readonly Scenario[] = [
     url: '/carousel.html',
     runs: 3,
     during: wait(30_000),
+    // 13.15 ms; 9, 130, 154, 1 and 64.
+    limit: 27,
+    ceilings: { measurements: 10, hitTests: 160, styleReads: 184, layouts: 2, styleRecalcs: 71 },
   },
   {
     // A reading speed at which the text in the window is credited in about
@@ -183,6 +220,9 @@ const budgetScenarios: readonly Scenario[] = [
       if (library) expect(await stoppedBy(page), 'why the clock stopped').toBe('zone-empty')
     },
     during: wait(30_000),
+    // 0.55 ms; 0, 0, 0, 0 and 0.
+    limit: 2,
+    ceilings: { measurements: 1, hitTests: 30, styleReads: 30, layouts: 1, styleRecalcs: 1 },
   },
 ]
 
@@ -471,8 +511,29 @@ const timesInWords = (figures: Row) =>
  * @returns One sentence.
  */
 const countsInWords = (figures: Row) =>
-  `Counted, ${figures.scenario}: ` +
-  `${countNames.map((name) => `${figures.counts[name]} ${countKinds[name].words}`).join(', ')}.`
+  `Counted, ${figures.scenario}: ${countNames.map((name) => countInWords(figures, name)).join(', ')}.`
+
+/**
+ * One count in words, with its ceiling.
+ *
+ * @param figures - The scenario's row.
+ * @param name - The count's name.
+ * @returns The count, what it counts and its ceiling, such as "126 hit tests (ceiling 156)".
+ */
+const countInWords = (figures: Row, name: CountName) => {
+  const ceiling = figures.ceilings ? ` (ceiling ${figures.ceilings[name]})` : ''
+  return `${figures.counts[name]} ${countKinds[name].words}${ceiling}`
+}
+
+/**
+ * The limits a scenario is judged by here: its own on CI's runners, which
+ * they were set from, and looser on any other machine (localFactor).
+ *
+ * @param scenario - The scenario.
+ * @returns Its limit and ceilings, as they apply on this machine.
+ */
+const applied = (scenario: Scenario): Limits =>
+  onRunner(process.env) ? scenario : loosened(scenario, localFactor)
 
 for (const scenario of budgetScenarios) {
   test(scenario.name, async ({ browser, baseURL }) => {
@@ -488,7 +549,7 @@ for (const scenario of budgetScenarios) {
     }
     for (let i = 0; i < countingRuns; i++) runs.counts.push(await count(bench, scenario))
 
-    const figures = row(scenario.name, runs, scenario.limit)
+    const figures = row(scenario.name, runs, applied(scenario))
     const summary = timesInWords(figures)
     const counted = countsInWords(figures)
     console.log(
@@ -501,8 +562,6 @@ for (const scenario of budgetScenarios) {
         { type: 'counts', description: counted },
         { type: rowAnnotation, description: JSON.stringify(figures) },
       )
-    if (scenario.limit !== undefined) {
-      expect(figures.difference, summary).toBeLessThanOrEqual(scenario.limit)
-    }
+    expect(exceeded(figures), `${summary} ${counted}`).toEqual([])
   })
 }

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter'
-import { caption, type Row, rowAnnotation, table } from './table.js'
+import { caption, localFactor, onRunner, type Row, rowAnnotation, table } from './table.js'
 
 /**
  * Gathers the row that each scenario in cpu.spec.ts records, and prints them
@@ -24,7 +24,11 @@ export default class CpuReporter implements Reporter {
 
   onEnd(): void {
     if (!this.#rows.length) return
-    console.log(`\n${caption}\n\n${table(this.#rows)}\n`)
+    // Said, so that nobody takes this machine's bounds for CI's.
+    const local = onRunner(process.env)
+      ? ''
+      : `Outside CI, the limits and ceilings are ${localFactor} times CI's (docs/testing-strategy.md, Budgets).\n\n`
+    console.log(`\n${caption}\n\n${table(this.#rows)}\n\n${local}`)
     const path = process.env.CPU_RESULTS
     if (!path) return
     mkdirSync(dirname(path), { recursive: true })

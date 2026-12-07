@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import {
   type Counts,
   countsOf,
+  exceeded,
+  loosened,
   median,
   medians,
   medianTable,
@@ -49,10 +51,22 @@ describe('median', () => {
   })
 })
 
+/** Limits for the tests that are about the times. */
+const fillerLimits = {
+  limit: 10,
+  ceilings: counted({
+    measurements: 4,
+    hitTests: 50,
+    styleReads: 150,
+    layouts: 6,
+    styleRecalcs: 9,
+  }),
+}
+
 describe('row', () => {
   it("holds the medians of a scenario's runs with and without the library, and their difference", () => {
     const runs = { withLibrary: [12, 30, 9], withoutLibrary: [4, 2, 3], counts: oneCountingRun }
-    expect(row('idle', runs, 10)).toMatchObject({
+    expect(row('idle', runs, fillerLimits)).toMatchObject({
       scenario: 'idle',
       withLibrary: 12,
       withoutLibrary: 3,
@@ -60,6 +74,12 @@ describe('row', () => {
       limit: 10,
       runs: 3,
     })
+  })
+
+  it("holds the scenario's time limit and the ceiling of each count", () => {
+    const runs = { withLibrary: [9], withoutLibrary: [4], counts: oneCountingRun }
+    const ceilings = counted({ measurements: 6, hitTests: 29, styleReads: 160, layouts: 2 })
+    expect(row('load', runs, { limit: 15, ceilings })).toMatchObject({ limit: 15, ceilings })
   })
 
   it('holds the median of each count over the counting runs', () => {
@@ -78,26 +98,120 @@ describe('row', () => {
     })
   })
 
-  it('has no limit unless the scenario has one', () => {
+  it('has neither a limit nor ceilings unless the scenario has them', () => {
     const runs = { withLibrary: [5], withoutLibrary: [4], counts: oneCountingRun }
-    expect(row('load', runs).limit).toBeNull()
+    expect(row('load', runs)).toMatchObject({ limit: null, ceilings: null })
+  })
+})
+
+describe('loosened', () => {
+  it('multiplies the time limit and every ceiling by the factor', () => {
+    const ceilings = counted({
+      measurements: 1,
+      hitTests: 156,
+      styleReads: 30,
+      layouts: 1,
+      styleRecalcs: 71,
+    })
+    expect(loosened({ limit: 14, ceilings }, 2)).toEqual({
+      limit: 28,
+      ceilings: counted({
+        measurements: 2,
+        hitTests: 312,
+        styleReads: 60,
+        layouts: 2,
+        styleRecalcs: 142,
+      }),
+    })
+  })
+})
+
+describe('exceeded', () => {
+  const ceilings = counted({
+    measurements: 1,
+    hitTests: 440,
+    styleReads: 30,
+    layouts: 1,
+    styleRecalcs: 1,
+  })
+
+  it('names nothing when the difference and every count are at most their limit and ceilings', () => {
+    const counts = counted({
+      measurements: 1,
+      hitTests: 440,
+      styleReads: 26,
+      layouts: 1,
+      styleRecalcs: 1,
+    })
+    expect(exceeded({ difference: 46, limit: 46, counts, ceilings })).toEqual([])
+  })
+
+  it('names the time limit and each ceiling that the row exceeds, with the figure and its bound', () => {
+    const counts = counted({ measurements: 120, hitTests: 352, styleReads: 3120 })
+    expect(exceeded({ difference: 81.25, limit: 46, counts, ceilings })).toEqual([
+      'difference 81.3 ms, limit 46',
+      'geometry measurements 120, ceiling 1',
+      'computed-style reads 3120, ceiling 30',
+    ])
+  })
+
+  it('names nothing in a row without limits', () => {
+    expect(exceeded({ difference: 81, limit: null, counts: fillerCounts, ceilings: null })).toEqual(
+      [],
+    )
   })
 })
 
 describe('table', () => {
-  it("prints the rows in the scenarios' order, whatever order they come in, with the idle row's limit and each count", () => {
+  it("prints the rows in the scenarios' order, whatever order they come in, with each row's limit and each count with its ceiling", () => {
     const idleCounts = counted({ measurements: 1, hitTests: 180, layouts: 2, styleRecalcs: 11 })
+    const idleCeilings = counted({ measurements: 2, hitTests: 230, layouts: 2, styleRecalcs: 12 })
+    const loadCeilings = counted({
+      measurements: 6,
+      hitTests: 29,
+      styleReads: 160,
+      layouts: 2,
+      styleRecalcs: 2,
+    })
     const rows = [
-      row('idle', { withLibrary: [12.34], withoutLibrary: [3.1], counts: [idleCounts] }, 10),
-      row('load', { withLibrary: [14.2], withoutLibrary: [11], counts: [loadCounts] }),
+      row(
+        'idle',
+        { withLibrary: [12.34], withoutLibrary: [3.1], counts: [idleCounts] },
+        { limit: 10, ceilings: idleCeilings },
+      ),
+      row(
+        'load',
+        { withLibrary: [14.2], withoutLibrary: [11], counts: [loadCounts] },
+        { limit: 15, ceilings: loadCeilings },
+      ),
     ]
     expect(table(rows, ['load', 'idle'])).toBe(
       [
         '| Scenario | With (ms) | Without (ms) | Difference (ms) | Limit (ms) | Runs | Measurements | Hit tests | Style reads | Layouts | Style recalcs |',
         '| :------- | --------: | -----------: | --------------: | ---------: | ---: | -----------: | --------: | ----------: | ------: | ------------: |',
-        '| Load     |      14.2 |         11.0 |             3.2 |            |    1 |            5 |        23 |         130 |       1 |             1 |',
-        '| Idle     |      12.3 |          3.1 |             9.2 |         10 |    1 |            1 |       180 |           0 |       2 |            11 |',
+        '| Load     |      14.2 |         11.0 |             3.2 |         15 |    1 |        5 / 6 |   23 / 29 |   130 / 160 |   1 / 2 |         1 / 2 |',
+        '| Idle     |      12.3 |          3.1 |             9.2 |         10 |    1 |        1 / 2 | 180 / 230 |       0 / 0 |   2 / 2 |       11 / 12 |',
       ].join('\n'),
+    )
+  })
+
+  it('marks a ceiling that a count exceeds', () => {
+    const counts = [counted({ measurements: 120, hitTests: 352, styleReads: 3120 })]
+    const ceilings = counted({ measurements: 1, hitTests: 440, styleReads: 30 })
+    const fling = row(
+      'fast scrolling',
+      { withLibrary: [80], withoutLibrary: [40], counts },
+      { limit: 46, ceilings },
+    )
+    expect(table([fling]).split('\n')[2]).toEndWith(
+      '| 120 / 1, exceeded | 352 / 440 | 3120 / 30, exceeded |   0 / 0 |         0 / 0 |',
+    )
+  })
+
+  it('prints only the counts of a row without limits', () => {
+    const load = row('load', { withLibrary: [14.2], withoutLibrary: [11], counts: [loadCounts] })
+    expect(table([load]).split('\n')[2]).toEndWith(
+      '|            |    1 |            5 |        23 |         130 |       1 |             1 |',
     )
   })
 
@@ -111,7 +225,11 @@ describe('table', () => {
   })
 
   it('marks a limit that the difference exceeds', () => {
-    const idle = row('idle', { withLibrary: [25], withoutLibrary: [3], counts: oneCountingRun }, 10)
+    const idle = row(
+      'idle',
+      { withLibrary: [25], withoutLibrary: [3], counts: oneCountingRun },
+      fillerLimits,
+    )
     expect(table([idle]).split('\n')[2]).toStartWith(
       '| Idle     |      25.0 |          3.0 |            22.0 | 10, exceeded |    1 |',
     )
@@ -121,7 +239,11 @@ describe('table', () => {
 describe('medians', () => {
   /** A row with the difference in milliseconds and the counts given. */
   const measured = (scenario: 'load' | 'idle', difference: number, counts: Counts) =>
-    row(scenario, { withLibrary: [10 + difference], withoutLibrary: [10], counts: [counts] }, 10)
+    row(
+      scenario,
+      { withLibrary: [10 + difference], withoutLibrary: [10], counts: [counts] },
+      fillerLimits,
+    )
 
   it("holds, in the scenarios' order, the median of three runs' differences and of each count, and each run's difference", () => {
     const runs = [
@@ -165,6 +287,7 @@ describe('medians', () => {
         differences: [4.5, 9, 3],
         limit: 10,
         counts: loadCounts,
+        ceilings: fillerLimits.ceilings,
       },
       {
         scenario: 'idle',
@@ -172,6 +295,7 @@ describe('medians', () => {
         differences: [11.75, 5.75, 4.5],
         limit: 10,
         counts: counted({ measurements: 1, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
+        ceilings: fillerLimits.ceilings,
       },
     ])
   })
@@ -183,13 +307,14 @@ describe('medians', () => {
 })
 
 describe('medianTable', () => {
-  it("prints the median rows in the scenarios' order, with each run's difference, the limit and each count", () => {
+  it("prints the median rows in the scenarios' order, with each run's difference, the limit and each count with its ceiling", () => {
     const idle = {
       scenario: 'idle' as const,
       difference: 11.75,
       differences: [11.75, 12.25, 4.5],
       limit: 10,
       counts: counted({ measurements: 1, hitTests: 180, layouts: 3, styleRecalcs: 12 }),
+      ceilings: counted({ measurements: 1, hitTests: 230, layouts: 1, styleRecalcs: 12 }),
     }
     const load = {
       scenario: 'load' as const,
@@ -197,13 +322,14 @@ describe('medianTable', () => {
       differences: [4.5, 9, 3],
       limit: null,
       counts: loadCounts,
+      ceilings: null,
     }
     expect(medianTable([idle, load], ['load', 'idle'])).toBe(
       [
-        '| Scenario | Difference (ms) | Each run (ms)   |   Limit (ms) | Measurements | Hit tests | Style reads | Layouts | Style recalcs |',
-        '| :------- | --------------: | :-------------- | -----------: | -----------: | --------: | ----------: | ------: | ------------: |',
-        '| Load     |             4.5 | 4.5, 9.0, 3.0   |              |            5 |        23 |         130 |       1 |             1 |',
-        '| Idle     |            11.8 | 11.8, 12.3, 4.5 | 10, exceeded |            1 |       180 |           0 |       3 |            12 |',
+        '| Scenario | Difference (ms) | Each run (ms)   |   Limit (ms) | Measurements | Hit tests | Style reads |         Layouts | Style recalcs |',
+        '| :------- | --------------: | :-------------- | -----------: | -----------: | --------: | ----------: | --------------: | ------------: |',
+        '| Load     |             4.5 | 4.5, 9.0, 3.0   |              |            5 |        23 |         130 |               1 |             1 |',
+        '| Idle     |            11.8 | 11.8, 12.3, 4.5 | 10, exceeded |        1 / 1 | 180 / 230 |       0 / 0 | 3 / 1, exceeded |       12 / 12 |',
       ].join('\n'),
     )
   })
