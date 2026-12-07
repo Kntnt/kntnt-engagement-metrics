@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why we stopped counting page views</title>
+  <!-- article.html, with its styles in a file of their own, so that the
+       page keeps a strict Content Security Policy itself. -->
+  <link rel="stylesheet" href="/strict.css">
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a href="#">The Reading Desk</a>
+    <a href="#">Newsletter</a>
+    <a href="#">Archive</a>
+    <a href="#">About</a>
+  </header>
+  <main>
+    <article>
+      <h1>Why we stopped counting page views</h1>
+      <p>For a decade our newsroom judged every story by the number of times it was opened. The number was easy to collect, easy to compare and easy to celebrate, and it told us almost nothing about whether anyone had read a word.</p>
+      <p>A page view is recorded the moment a page starts to load. It does not care whether the visitor stayed for a minute or left before the headline had finished rendering. A story that tricked a thousand people into opening it counted for more than a story that two hundred people read to the end.</p>
+      <h2>What a page view hides</h2>
+      <p>When we finally looked at how far visitors scrolled, the picture changed. Half of the visitors to our most popular stories never scrolled past the first screen. Some of our least popular stories, on the other hand, were read almost to the last paragraph by nearly everyone who opened them.</p>
+      <ul>
+        <li>Short news items were opened often and abandoned quickly.</li>
+        <li>Long explanatory pieces were opened less often but read far more deeply.</li>
+        <li>Stories shared by friends were read more carefully than stories found through search.</li>
+      </ul>
+      <p>Scroll depth alone was not the answer either. A visitor who flicks to the bottom of a page in two seconds has scrolled all the way, but has read nothing. We needed a measure of time, and of attention, not just of distance.</p>
+      <h2>Measuring reading instead</h2>
+      <p>The idea we settled on is simple. Text can only be read while it is on the screen, and a person can only read so fast. If we know how many letters were visible and for how long, we can estimate an upper bound on how much was read, and we never credit more than that.</p>
+      <blockquote>We stopped asking how many people arrived, and started asking how many of them stayed long enough to read what we had written.</blockquote>
+      <p>The estimate is deliberately conservative. A visitor who leaves a tab open and walks away will not be credited with reading the whole article, only with the part that was on the screen, and only once. A slow reader is under-counted, which we accept, because an inflated number is worse than a cautious one.</p>
+      <figure>
+        <div class="chart"></div>
+        <figcaption>Share of each story that was read, by how the visitor arrived, over twelve weeks.</figcaption>
+      </figure>
+      <p>The first results surprised the editors. Stories that had been considered failures turned out to be read thoroughly by a loyal audience, and some of the stories that had topped the charts were read by almost nobody beyond the second paragraph.</p>
+      <h2>What changed in the newsroom</h2>
+      <p>We now look at reading time and the share of each story that was read before we look at page views at all. Headlines are written to describe the story rather than to tease it, because a reader who feels misled leaves within seconds, and that shows up immediately.</p>
+      <p>None of this required collecting more data about our readers. The measurement runs in the browser, stores nothing and sends only a handful of numbers per visit. It tells us about our writing, not about the people who read it, which is exactly what we wanted to know.</p>
+    </article>
+  </main>
+  <aside class="related">
+    <h2>Related</h2>
+    <ul>
+      <li><a href="#">How long does it take to read a newspaper?</a></li>
+      <li><a href="#">The case against the click</a></li>
+      <li><a href="#">Five years of reader surveys, summarised</a></li>
+    </ul>
+  </aside>
+  <footer class="site-footer">
+    <p>The Reading Desk is an independent publication about how people read on screens.</p>
+    <p><a href="#">Contact</a> · <a href="#">Privacy</a> · <a href="#">Subscribe</a></p>
+  </footer>
+</body>
+</html>
