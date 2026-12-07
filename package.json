@@ -17,10 +17,10 @@
     "typecheck": "bun run --filter @kntnt/engagement-metrics typecheck && bun run --filter @kntnt/engagement-metrics-overlay typecheck && bun run --filter @kntnt/engagement-metrics-matomo typecheck && bun run --filter @kntnt/engagement-metrics-gtag typecheck",
     "lint": "bun run --filter @kntnt/engagement-metrics --filter @kntnt/engagement-metrics-overlay --filter @kntnt/engagement-metrics-matomo --filter @kntnt/engagement-metrics-gtag lint",
     "test": "bun test",
-    "test:e2e": "bun run build && bunx playwright test --config tests/e2e/playwright.config.ts",
-    "budget": "bun run build && bun tests/budget/size.ts && bunx playwright test --config tests/budget/playwright.config.ts",
+    "test:e2e": "bun run build && bunx --no-install playwright test --config tests/e2e/playwright.config.ts",
+    "budget": "bun run build && bun tests/budget/size.ts && bunx --no-install playwright test --config tests/budget/playwright.config.ts",
     "budget:size": "bun run build && bun tests/budget/size.ts",
-    "budget:cpu": "bun run build && bunx playwright test --config tests/budget/playwright.config.ts",
+    "budget:cpu": "bun run build && bunx --no-install playwright test --config tests/budget/playwright.config.ts",
     "clean": "rm -rf packages/*/dist",
     "prepare": "lefthook install"
   },

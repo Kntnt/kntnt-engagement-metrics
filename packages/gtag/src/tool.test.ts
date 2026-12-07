@@ -192,6 +192,26 @@ describe('Object.prototype', () => {
     expect(gtag.mock.calls).toEqual(cases.map(() => ['event', 'read_30s', event.params]))
   })
 
+  it('takes no ID from there, nor from Array.prototype, for a hole in a list of destinations', () => {
+    const gtag = mock()
+    page.gtag = gtag
+    // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+    const destinations = [, 'G-AAA111']
+    page.google_tag_data = { tidr: { container: { 'GT-XYZ789': { destinations } } } }
+    polluted({ 0: 'G-ATTACKER' }, () => createSender()(event))
+    const array = Array.prototype as unknown as Record<number, unknown>
+    array[0] = 'G-ATTACKER2'
+    try {
+      createSender()(event)
+    } finally {
+      delete array[0]
+    }
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_30s', { ...event.params, send_to: ['G-AAA111'] }],
+      ['event', 'read_30s', { ...event.params, send_to: ['G-AAA111'] }],
+    ])
+  })
+
   it('takes no data layer state from there', () => {
     // With subscribers on every object, each of Tag Manager's containers
     // would look like the state of a data layer of the same name.

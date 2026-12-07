@@ -74,7 +74,11 @@ interface Measurer {
   /**
    * Registers a receiver for reports. Returns a function that unregisters
    * it. A receiver that throws affects neither other receivers nor the
-   * measurement; the error is logged once with console.warn.
+   * measurement; the error is logged once with console.warn. A receiver
+   * that is not a function is ignored, with one console.warn, and the
+   * function returned does nothing. Each report goes once to each receiver
+   * registered when it is emitted: one that subscribes during a report gets
+   * the next, and one unregistered during a report is skipped.
    */
   subscribe(receiver: (report: Report) => void): () => void
 
@@ -119,7 +123,7 @@ interface Measurer {
 - `readingSpeed` must be at least 1 letter per minute. The clock credits the time since its last settle at this speed, and the timer can fire a millisecond apart. At a speed far below 1, as at `9e-323`, a millisecond's credit loses its precision or rounds to nothing, so the reading time can stop a hair short of a milestone, and the timer then wakes for it every millisecond while the page is shown, even where nobody does anything. A person who may change a CMS setting but not add scripts can set it (`docs/security.md`). A letter a minute is far slower than anyone reads, as the slowest rate in the README's table of reading speeds per script, about 220 letters a minute for Hindi, shows, and far above the speeds, below about 1e-303, at which the clock's arithmetic fails.
 - `coverageInterval` must be at least 1000 ms. The check runs this often on a page where nobody does anything, while covered text is all that stops the clock, so a value near 0 would make it run many times a second, and a person who may change a CMS setting but not add scripts can set it (`docs/security.md`). Nothing needs it sooner: a pop-up that opens or closes over the text is noticed at most a second late.
 - `readingZone` must be exactly two numbers, its top and bottom, with 0 ≤ top < bottom ≤ 1 and bottom − top ≥ 0.1.
-- Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
+- Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list with a hole, such as `[10, , 30]`, which only the JavaScript API can make, is invalid too, because a hole is no number and would be reported as a milestone without a value. Only a list's own items are read, also in `readingZone`, so a hole stays a hole where a prototype has an item at its index, as a script or a prototype pollution bug could put there. A list is sorted and de-duplicated, and each of its items is read once, so that the list kept is the list checked.
 - Selectors must parse.
 
 An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Only an object's own properties are read, so settings inherited from a prototype are ignored. Nothing throws, because values often come from CMS settings.
@@ -190,9 +194,10 @@ interface Inspection {
   /** Covered strips in window coordinates. */
   readonly covered: ReadonlyArray<readonly [number, number]>
   /**
-   * The text that is still on the page, while a page view runs. Text
-   * removed from the page is left out, though its credit stays until a
-   * rescan, and a stopped measurer lists none.
+   * The text that is still on the page, in its own document tree, while a
+   * page view runs. Text removed from the page, or moved into another
+   * document or into a shadow root, is left out, though its credit stays
+   * until a rescan, and a stopped measurer lists none.
    */
   readonly text: ReadonlyArray<{
     readonly node: Element
@@ -262,7 +267,7 @@ The IIFE takes no attributes. It listens for the core's DOM events.
 
 **Delivery** (ADR-0011):
 
-- The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`.
+- The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`. It checks this before each push, also of reports that waited, because a push runs the tracker's code, which may leave Matomo not ready. The rest then keep waiting.
 - Until then, reports wait in a queue. The queue is flushed when a later report arrives and Matomo is ready, and when the page is hidden. If Matomo never becomes ready, the queue is dropped when the page view ends, and one `console.warn` says so.
 - The add-on never calls `Matomo.getAsyncTracker()`, which creates a tracker as a side effect, nor `getTracker()`, nor any consent API.
 - A throwing tracker is caught.
@@ -278,6 +283,8 @@ interface GtagOptions {
 /** Sends the measurer's reports to GA4. Returns a function that stops it. */
 function registerGtag(measurer: Measurer, options?: GtagOptions): () => void
 ```
+
+`measurementIds` must be a list of strings. Only its own items are read, once, when the add-on is registered, and the add-on sends to that copy. A list with a hole, such as `['G-AAA111', , 'G-BBB222']`, which only the JavaScript API can make, is invalid, also where a prototype has an item at the hole's index, as a script or a prototype pollution bug could put there. A hole would otherwise put `undefined` in `send_to`, or send to an ID the site never gave. An invalid list logs one `console.warn`, and the add-on sends as without it, to the IDs on the page.
 
 The IIFE reads `data-measurement-id`, which takes one or more G- IDs separated by spaces, and listens for the core's DOM events.
 

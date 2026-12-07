@@ -190,6 +190,110 @@ describe('an invalid value', () => {
     })
   }
 
+  it('keeps the default for a milestone list with a hole, with one warning', () => {
+    // Only the JavaScript API can make a hole, as with [10, , 30] or a
+    // delete. It is no positive whole number.
+    for (const key of [
+      'readingTimeMilestones',
+      'readingRatioMilestones',
+      'scrollDepthMilestones',
+    ] as const) {
+      warn.mockClear()
+      // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+      const config = resolveConfig({ [key]: [10, , 30] })
+      expect(config[key]).toEqual(defaults[key])
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('keeps the default for a list with a hole that a prototype fills, with one warning', () => {
+    // The list's own prototype, Array.prototype or Object.prototype may have
+    // an item at the hole's index, as a script or a prototype pollution bug
+    // could put there. The hole is still no item of the list.
+    const fillers: [string, (list: unknown[], index: number, value: number) => () => void][] = [
+      [
+        'its own prototype',
+        (list, index, value) => {
+          const prototype = Object.create(Array.prototype)
+          prototype[index] = value
+          Object.setPrototypeOf(list, prototype)
+          return () => {}
+        },
+      ],
+      [
+        'Array.prototype',
+        (_, index, value) => {
+          const prototype = Array.prototype as unknown as Record<number, unknown>
+          prototype[index] = value
+          return () => delete prototype[index]
+        },
+      ],
+      [
+        'Object.prototype',
+        (_, index, value) => {
+          const prototype = Object.prototype as Record<number, unknown>
+          prototype[index] = value
+          return () => delete prototype[index]
+        },
+      ],
+    ]
+    for (const [, fill] of fillers) {
+      for (const key of [
+        'readingTimeMilestones',
+        'readingRatioMilestones',
+        'scrollDepthMilestones',
+      ] as const) {
+        warn.mockClear()
+        // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+        const list = [10, , 30]
+        const clean = fill(list, 1, 20)
+        try {
+          expect(resolveConfig({ [key]: list })[key]).toEqual(defaults[key])
+        } finally {
+          clean()
+        }
+        expect(warn).toHaveBeenCalledTimes(1)
+      }
+      warn.mockClear()
+      // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+      const zone = [0.2, ,]
+      const clean = fill(zone, 1, 0.9)
+      try {
+        expect(resolveConfig({ readingZone: zone as never }).readingZone).toEqual(
+          defaults.readingZone,
+        )
+      } finally {
+        clean()
+      }
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('in configure() keeps the current milestones when the new list has a hole', () => {
+    const current = resolveConfig({ readingTimeMilestones: [20, 40] })
+    // A hole left by setting an item past the end of the list.
+    const holed = [5]
+    holed[2] = 15
+    const changed = resolveConfig({ readingTimeMilestones: holed }, current)
+    expect(changed.readingTimeMilestones).toEqual([20, 40])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads each milestone once, so that what is validated is what is kept', () => {
+    // A getter that gives a valid milestone when it is validated and
+    // something else when the list is sorted.
+    let reads = 0
+    const list = [10]
+    Object.defineProperty(list, 1, {
+      enumerable: true,
+      get: () => (reads++ ? 'not a number' : 30),
+    })
+    const config = resolveConfig({ readingTimeMilestones: list as number[] })
+    expect(config.readingTimeMilestones).toEqual([10, 30])
+    expect(reads).toBe(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('in configure() keeps the current value instead of the default', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     expect(resolveConfig({ readingSpeed: -1 }, current).readingSpeed).toBe(900)

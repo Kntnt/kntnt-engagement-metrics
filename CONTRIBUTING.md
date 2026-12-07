@@ -14,8 +14,8 @@ For anything larger than a small fix, open an issue first, so that we can agree 
 ```bash
 git clone https://github.com/Kntnt/kntnt-engagement-metrics.git
 cd kntnt-engagement-metrics
-bun install                              # also installs the Git hooks (lefthook)
-bunx --bun playwright install chromium   # the browser for the end-to-end tests
+bun install                                          # also installs the Git hooks (lefthook)
+bunx --bun --no-install playwright install chromium  # the browser for the end-to-end tests
 ```
 
 Use the version of [Bun](https://bun.sh/) in `.bun-version`, the one CI uses. Install Playwright's browser with `--bun`: under Node, the unpacking can hang without an error.
