@@ -4,11 +4,13 @@ import {
   box,
   count,
   countHitTests,
+  countMeasurements,
   creditedIn,
   hitTests,
   inspect,
   item,
   lettersIn,
+  measurements,
   minutes,
   open,
   openCase,
@@ -382,6 +384,80 @@ test("app shell: when the bottom bar collapses, the zone reaches the frame's new
   // Shown again, the bar ends the zone again.
   await page.evaluate(() => (window as unknown as Shell).bar(true))
   await expect.poll(async () => (await inspect(page)).zone.bottom).toBeCloseTo(bar, 0)
+})
+
+/**
+ * Moves app-shell.html's article out of its frame into a new one, as an app
+ * might when it changes its layout: a box fixed to the whole window that
+ * scrolls on its own and is narrower than the article, so that the text
+ * changes size and the core measures it, and finds the new frame.
+ *
+ * @param parent - Where the new frame goes: the body, or the former frame.
+ */
+const moveToNewFrame = async (page: Page, parent: string) => {
+  await page.evaluate((selector) => {
+    const frame = document.createElement('div')
+    frame.id = 'new-frame'
+    frame.style.cssText =
+      'position: fixed; top: 0; bottom: 0; left: 0; width: 600px; overflow-y: auto; background: #fff'
+    frame.append(document.getElementById('story') as Element)
+    document.querySelector(selector)?.append(frame)
+  }, parent)
+  // The new frame fills the window's height, and the zone with it.
+  await expect.poll(async () => (await inspect(page)).zone).toEqual({ top: 0, bottom: height })
+}
+
+/** Waits for the page to render, which delivers what the size observer saw. */
+const rendered = (page: Page) => page.waitForTimeout(250)
+
+/** Sets the width of the element `selector` matches, once for each of `widths`, a render apart. */
+const resize = async (page: Page, selector: string, widths: string[]) => {
+  for (const width of widths) {
+    await page.evaluate(
+      ([selector, value]) => {
+        ;(document.querySelector(selector) as HTMLElement).style.width = value
+      },
+      [selector, width] as const,
+    )
+    await rendered(page)
+  }
+}
+
+test('app shell: a frame that no longer holds the text measures nothing as it changes size', async ({
+  page,
+}) => {
+  await open(page, 'app-shell')
+  await moveToNewFrame(page, 'body')
+  await rendered(page)
+  await countMeasurements(page)
+
+  // The former frame, now empty, changes size, as an app's layout may. It
+  // holds none of the text, so the text is not measured again.
+  await resize(page, '#frame', ['50%', '70%', '40%', '90%'])
+  expect(await measurements(page)).toBe(0)
+
+  // The new frame is watched: a bar that takes the bottom of the window
+  // resizes it, and the zone ends at its new bottom edge.
+  await page.evaluate(() => {
+    ;(document.getElementById('new-frame') as HTMLElement).style.bottom = '100px'
+  })
+  await expect.poll(async () => (await inspect(page)).zone.bottom).toBe(height - 100)
+  expect(await measurements(page)).toBeGreaterThan(0)
+})
+
+test('app shell: a text root that was the frame is still watched once it no longer is', async ({
+  page,
+}) => {
+  // The frame is the text root, until a new frame inside it takes the text.
+  await open(page, 'app-shell', { config: { root: '#frame' } })
+  await moveToNewFrame(page, '#frame')
+  await rendered(page)
+  await countMeasurements(page)
+
+  // The text root changes size, which may move the text, and the text is
+  // measured again.
+  await resize(page, '#frame', ['50%'])
+  expect(await measurements(page)).toBeGreaterThan(0)
 })
 
 test('a frame that is not fixed, in a window that scrolls, moves the zone with it', async ({

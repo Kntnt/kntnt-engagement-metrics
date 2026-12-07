@@ -194,6 +194,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with a header 60 px high and a bottom bar 56 px high inside the window | The zone is the frame's box; no covered strip; the text under the bars, also text scrolled under the header, earns nothing; once the text in the frame is credited, 2 idle minutes make no hit test |
 | App shell, its frame scrolled to each whole pixel from 0 to 200 and measured again | No covered strip at the frame's bottom edge, where a strip thinner than a pixel lies above the bottom bar |
 | App shell whose bottom bar collapses after load, and shows again | The zone reaches the frame's new bottom edge, and the text the bar hid is credited; shown again, the bar ends the zone again |
+| App shell whose article the page moves into a new frame | The former frame's changes in size measure nothing; the new frame's are followed; a text root that was the frame is still observed |
 | Frame that is not fixed, in a window that scrolls | The zone moves with the frame as the window scrolls, without a new measurement |
 | App shell with a heading at `top: -9999px`, above the top of the frame's content | The heading has no letters and no covered strip; the rest counts, and idling credits it, as without the heading |
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |

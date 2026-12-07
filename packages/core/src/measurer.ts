@@ -64,8 +64,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // can cancel the wait.
   let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
-  // The page's frame whose size the observer watches, if any.
+  // The page's frame whose size the observer watches, if any, and the text
+  // root, which it watches on its own account.
   let watchedFrame: Element | undefined
+  let watchedRoot: Element | undefined
   let presence: Presence | undefined
   let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
@@ -227,13 +229,18 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * text, re-measures the frame's box, which the reading zone ends at
    * (ADR-0016). A frame is observed only when it is new: observing an
    * element again reports its size again, which would measure again without
-   * end.
+   * end. A former frame is no longer observed: it holds none of the text,
+   * and each change in its size would measure all of it for nothing. The
+   * document and the text root, which a frame may be, are observed on their
+   * own account. A text element never is the frame, which lies around it.
    */
   const follow = () => {
     const node = view.frame?.node
-    if (!node || node === watchedFrame) return
+    if (node === watchedFrame) return
+    if (watchedFrame && watchedFrame !== document.documentElement && watchedFrame !== watchedRoot)
+      observer?.unobserve(watchedFrame)
     watchedFrame = node
-    observer?.observe(node)
+    if (node) observer?.observe(node)
   }
 
   /**
@@ -247,6 +254,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
+    watchedRoot = root
     watchedFrame = undefined
     follow()
     mutations?.disconnect()
@@ -386,13 +394,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     controller = undefined
     due = Infinity
     // Last, so that a receiver of the summary still finds the text. The
-    // measurer then lets go of the text and the frame, which a page may
-    // remove, as a single-page app removes a view: kept here, they could not
-    // be freed, and a script that comes later could read them. The figures
-    // stay, as summed at the last settle, until start() finds the text
-    // again.
+    // measurer then lets go of the text, its root and the frame, which a
+    // page may remove, as a single-page app removes a view: kept here, they
+    // could not be freed, and a script that comes later could read them.
+    // The figures stay, as summed at the last settle, until start() finds
+    // the text again.
     clock.texts.length = 0
-    view.frame = watchedFrame = undefined
+    view.frame = watchedFrame = watchedRoot = undefined
   }
 
   /**

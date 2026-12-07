@@ -41,7 +41,7 @@ Three rules carry the model:
 6. **Register listeners,** all through one `AbortController`, all `passive` where the option applies:
    - on `window`: `scroll`, `scrollend` (where supported), `resize`, `focus`, `blur`, `pagehide`, `pageshow`, `load`;
    - on `document`: `visibilitychange`, plus the activity events under *Presence*.
-7. **Observe sizes:** a `ResizeObserver` on `document.documentElement`, on the text root, on each text element and on the page's frame, if it has one (see *Geometry*). If `config.observe` is set, also a `MutationObserver` on the text root (see *Text added later*).
+7. **Observe sizes:** a `ResizeObserver` on `document.documentElement`, on the text root, on each text element and on the page's frame, if it has one (see *Geometry*). The frame observed is the one found at the latest measurement. When the frame changes, the former frame is no longer observed, unless it is the document or the text root: it holds none of the text, and each change in its size would measure all of it for nothing. If `config.observe` is set, also a `MutationObserver` on the text root (see *Text added later*).
 8. **Set the state.** The page is visible if `document.visibilityState === 'visible'`. The window has focus if `document.hasFocus()`. A page opened in a background tab therefore starts hidden.
 9. **Check for covered text** (see *Covered text*), then **settle and schedule** (see *The clock*).
 
