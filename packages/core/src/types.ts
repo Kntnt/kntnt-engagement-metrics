@@ -146,15 +146,16 @@ export interface Measurer {
   /**
    * Ends the page view: emits a summary of any unreported reading time,
    * then removes every listener, observer and timer, and lets go of the
-   * text, while `getMetrics()` keeps the final metrics. Called while
-   * `start()` waits for the document to be parsed, it cancels the start.
+   * text, while `getMetrics()` keeps the final metrics. Last, it dispatches
+   * `kntnt-engagement-metrics:end` on `document`. Called while `start()`
+   * waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 
   /**
-   * Ends the page view and starts a new one: finds the text again, and
-   * re-arms the reporting threshold and every milestone. For a single-page
-   * app that changes its view.
+   * Ends the page view, as `stop()` does, and starts a new one: finds the
+   * text again, and re-arms the reporting threshold and every milestone.
+   * For a single-page app that changes its view.
    */
   reset(): void
 

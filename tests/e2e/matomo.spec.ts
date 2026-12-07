@@ -221,6 +221,46 @@ test('absent: one warning when the page is left, and no error', async ({ page })
   expect(errors).toEqual([])
 })
 
+test("single-page app: an earlier view's reports never reach a Matomo ready only after reset()", async ({
+  page,
+}) => {
+  const warnings: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'warning') warnings.push(message.text())
+  })
+  await stubMatomo(page, 'absent')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  // A view the site keeps out of Matomo, which it does not load there.
+  await page.evaluate(() => {
+    document.title = 'A private view'
+  })
+  await page.clock.runFor(12_000)
+  expect((await reported(page)).length).toBeGreaterThan(0)
+
+  // The app shows another view, resets the measurer, and loads Matomo.
+  await page.evaluate(() => {
+    document.title = 'A public view'
+    const global = window as unknown as {
+      KntntEngagementMetrics: { measurer: { reset(): void } }
+    } & Record<string, unknown>
+    global.KntntEngagementMetrics.measurer.reset()
+    const tracked: unknown[][] = []
+    global.matomo = { tracked, snippet: [], ready() {} } satisfies Stub
+    global._paq = { push: (...commands: unknown[][]) => tracked.push(...commands) }
+    global.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
+  })
+  await page.clock.runFor(12_000)
+  await setVisibility(page, 'hidden')
+
+  const sent = await events(page)
+  expect(sent[0]?.slice(2)).toEqual(['read 10s', 'A public view'])
+  expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'A public view'])
+  expect(sent.filter((command) => command[3] !== 'A public view')).toEqual([])
+  expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+})
+
 for (const first of [false, true]) {
   test(`the add-on's file ${first ? 'before' : 'after'} the core's gives no error`, async ({
     page,

@@ -66,7 +66,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
-  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
+  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; the core's end event, on which what waits is sent if Matomo is ready and dropped with one warning if not, in both entry points.
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
@@ -109,6 +109,7 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
+- `stop()` and `reset()` dispatch the end event last, after the summary, once per page view and only when one was running, also when a receiver of the summary calls `stop()` or `reset()`; it reaches no receiver, and neither bubbles nor can be cancelled, also with `bubbles` and `cancelable` on `Object.prototype`;
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
@@ -197,6 +198,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
+| Matomo absent on a single-page app's first view, and ready only after `reset()` | None of the first view's reports, nor its title, reaches Matomo; one warning |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |

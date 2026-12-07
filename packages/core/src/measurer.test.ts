@@ -445,6 +445,120 @@ describe('reports', () => {
     expect(reports).toEqual([])
   })
 
+  describe('the end of a page view', () => {
+    const types = ['milestone', 'summary', 'end'].map((kind) => `kntnt-engagement-metrics:${kind}`)
+    let heard: Event[]
+    const hear = (event: Event) => heard.push(event)
+    /** The core's DOM events heard on document, by type and in order. */
+    const heardTypes = () =>
+      heard.map((event) => event.type.replace('kntnt-engagement-metrics:', ''))
+
+    beforeEach(() => {
+      heard = []
+      for (const type of types) document.addEventListener(type, hear)
+    })
+
+    afterEach(() => {
+      for (const type of types) document.removeEventListener(type, hear)
+    })
+
+    it('stop() dispatches an end event on document after the summary, which no receiver gets', () => {
+      const measurer = measuring()
+      at(3.5)
+      measurer.stop()
+      expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', 'end'])
+      expect(reports).toEqual(['readingTime 2', 'scrollDepth 100', 'summary 3'])
+      const end = heard.at(-1) as CustomEvent
+      expect(end.detail ?? null).toBeNull()
+      expect(end.bubbles).toBe(false)
+      expect(end.cancelable).toBe(false)
+    })
+
+    it('stop() dispatches it also before the threshold, when there is nothing to report', () => {
+      const measurer = measuring()
+      at(1.5)
+      measurer.stop()
+      expect(heardTypes()).toEqual(['end'])
+    })
+
+    it('reset() dispatches it once the old page view has ended, before the new one starts', () => {
+      const measurer = measuring()
+      let running: boolean | undefined
+      document.addEventListener(
+        'kntnt-engagement-metrics:end',
+        () => {
+          running = measurer.isRunning
+        },
+        { once: true },
+      )
+      at(3.5)
+      measurer.reset()
+      expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', 'end'])
+      expect(running).toBe(false)
+      expect(measurer.isRunning).toBe(true)
+      measurer.stop()
+      expect(heardTypes().filter((type) => type === 'end')).toHaveLength(2)
+    })
+
+    it('is not dispatched without a page view running', () => {
+      const measurer = createMeasurer(config)
+      measurer.stop()
+      measurer.start()
+      measurer.stop()
+      measurer.stop()
+      expect(heardTypes()).toEqual(['end'])
+      // Started without text, no page view runs.
+      document.body.innerHTML = '<article><div>No text elements</div></article>'
+      measurer.start()
+      measurer.stop()
+      expect(heardTypes()).toEqual(['end'])
+    })
+
+    it('is not dispatched when the page is hidden or left', () => {
+      const measurer = measuring()
+      at(3.5)
+      setVisibility('hidden')
+      window.dispatchEvent(new Event('pagehide'))
+      expect(heardTypes()).not.toContain('end')
+      measurer.stop()
+    })
+
+    for (const call of ['stop', 'reset'] as const) {
+      it(`ends each page view once when a receiver of the summary calls ${call}()`, () => {
+        const measurer = measuring()
+        measurer.subscribe((report) => {
+          if (report.type === 'summary') measurer[call]()
+        })
+        at(3.5)
+        measurer.stop()
+        // A reset() starts a page view, which the outer stop() then ends.
+        const views = call === 'reset' ? 2 : 1
+        expect(heardTypes().filter((type) => type === 'end')).toHaveLength(views)
+      })
+    }
+
+    it('neither bubbles nor can be cancelled, also with bubbles and cancelable on Object.prototype', () => {
+      const prototype = Object.prototype as Record<string, unknown>
+      const escaped: string[] = []
+      const reached = (event: Event) => escaped.push(event.type)
+      window.addEventListener('kntnt-engagement-metrics:end', reached)
+      prototype.bubbles = true
+      prototype.cancelable = true
+      try {
+        measuring().stop()
+      } finally {
+        delete prototype.bubbles
+        delete prototype.cancelable
+        window.removeEventListener('kntnt-engagement-metrics:end', reached)
+      }
+      const end = heard.at(-1) as Event
+      expect(end.type).toBe('kntnt-engagement-metrics:end')
+      expect(end.bubbles).toBe(false)
+      expect(end.cancelable).toBe(false)
+      expect(escaped).toEqual([])
+    })
+  })
+
   it('sends a summary on each hide, of the seconds read since the previous one', () => {
     const measurer = measuring()
     at(3.5)

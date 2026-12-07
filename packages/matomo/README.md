@@ -54,7 +54,7 @@ No custom dimensions are used, so there is nothing to set up in Matomo.
 The add-on sends an event only once Matomo has loaded and applied its settings: when `Matomo.initialized` is true and at least one async tracker exists. Under Matomo Tag Manager, events pushed earlier would run before the container's settings, consent among them, apply.
 
 - **Until Matomo is ready,** reports wait in the add-on. They are sent, in order, with the next report after Matomo is ready, or when the page is hidden.
-- **If Matomo never becomes ready,** for example because it is blocked or not installed, the waiting reports are dropped when the page is left, and one warning in the console says so.
+- **If Matomo never becomes ready,** for example because it is blocked or not installed, the waiting reports are dropped when the page view ends, and one warning in the console says so. The page view ends when the page is left, and when a single-page app calls `reset()` for a new view, so that a view's reports never reach a Matomo that becomes ready on a later view.
 - **The add-on never loads Matomo,** never creates a tracker and never calls a consent function. Consent is left to Matomo and its Tag Manager.
 
 ## Matomo Tag Manager
@@ -68,7 +68,7 @@ Tag Manager passes the add-on's events on to Matomo only when the setting **Regi
 3. Check that **Register As Default Tracker** is on.
 4. If you changed it, publish the container.
 
-If the setting is off, no async tracker exists. The add-on then waits and warns when the page is left.
+If the setting is off, no async tracker exists. The add-on then waits and warns when the page view ends.
 
 ### The manual route
 

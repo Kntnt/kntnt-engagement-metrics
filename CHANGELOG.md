@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
 - `SECURITY.md`, on how to report a vulnerability privately and which versions get security fixes, and the threat model in `docs/security.md`.
+- The core dispatches the DOM event `kntnt-engagement-metrics:end` on `document` when `stop()` or `reset()` ends a page view, after its summary, so that an add-on that holds reports until its tool is ready knows when to send or drop them. It is not a report, and no `subscribe()` receiver gets it.
 
 ### Fixed
 
@@ -51,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GA4 add-on takes the measurement IDs it sends to only from its own script tag's `data-measurement-id`, from the `measurementIds` it is given, and from the globals that Google's tag sets on the page, never from properties that every object inherits from `Object.prototype`.
 - `stop()` lets go of the text, and `inspect()` lists only text that is still on the page. A stopped measurer, or one not yet reset after a single-page app removed a view, kept the removed text elements, which the page could then not free, and which a script loaded later could read through `inspect()`. `getMetrics()` still gives the final metrics after `stop()`.
 - The Matomo and GA4 add-ons' script-tag files send a report from the core's DOM events only when it has the shape of one of the event's own kind, with whole numbers where a report has them, a finite reading time of at least 0 and shares from 0 to 1, and ignore any other with one warning. A share above 1 no longer reaches GA4 as a percentage above 100, or as an infinite one. The Matomo add-on no longer throws into the page on such an event, and the GA4 add-on no longer sends one without a type as a summary.
+- The Matomo add-on sends or drops the reports that wait for Matomo when `stop()` or `reset()` ends a page view, as it does when the page is left. In a single-page app whose first view did not load Matomo, the reports of that view, with its title, reached a Matomo that became ready on a later view, under the later view's address.
 
 ## [2.0.0] – 2026-12-04
 

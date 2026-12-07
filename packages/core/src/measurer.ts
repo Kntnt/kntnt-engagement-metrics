@@ -374,13 +374,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const stop = () => {
     waiting?.abort()
     summarise()
+    // Read after the summary: a receiver of it that stops the page view
+    // has ended it already, and one that resets it has started another,
+    // which ends here.
+    const ended = controller
     controller?.abort()
     observer?.disconnect()
     mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined
     due = Infinity
-    // Last, so that a receiver of the summary still finds the text. The
+    // After the summary, so that a receiver of it still finds the text. The
     // measurer then lets go of the text and the frame, which a page may
     // remove, as a single-page app removes a view: kept here, they could not
     // be freed, and a script that comes later could read them. The figures
@@ -388,6 +392,15 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // again.
     clock.texts.length = 0
     view.frame = watchedFrame = undefined
+    // Tells the add-ons that the page view has ended, so that they send or
+    // drop what waits for their tool, as when the page is left: an earlier
+    // view's reports must not reach a tool that becomes ready on a later
+    // one. It is a DOM event and not a report, because an add-on built for
+    // two kinds of report would send a third as one of them. Last, so that
+    // a listener that calls back into the measurer finds its state
+    // complete. Without options, the browser reads neither bubbles nor
+    // cancelable, so it neither bubbles nor can be cancelled.
+    if (ended) document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
   }
 
   /**
