@@ -1,7 +1,7 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { coveredStrips, sameStrips } from './coverage.js'
-import { callDocument, fromDocument } from './dom.js'
+import { callDocument, fromDocument, fromElement } from './dom.js'
 import { type Measured, measure } from './geometry.js'
 import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
@@ -467,10 +467,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       covered: frozen(covered),
       // Text removed from the page is left out, so that a script that comes
       // later cannot read it here. Its credit stays until a rescan, as it
-      // may be attached again, as a tab panel is.
+      // may be attached again, as a tab panel is. Asked through the
+      // prototype, for text may be a form, whose field named isConnected
+      // would answer in its place (see dom.ts).
       text: freeze(
         clock.texts
-          .filter(({ node }) => node.isConnected)
+          .filter(({ node }) => fromElement(node, 'isConnected'))
           .map(({ node, letters, top, height, credited }) =>
             freeze({
               node,

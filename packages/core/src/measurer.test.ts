@@ -1539,5 +1539,17 @@ describe('text added later', () => {
       ])
       measurer.stop()
     })
+
+    it('asks removed text whether it is on the page through the prototype', () => {
+      const measurer = measuring()
+      // jsdom does not let a form's fields shadow its properties, as a
+      // browser does, so an own property stands in for a field named
+      // isConnected.
+      const title = document.getElementById('title') as Element
+      Object.defineProperty(title, 'isConnected', { configurable: true, value: true })
+      title.remove()
+      expect(ids(measurer)).toEqual(['body'])
+      measurer.stop()
+    })
   })
 })

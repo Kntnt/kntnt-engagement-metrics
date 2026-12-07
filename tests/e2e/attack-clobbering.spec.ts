@@ -543,6 +543,40 @@ test.describe('a form with a field named after each of its properties', () => {
     })
   }
 
+  // inspect() leaves out text that is no longer on the page, and asks the
+  // text whether it is. Text can be a form, whose field named isConnected
+  // would answer in its place, so that a removed form stayed listed.
+  test('part: inspect() leaves out text that is a form with such fields once it is removed', async ({
+    page,
+  }) => {
+    const trouble = collect(page)
+    await open(page, 'forms', {
+      attributes: formCases.find(({ kind }) => kind === 'part')?.attributes,
+      query: { case: 'part', fields: 'all' },
+    })
+    await page.clock.runFor(2_000)
+    const listed = () =>
+      page.evaluate(() => {
+        const page = window as unknown as {
+          KntntEngagementMetrics: { measurer: Measurer }
+          signUp?: Element | null
+        }
+        page.signUp ??= document.querySelector('.sign-up')
+        const { text } = page.KntntEngagementMetrics.measurer.inspect()
+        return text.some(({ node }) => node === page.signUp)
+      })
+    expect(await listed()).toBe(true)
+    // Removed through the prototype, for a field named remove shadows the
+    // form's own.
+    await page.evaluate(() =>
+      Reflect.apply(Element.prototype.remove, document.querySelector('.sign-up'), []),
+    )
+    await page.clock.runFor(1_000)
+    expect(await listed()).toBe(false)
+    expect(trouble.errors).toEqual([])
+    expect(trouble.warnings.filter((warning) => warning.includes('Kntnt'))).toEqual([])
+  })
+
   // The overlay draws each text element's box, which it reads from the
   // element, and a text element can be a form.
   test('part: the overlay draws text that is a form with such fields', async ({ page }) => {
