@@ -109,15 +109,25 @@ function record(result: Result, measurer: Measurer): string {
 }
 
 /**
- * The page's address without its query, its fragment and any user name or
- * password. They tell nothing about the page, but a link to it may carry
- * what is the reader's own, such as an invitation or a newsletter's ID for
- * its recipient, and the rough check asks readers to paste the JSON in
- * public. Cut from a URL object rather than built from `location.origin`,
- * which is `"null"` on a page opened from a file.
+ * What the page's address tells about the page, and no more: an http: or
+ * https: address without its query, its fragment and any user name or
+ * password, the file's name of a page opened from a file, and the scheme of
+ * any other. The rough check asks readers to paste the JSON in public, and
+ * the rest may be what is the reader's own.
  */
 function address(): string {
   const url = new URL(document.URL)
+  const { protocol } = url
+  // The path of a page opened from a file names the reader's own folders,
+  // on a Mac with their login name, so only the file's name is kept, as the
+  // rough check's log keeps it.
+  if (protocol === 'file:') return url.pathname.split('/').pop() ?? ''
+  // A data: address holds the whole page, and a blob: address the origin
+  // that made it and a key of its own, so neither names the page in a way
+  // that a reader of the JSON could open.
+  if (protocol !== 'http:' && protocol !== 'https:') return protocol
+  // A link to the page may carry what is the reader's own in its query or
+  // fragment, such as an invitation or a newsletter's ID for its recipient.
   url.username = ''
   url.password = ''
   url.search = ''
