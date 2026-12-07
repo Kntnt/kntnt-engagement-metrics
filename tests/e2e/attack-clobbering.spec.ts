@@ -321,12 +321,13 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   }
 
   // A-1: the GA4 add-on read data-measurement-id from document.currentScript
-  // without checking that it was a script (packages/gtag/src/iife.ts, boot()
-  // in boot.ts). A form named currentScript with a data-measurement-id gave
-  // it the IDs, and every event was sent with send_to the attacker's ID,
-  // which makes Google load GA for it (docs/security.md, *GA4 add-on*):
-  // markup sent the visitors' events to someone else's property. An image,
-  // an embed or an object named currentScript takes the place as a form does.
+  // as the document gave it (packages/gtag/src/iife.ts, boot() in boot.ts),
+  // not through its prototype. A form named currentScript with a
+  // data-measurement-id gave it the IDs, and every event was sent with
+  // send_to the attacker's ID, which makes Google load GA for it
+  // (docs/security.md, *GA4 add-on*): markup sent the visitors' events to
+  // someone else's property. An image, an embed or an object named
+  // currentScript takes the place as a form does.
   for (const tag of ['form', 'img', 'embed', 'object']) {
     test(`A-1: the GA4 add-on takes no measurement ID from <${tag} name="currentScript">`, async ({
       page,
@@ -353,12 +354,13 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
     }
   })
 
-  // A-2: the core read its settings from document.currentScript without
-  // checking that it was a script (packages/core/src/iife.ts). A form named
-  // currentScript took the place of the site's tag: the site's own settings
-  // were lost, and the markup's applied, here data-start="manual", which
-  // kept the core from ever starting. An image, an embed or an object named
-  // currentScript takes the place as a form does.
+  // A-2: the core read its settings from document.currentScript as the
+  // document gave it (packages/core/src/iife.ts), not through its
+  // prototype. A form named currentScript took the place of the site's tag:
+  // the site's own settings were lost, and the markup's applied, here
+  // data-start="manual", which kept the core from ever starting. An image,
+  // an embed or an object named currentScript takes the place as a form
+  // does.
   for (const tag of ['form', 'img', 'embed', 'object']) {
     test(`A-2: the core takes its settings from its own tag, not from <${tag} name="currentScript">`, async ({
       page,
@@ -386,7 +388,7 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
   }
 
   // A-3: the overlay read data-mode and data-hotkey from
-  // document.currentScript without checking that it was a script
+  // document.currentScript as the document gave it, not through its prototype
   // (packages/overlay/src/iife.ts, boot() in boot.ts). An image named
   // currentScript set its mode. The overlay is never to run in production
   // (docs/security.md, *Overlay*).
@@ -407,6 +409,64 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
       markup: named('img', 'data-mode="inspect"'),
     })
     expect(await overlayMode(page)).toBe('check')
+  })
+
+  // A site may load the files with script tags inside inline SVG. Such a
+  // tag runs as a classic script, and document.currentScript is its tag, an
+  // SVGScriptElement with data- attributes of its own, which each file
+  // takes its settings from as from an HTML script tag. The page loads two
+  // GA4 IDs, so that the add-on, without its tag's ID, would send to both.
+  test('each file takes its settings from its own tag inside inline SVG', async ({ page }) => {
+    await recordShadowRoots(page)
+    await page.addInitScript(() => {
+      ;(window as unknown as Record<string, unknown>).google_tag_manager = {
+        'G-SITE': {},
+        'G-OTHER': {},
+      }
+    })
+    await openAttacked(page, {
+      svg: true,
+      attributes: {
+        core: { 'data-reading-speed': '900' },
+        gtag: { 'data-measurement-id': 'G-SITE' },
+        overlay: { 'data-mode': 'check' },
+      },
+    })
+    // Each file ran from a script inside the SVG.
+    expect(
+      await page.evaluate(() =>
+        [...document.querySelectorAll('svg script')].map((script) => script.constructor.name),
+      ),
+    ).toEqual(Array(4).fill('SVGScriptElement'))
+    await expectAllWorking(page)
+    const config = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            KntntEngagementMetrics: {
+              measurer: { inspect(): { config: { readingSpeed: number } } }
+            }
+          }
+        ).KntntEngagementMetrics.measurer.inspect().config,
+    )
+    // Each file's setting on its own, so that a failure names every file.
+    expect.soft(config.readingSpeed).toBe(900)
+    for (const { params } of await ga4Events(page)) {
+      expect.soft(params).toHaveProperty('send_to', ['G-SITE'])
+    }
+    expect.soft(await overlayMode(page)).toBe('check')
+  })
+
+  test('the core does not start by itself with data-start="manual" on its tag inside inline SVG', async ({
+    page,
+  }) => {
+    const trouble = await openAttacked(page, {
+      svg: true,
+      attributes: { core: { 'data-start': 'manual' } },
+    })
+    await page.clock.runFor(10_500)
+    expect(await core(page)).toMatchObject({ running: false })
+    expect(trouble.errors).toEqual([])
   })
 })
 

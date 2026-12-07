@@ -23,13 +23,14 @@ export const listen = (
   ])
 
 /**
- * The script tag that is running, if it is one. Read through the prototype,
- * for a form or an image named currentScript would take its place, with
- * data- attributes of its own.
+ * The script tag that is running. Read through the prototype, for a form or
+ * an image named currentScript would take its place, with data- attributes
+ * of its own. The prototype's getter gives only the tag that runs, so it is
+ * taken as it is: an HTML script, or a script inside inline SVG, which a
+ * site may load the file with.
  *
  * @returns The tag while a classic script runs, else null.
  */
-export function ownScript(): HTMLScriptElement | null {
-  const script = Reflect.get(Document.prototype, 'currentScript', document)
-  return script instanceof HTMLScriptElement ? script : null
+export function ownScript(): HTMLOrSVGScriptElement | null {
+  return Reflect.get(Document.prototype, 'currentScript', document)
 }

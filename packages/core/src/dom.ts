@@ -59,13 +59,14 @@ export const callElement = <K extends keyof Element>(
   Reflect.apply(fromElement(node, key) as Method<Element[K]>, node, args)
 
 /**
- * The script tag that is running, if it is one. Read through the prototype,
- * for a form or an image named currentScript would take its place, with
- * data- attributes of its own.
+ * The script tag that is running. Read through the prototype, for a form or
+ * an image named currentScript would take its place, with data- attributes
+ * of its own. The prototype's getter gives only the tag that runs, so it is
+ * taken as it is: an HTML script, or a script inside inline SVG, which a
+ * site may load the file with.
  *
  * @returns The tag while a classic script runs, else null.
  */
-export function ownScript(): HTMLScriptElement | null {
-  const script = fromDocument('currentScript')
-  return script instanceof HTMLScriptElement ? script : null
+export function ownScript(): HTMLOrSVGScriptElement | null {
+  return fromDocument('currentScript')
 }

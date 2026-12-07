@@ -225,6 +225,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | An element in the place of each global that the library reads on `window`, and a frame, an embed or an object named `KntntEngagementMetrics` | No error; the core measures and the add-ons send as without the markup |
 | A form named after a property of the document, each on its own, and one for every property on one page | No error; the core measures and the add-ons send as without the forms; Matomo's events are named with the page's title |
 | A form, an image, an embed or an object named `currentScript`, with `data-` attributes | Each file takes its settings only from its own tag: no measurement ID for GA4, and the core's settings and the overlay's mode as without the markup |
+| Each file's tag as a script inside inline SVG | Each file takes its settings from it, `data-start="manual"` included, as from an HTML script tag |
 | An element with the id `onscrollend`, in a browser without `scrollend` | The end of a scroll still checks for covered text |
 | `forms.html` in each case, with and without a field named after each property of a form | The same geometry, about the same reading time and reading ratio, no error and no warning; a form over the text covers it |
 | A form that is text, with a field named after each property of a form, removed from the page | `inspect()` leaves it out |
