@@ -99,7 +99,7 @@ Only what needs a DOM but no layout:
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
 - while a transition of `transform`, `translate`, `rotate` or `scale` runs, nothing is observed for sight, also after a rescan; when the last one ends, the timer observes the text and its parts again, in a task of its own, and their first reports measure what came into sight meanwhile; other properties, and an end with no start, pause nothing; a page that stops a transition's end at its element does not hide it from the core;
-- a transition restarted during the pause, its cancel first or last, neither observes nor disconnects, nor moves the timer;
+- a transition restarted during the pause, its cancel first or last, neither observes nor disconnects, and leaves the timer where it was: a cancel that comes first moves it, and the new run sets it back;
 - the guard observes again 2 s after the pause began when a transition is removed with its element, also when others start meanwhile; with a transition restarted on every step, its cancel first or last, it observes again 2 s after the pause began, the restarts before the observer's first reports do not pause it, and the reports pause it again for 2 s; it sets no timer while the page is hidden, and observes once the page is shown; a new page view observes at once.
 
 ## End-to-end tests (Playwright)
