@@ -282,6 +282,8 @@ interface GtagOptions {
 function registerGtag(measurer: Measurer, options?: GtagOptions): () => void
 ```
 
+`measurementIds` must be a list of strings. Only its own items are read, once, when the add-on is registered, and the add-on sends to that copy. A list with a hole, such as `['G-AAA111', , 'G-BBB222']`, which only the JavaScript API can make, is invalid, also where a prototype has an item at the hole's index, as a script or a prototype pollution bug could put there. A hole would otherwise put `undefined` in `send_to`, or send to an ID the site never gave. An invalid list logs one `console.warn`, and the add-on sends as without it, to the IDs on the page.
+
 The IIFE reads `data-measurement-id`, which takes one or more G- IDs separated by spaces, and listens for the core's DOM events.
 
 **Events sent** (ADR-0010):

@@ -71,7 +71,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
   - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again.
-  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
+  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
