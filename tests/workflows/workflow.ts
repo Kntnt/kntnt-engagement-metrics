@@ -101,3 +101,44 @@ export const canWrite = (permissions: unknown, scope: string): boolean => {
   if (typeof permissions !== 'object' || permissions === null) return false
   return (permissions as Record<string, unknown>)[scope] === 'write'
 }
+
+/**
+ * The scopes with which a job publishes, deploys or changes the repository:
+ * `id-token` for npm's trusted publishing, the attestations and Pages,
+ * `contents` for the release's files, and `pages` for the Pages site.
+ */
+const publishingScopes = ['id-token', 'contents', 'pages'] as const
+
+/**
+ * Whether a job's token can publish, deploy or change the repository.
+ *
+ * @param job - The job.
+ * @param workflow - The workflow it is in.
+ * @returns True when it can write with one of the publishing scopes.
+ */
+export const canPublish = (job: Job, workflow: Workflow): boolean =>
+  publishingScopes.some((scope) => canWrite(permissionsOf(job, workflow), scope))
+
+/**
+ * The jobs whose output is published or deployed: those that can publish,
+ * and every job they need, directly or through another, because what a
+ * needed job hands on, as an output or an artifact, can end up in what is
+ * published, as the Pages build's artifact does.
+ *
+ * @param workflow - A parsed workflow.
+ * @returns The jobs' names.
+ */
+export const shippingJobs = (workflow: Workflow): Set<string> => {
+  const jobs = workflow.jobs ?? {}
+  const found = new Set<string>()
+  const add = (name: string): void => {
+    if (found.has(name)) return
+    found.add(name)
+    const job = jobs[name]
+    if (job !== undefined) needsOf(job).forEach(add)
+  }
+  for (const [name, job] of Object.entries(jobs)) {
+    if (canPublish(job, workflow)) add(name)
+  }
+  return found
+}

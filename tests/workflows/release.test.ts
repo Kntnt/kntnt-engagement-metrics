@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { type Contexts, evaluate, truthy } from './expression.js'
 import {
+  canPublish,
   canWrite,
-  type Job,
   needsOf,
   permissionsOf,
   readWorkflow,
@@ -78,16 +78,6 @@ const starts = (name: string, run: Run): boolean => {
 }
 
 /**
- * Whether a job's token can publish to npm or change the repository.
- *
- * @param job - The job.
- * @returns True for id-token: write or contents: write.
- */
-const canPublish = (job: Job): boolean =>
-  canWrite(permissionsOf(job, release), 'id-token') ||
-  canWrite(permissionsOf(job, release), 'contents')
-
-/**
  * The jobs a run starts that can publish or change the repository.
  *
  * @param run - The run.
@@ -95,7 +85,7 @@ const canPublish = (job: Job): boolean =>
  */
 const publishingJobs = (run: Run): string[] =>
   Object.entries(jobs)
-    .filter(([name, job]) => canPublish(job) && starts(name, run))
+    .filter(([name, job]) => canPublish(job, release) && starts(name, run))
     .map(([name]) => name)
 
 /** The runs that publish for real, as docs/ci-and-hooks.md describes them. */
