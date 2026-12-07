@@ -33,6 +33,52 @@ const dispatch = (report: unknown) =>
     new CustomEvent(`kntnt-engagement-metrics:${(report as Report).type}`, { detail: report }),
   )
 
+/** Another script dispatches one of the core's events, with any detail. */
+const forge = (type: string, detail: unknown) =>
+  document.dispatchEvent(new CustomEvent(`kntnt-engagement-metrics:${type}`, { detail }))
+
+/**
+ * Details that are not reports as docs/api-contracts.md gives them, each
+ * with the kind of event it comes in.
+ */
+const forgeries: [string, unknown][] = [
+  ['summary', { type: 'summary', addedReadingTime: '<b>12</b>', metrics }],
+  ['summary', { type: 'summary', addedReadingTime: { valueOf: () => 12 }, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 1.5, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 0, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: -86400, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 1e308, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 12 }],
+  ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingTime: NaN } }],
+  ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, scrollDepth: '1' } }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: '<script>x</script>', metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: Symbol('30'), metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: Infinity, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingRatio', value: 101, metrics }],
+  ['milestone', { type: 'milestone', metric: 'scrollDepth', value: 1e6, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readTime', value: 30, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: 30 }],
+  ['milestone', { type: 'Milestone', metric: 'readingTime', value: 30, metrics }],
+  // GA4 sent one without a type as a summary.
+  ['summary', { addedReadingTime: 12, metrics }],
+  // A report of the other kind than its event's.
+  ['milestone', { type: 'summary', addedReadingTime: 12, metrics }],
+  ['summary', { type: 'milestone', metric: 'readingTime', value: 30, metrics }],
+  ['summary', null],
+  ['milestone', 'read 30s'],
+  [
+    'milestone',
+    new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('hostile detail')
+        },
+      },
+    ),
+  ],
+]
+
 beforeEach(() => {
   gtag = mock()
   page.gtag = gtag
@@ -100,6 +146,40 @@ describe('boot', () => {
     } finally {
       delete prototype.measurementId
     }
+    expect(gtag.mock.calls).toEqual([['event', 'read_30s', params]])
+  })
+
+  it('sends nothing for a detail that is not a report, raises nothing, and warns once', () => {
+    const errors: unknown[] = []
+    const caught = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', caught)
+    run(script())
+    for (const [type, detail] of forgeries) forge(type, detail)
+    window.removeEventListener('error', caught)
+    expect(gtag).not.toHaveBeenCalled()
+    expect(errors).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends a report that comes after details that are not', () => {
+    run(script())
+    for (const [type, detail] of forgeries) forge(type, detail)
+    dispatch({ type: 'summary', addedReadingTime: 12, metrics })
+    expect(gtag.mock.calls).toEqual([['event', 'read_time', { read_seconds: 12, ...params }]])
+  })
+
+  it('sends the values it checked, each read once', () => {
+    run(script())
+    let reads = 0
+    forge('milestone', {
+      type: 'milestone',
+      metric: 'readingTime',
+      metrics,
+      get value() {
+        reads++
+        return reads === 1 ? 30 : 'later'
+      },
+    })
     expect(gtag.mock.calls).toEqual([['event', 'read_30s', params]])
   })
 

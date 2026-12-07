@@ -1,4 +1,4 @@
-import type { Report } from '@kntnt/engagement-metrics'
+import { reportIn } from './report.js'
 import { gtagEvent } from './send.js'
 import { createSender } from './tool.js'
 import { warn } from './warn.js'
@@ -37,13 +37,18 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   const send = createSender(ids)
   let ignored = false
   const hear = (event: Event) => {
+    // Any script can dispatch these events, with any detail. Only a report
+    // is sent, one without is ignored with one warning, and nothing is
+    // thrown into the page.
     try {
-      send(gtagEvent((event as CustomEvent<Report>).detail))
-    } catch {
-      // Any script can dispatch these events. One without a report is not
-      // sent, and raises nothing in the page.
-      if (!ignored) warn(`ignored a ${event.type} event without a report`)
+      const report = reportIn(event)
+      if (report) return send(gtagEvent(report))
+      if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
       ignored = true
+    } catch {
+      // The sender catches what gtag throws, and reportIn() what a detail
+      // throws, so this only keeps anything else, such as a stack that has
+      // run out, from reaching the page.
     }
   }
   const controller = new AbortController()

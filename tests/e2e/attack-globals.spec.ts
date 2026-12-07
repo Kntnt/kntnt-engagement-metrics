@@ -293,7 +293,6 @@ async function readThrough(page: Page): Promise<void> {
 
 for (const { name, tool, globals, overflows, restarts, finding } of hostiles) {
   test(`${finding ? `${finding}: ` : ''}${name}`, async ({ page }) => {
-    test.fail(!!finding, `${finding}: the add-on throws into the page`)
     await page.addInitScript((report) => {
       ;(window as unknown as { forged: unknown }).forged = report
     }, forged)

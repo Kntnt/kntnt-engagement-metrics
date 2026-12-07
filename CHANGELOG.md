@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - The GA4 add-on takes the measurement IDs it sends to only from its own script tag's `data-measurement-id`, from the `measurementIds` it is given, and from the globals that Google's tag sets on the page, never from properties that every object inherits from `Object.prototype`.
+- The Matomo and GA4 add-ons' script-tag files send a report from the core's DOM events only when it has the shape of one of the event's own kind, with whole numbers where a report has them and finite metrics, and ignore any other with one warning. The Matomo add-on no longer throws into the page on such an event, and the GA4 add-on no longer sends one without a type as a summary.
 
 ## [2.0.0] – 2026-12-04
 

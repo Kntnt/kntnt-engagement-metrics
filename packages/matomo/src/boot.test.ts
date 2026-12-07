@@ -23,6 +23,50 @@ const run = () => teardowns.push(boot())
 const dispatch = (report: Report | null, type = report?.type ?? 'milestone') =>
   document.dispatchEvent(new CustomEvent(`kntnt-engagement-metrics:${type}`, { detail: report }))
 
+/** Another script dispatches one of the core's events, with any detail. */
+const forge = (type: string, detail: unknown) =>
+  document.dispatchEvent(new CustomEvent(`kntnt-engagement-metrics:${type}`, { detail }))
+
+/**
+ * Details that are not reports as docs/api-contracts.md gives them, each
+ * with the kind of event it comes in.
+ */
+const forgeries: [string, unknown][] = [
+  ['summary', { type: 'summary', addedReadingTime: '<b>12</b>', metrics }],
+  ['summary', { type: 'summary', addedReadingTime: { valueOf: () => 12 }, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 1.5, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 0, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: -86400, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 1e308, metrics }],
+  ['summary', { type: 'summary', addedReadingTime: 12 }],
+  ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, readingTime: NaN } }],
+  ['summary', { type: 'summary', addedReadingTime: 12, metrics: { ...metrics, scrollDepth: '1' } }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: '<script>x</script>', metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: Symbol('30'), metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: Infinity, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingRatio', value: 101, metrics }],
+  ['milestone', { type: 'milestone', metric: 'scrollDepth', value: 1e6, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readTime', value: 30, metrics }],
+  ['milestone', { type: 'milestone', metric: 'readingTime', value: 30 }],
+  ['milestone', { type: 'Milestone', metric: 'readingTime', value: 30, metrics }],
+  // A report of the other kind than its event's.
+  ['milestone', { type: 'summary', addedReadingTime: 12, metrics }],
+  ['summary', { type: 'milestone', metric: 'readingTime', value: 30, metrics }],
+  ['summary', null],
+  ['milestone', 'read 30s'],
+  [
+    'milestone',
+    new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('hostile detail')
+        },
+      },
+    ),
+  ],
+]
+
 beforeEach(() => {
   pushed = []
   Object.assign(window, {
@@ -67,6 +111,40 @@ describe('boot', () => {
     dispatch(null, 'milestone')
     dispatch({ type: 'milestone', metric: 'readingRatio', value: 25, metrics })
     expect(pushed).toEqual([['trackEvent', 'Reading', 'read 25%', 'An article']])
+  })
+
+  it('sends nothing for a detail that is not a report, raises nothing, and warns once', () => {
+    const errors: unknown[] = []
+    const caught = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', caught)
+    run()
+    for (const [type, detail] of forgeries) forge(type, detail)
+    window.removeEventListener('error', caught)
+    expect(pushed).toEqual([])
+    expect(errors).toEqual([])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends a report that comes after details that are not', () => {
+    run()
+    for (const [type, detail] of forgeries) forge(type, detail)
+    dispatch({ type: 'summary', addedReadingTime: 12, metrics })
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read time', 'An article', 12]])
+  })
+
+  it('sends the values it checked, each read once', () => {
+    run()
+    let reads = 0
+    forge('milestone', {
+      type: 'milestone',
+      metric: 'readingTime',
+      metrics,
+      get value() {
+        reads++
+        return reads === 1 ? 30 : Symbol('later')
+      },
+    })
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 30s', 'An article']])
   })
 
   it('stops listening when torn down', () => {
