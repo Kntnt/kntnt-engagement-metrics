@@ -93,6 +93,10 @@ export function transitioned(
 /**
  * Pauses sight if a transition runs, sight is observed and the observer has
  * reported since the latest pause.
+ *
+ * @param pause - The state, updated in place.
+ * @param now - `performance.now()`, when the pause begins.
+ * @returns True if sight is to be paused now.
  */
 const pausedIfRunning = (pause: SightPause, now: number): boolean => {
   if (pause.paused || !pause.running.size || !Number.isNaN(pause.since)) return false
