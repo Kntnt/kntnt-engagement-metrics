@@ -71,8 +71,11 @@ for (const { id, how, ...text } of hidden) {
     expect(closed.letters.credited).toBeCloseTo(total, 6)
 
     // Opened, the answer starts uncredited below the question's credit. The
-    // clock is paused, so that nothing is credited while the test looks.
-    await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+    // clock is paused, so that nothing is credited while the test looks. It
+    // is paused a second ahead, because the page's time runs on while the
+    // test reads it, and the clock cannot be paused in the past. Nothing is
+    // left to credit, so that second credits nothing.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
     await answer(page, id, true)
     await rendered(page, id, answered)
     const [[start, end] = []] = item(await inspect(page), id)?.credited ?? []
