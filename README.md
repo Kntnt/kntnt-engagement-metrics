@@ -299,7 +299,7 @@ The library sets no cookies, stores nothing in the browser and sends nothing by 
 
 #### Will it slow my pages down?
 
-The core is under 6.5 KB compressed. It runs no loop, keeps at most one timer, and does nothing while the page is hidden. On a test article where nobody does anything for 30 seconds, it may use at most 10 ms more CPU than the same page without it. Both limits are checked in CI on every push to `main`, as described in [ADR-0015](docs/adr/0015-budgets-are-alarms.md).
+The core is under 6.5 KB compressed. It runs no loop, keeps at most one timer, and does nothing while the page is hidden. On a test article where nobody does anything for 30 seconds, it may use at most 11 ms more CPU than the same page without it. CI measures both on every push to `main`, and stops a change that exceeds the CPU limit, as described in [ADR-0015](docs/adr/0015-budgets-are-alarms.md).
 
 #### Does it work in a single-page app?
 
