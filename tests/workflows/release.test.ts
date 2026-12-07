@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 import { type Contexts, evaluate, truthy } from './expression.js'
-import { canWrite, type Job, needsOf, permissionsOf, readWorkflow } from './workflow.js'
+import {
+  canWrite,
+  type Job,
+  needsOf,
+  permissionsOf,
+  readWorkflow,
+  type Step,
+  workflowFiles,
+} from './workflow.js'
 
 /**
  * Which of release.yml's jobs a run starts, and with which tokens (#51). A
@@ -147,6 +155,51 @@ describe('release.yml', () => {
       .filter((job) => canWrite(permissionsOf(job, release), 'id-token'))
       .map((job) => (typeof job.environment === 'object' ? job.environment.name : job.environment))
     expect(environments).toEqual(['release'])
+  })
+
+  describe('in the publish job', () => {
+    const steps = jobs.publish?.steps ?? []
+    const index = (found: (step: Step) => boolean): number => steps.findIndex(found)
+    const publishing = index((step) => /npm publish --provenance/.test(step.run ?? ''))
+    const attaching = index((step) => /gh release upload/.test(step.run ?? ''))
+    const comparing = index((step) =>
+      (step.run ?? '').includes('.github/scripts/compare-with-npm.sh "$VERSION"'),
+    )
+    const attesting = index((step) =>
+      /^actions\/attest-build-provenance@[0-9a-f]{40}$/.test(step.uses?.split(' ')[0] ?? ''),
+    )
+
+    it('compares the files with npm’s before it publishes or attaches anything', () => {
+      expect(publishing).toBeGreaterThan(-1)
+      expect(attaching).toBeGreaterThan(-1)
+      expect(comparing).toBeGreaterThan(-1)
+      expect(comparing).toBeLessThan(publishing)
+      expect(comparing).toBeLessThan(attaching)
+    })
+
+    it('attests every file it attaches, with the action pinned to a SHA, before it attaches them', () => {
+      expect(attesting).toBeGreaterThan(-1)
+      expect(attesting).toBeLessThan(attaching)
+      expect(steps[attesting]?.with?.['subject-path']).toBe('release-files/*')
+      expect(steps[attaching]?.run).toContain(' release-files/* ')
+    })
+  })
+
+  it('asks for attestations: write in the publish job alone', () => {
+    const asking = workflowFiles().flatMap((file) => {
+      const workflow = readWorkflow(file)
+      const writes = (permissions: unknown): boolean =>
+        permissions === 'write-all' ||
+        (typeof permissions === 'object' &&
+          permissions !== null &&
+          (permissions as Record<string, unknown>).attestations === 'write')
+      const top = writes(workflow.permissions) ? [`${file}`] : []
+      const inJobs = Object.entries(workflow.jobs ?? {})
+        .filter(([, job]) => writes(job.permissions))
+        .map(([name]) => `${file} ${name}`)
+      return [...top, ...inJobs]
+    })
+    expect(asking).toEqual(['release.yml publish'])
   })
 
   it('runs CI before the dry run and before publishing', () => {
