@@ -1386,8 +1386,14 @@ describe('text added later', () => {
       // Every settle reads the clock. Each change may read it once, to time
       // the rescan, which waits for the page to be shown.
       expect(clock.mock.calls.length - reads).toBeLessThanOrEqual(1)
-      at(60)
+      // Before the next covered-text check is due, so that only the rescan is.
+      at(30)
+      const set = timers.length
       setVisibility('visible')
+      // Showing the page sets the timer for the rescan, overdue by now, as
+      // soon as a timer can be: in 1 ms.
+      expect(timers.length).toBe(set + 1)
+      expect(timers.at(-1)?.delay).toBe(1)
       timers.at(-1)?.fire()
       expect(ids(measurer)).toEqual(['title', 'body', 'more', 'last'])
       measurer.stop()
