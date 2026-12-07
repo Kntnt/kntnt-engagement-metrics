@@ -213,6 +213,52 @@ describe('createEmitter', () => {
     expect(second).toEqual([milestone, summarised])
   })
 
+  it('sends each report once to each receiver registered when it is emitted', () => {
+    const emitter = createEmitter()
+    const log: string[] = []
+    // A receiver that renews its subscription on every report, as an
+    // integration that refreshes its registration might. It stops after 10
+    // calls, so that a test of an emitter that calls it again for the same
+    // report ends.
+    let unsubscribe = () => {}
+    const renewing = (report: Report) => {
+      log.push(`renewing ${report.type}`)
+      if (log.length > 10) return
+      unsubscribe()
+      unsubscribe = emitter.subscribe(renewing)
+    }
+    unsubscribe = emitter.subscribe(renewing)
+    // One that subscribes another during a report, which gets the next one.
+    emitter.subscribe((report) => {
+      log.push(`adding ${report.type}`)
+      emitter.subscribe((later) => log.push(`added in ${report.type} gets ${later.type}`))
+    })
+    emitter.emit(milestone)
+    emitter.emit(summarised)
+    // Renewed, a receiver comes after those registered before it renewed.
+    expect(log).toEqual([
+      'renewing milestone',
+      'adding milestone',
+      'adding summary',
+      'renewing summary',
+      'added in milestone gets summary',
+    ])
+    expect(events.map((event) => event.type)).toEqual(types)
+  })
+
+  it('skips a receiver that another unsubscribes during a report', () => {
+    const emitter = createEmitter()
+    const log: string[] = []
+    let unsubscribeLast = () => {}
+    emitter.subscribe((report) => {
+      log.push(`first ${report.type}`)
+      unsubscribeLast()
+    })
+    unsubscribeLast = emitter.subscribe((report) => log.push(`last ${report.type}`))
+    emitter.emit(milestone)
+    expect(log).toEqual(['first milestone'])
+  })
+
   it('dispatches each report on document, after the receivers', () => {
     const emitter = createEmitter()
     const log: string[] = []

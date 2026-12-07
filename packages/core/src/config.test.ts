@@ -168,6 +168,47 @@ describe('an invalid value', () => {
     })
   }
 
+  it('keeps the default for a milestone list with a hole, with one warning', () => {
+    // Only the JavaScript API can make a hole, as with [10, , 30] or a
+    // delete. It is no positive whole number.
+    for (const key of [
+      'readingTimeMilestones',
+      'readingRatioMilestones',
+      'scrollDepthMilestones',
+    ] as const) {
+      warn.mockClear()
+      // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+      const config = resolveConfig({ [key]: [10, , 30] })
+      expect(config[key]).toEqual(defaults[key])
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('in configure() keeps the current milestones when the new list has a hole', () => {
+    const current = resolveConfig({ readingTimeMilestones: [20, 40] })
+    // A hole left by setting an item past the end of the list.
+    const holed = [5]
+    holed[2] = 15
+    const changed = resolveConfig({ readingTimeMilestones: holed }, current)
+    expect(changed.readingTimeMilestones).toEqual([20, 40])
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads each milestone once, so that what is validated is what is kept', () => {
+    // A getter that gives a valid milestone when it is validated and
+    // something else when the list is sorted.
+    let reads = 0
+    const list = [10]
+    Object.defineProperty(list, 1, {
+      enumerable: true,
+      get: () => (reads++ ? 'not a number' : 30),
+    })
+    const config = resolveConfig({ readingTimeMilestones: list as number[] })
+    expect(config.readingTimeMilestones).toEqual([10, 30])
+    expect(reads).toBe(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('in configure() keeps the current value instead of the default', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     expect(resolveConfig({ readingSpeed: -1 }, current).readingSpeed).toBe(900)

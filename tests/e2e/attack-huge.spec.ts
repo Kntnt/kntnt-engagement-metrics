@@ -23,11 +23,13 @@ import { expect, type Page, test } from './test.js'
 // The bounds, justified:
 //
 // - **In step with the page:** on four times the content, each piece of
-//   work takes at most six times as long. Work that grows with the content
+//   work takes at most eight times as long. Work that grows with the content
 //   takes four times as long, and work that grows with its square sixteen
-//   times. Six leaves room for noise, and still catches anything quadratic.
+//   times. Eight leaves room for noise, and still catches anything quadratic.
 //   The two pages are timed in turns, so that a machine busy with other
-//   tests slows both alike.
+//   tests slows both alike, but a busy machine still slows the larger page's
+//   re-measurement more: up to 7.8 times as long, against 3.9 to 4.9 on a
+//   quiet machine, where six failed now and then.
 // - **Next to the page's own work:** on the largest page, 10,000
 //   paragraphs, about 3 million letters, the start and a re-measurement
 //   each take at most six times as long as the browser takes to lay out
@@ -122,8 +124,8 @@ for (const { name, query } of shapes) {
     await open(large, query(4))
     const [one, four] = (await timeInTurns([small, large])) as [Work, Work]
     await context.close()
-    expect(four.start / one.start).toBeLessThanOrEqual(6)
-    expect(four.resize / one.resize).toBeLessThanOrEqual(6)
+    expect(four.start / one.start).toBeLessThanOrEqual(8)
+    expect(four.resize / one.resize).toBeLessThanOrEqual(8)
   })
 }
 
@@ -156,5 +158,5 @@ test('A-13: a slow exclude selector grows in step with the page', async ({ brows
   await open(large, { n: '2000' }, exclude)
   const [one, four] = (await timeInTurns([small, large])) as [Work, Work]
   await context.close()
-  expect(four.start / one.start).toBeLessThanOrEqual(6)
+  expect(four.start / one.start).toBeLessThanOrEqual(8)
 })

@@ -215,6 +215,7 @@ const documentProperties: { readonly name: string; readonly finding?: string }[]
   { name: 'removeEventListener' },
   { name: 'createDocumentFragment' },
   { name: 'URL' },
+  { name: 'contains' },
 ]
 
 test.describe('markup named after a property of document', () => {
@@ -306,6 +307,87 @@ test.describe('markup named after a property of document', () => {
     expect(trouble.errors).toEqual([])
     expect(trouble.warnings.filter((warning) => warning.includes('Kntnt'))).toEqual([])
   })
+  // inspect() lists only text in the page's own document tree, which it asks
+  // the document's contains. A form named contains takes the method's place,
+  // and inspect() would throw, or, with something that answers, list text
+  // removed from the page, which a script that comes later could then read.
+  test('a form named contains keeps inspect() from listing text removed from the page', async ({
+    page,
+  }) => {
+    const trouble = await openAttacked(page, { markup: '<form name="contains"></form>' })
+    const listed = await page.evaluate(() => {
+      const { measurer } = (window as unknown as { KntntEngagementMetrics: { measurer: Measurer } })
+        .KntntEngagementMetrics
+      const before = measurer.inspect().text.map(({ node }) => node)
+      const removed = before[1]
+      removed?.remove()
+      const after = measurer.inspect().text.map(({ node }) => node)
+      return { before: before.length, after: after.length, kept: after.some((n) => n === removed) }
+    })
+    expect(listed.before).toBeGreaterThan(2)
+    expect(listed).toEqual({ before: listed.before, after: listed.before - 1, kept: false })
+    expect(trouble.errors).toEqual([])
+  })
+
+  // Neither <html> nor <body> is ever the page's frame (ADR-0016): the walk
+  // up from the text stops below <body>, or at <html> for text outside
+  // <body>, and the core knows both through the document's prototype. A
+  // form named body would otherwise take <body>'s place, so that the walk
+  // went on past it: a <body> that scrolls on its own, as below, would end
+  // the zone at its own bottom, though the window has no frame. With a form
+  // named documentElement as well, the walk went on to <html>, which
+  // overflow-x: hidden, common on sites, made the frame, and the zone ended
+  // at the bottom of the first screen.
+  for (const { names, frame, style, y, zone } of [
+    {
+      names: ['body'],
+      frame: 'body',
+      style: 'html { height: 100%; overflow: hidden } body { height: 60%; overflow-y: auto }',
+      y: 0,
+      // The overlay's boxes, placed on the document, keep it higher than
+      // the window, so the zone's bottom is the usual 80 %. Cut to <body>,
+      // it would end at 60 %.
+      zone: [0, 0.8],
+    },
+    {
+      names: ['body', 'documentElement'],
+      frame: 'html',
+      style: 'html { overflow-x: hidden }',
+      y: 2,
+      zone: [0.1, 0.8],
+    },
+  ]) {
+    const forms = names.map((name) => `<form name="${name}"></form>`).join('')
+    const subject =
+      names.length > 1 ? 'forms named body and documentElement do' : 'a form named body does'
+    test(`${subject} not make <${frame}> the page's frame`, async ({ page }) => {
+      const trouble = await openAttacked(page, { markup: `<style>${style}</style>${forms}` })
+      const height = await page.evaluate(() => window.innerHeight)
+      // Scrolled y screens down, with the window's own scroll, which the
+      // helpers would read through the form named documentElement.
+      if (y) {
+        await page.evaluate(
+          (top) =>
+            new Promise<void>((resolve) => {
+              window.addEventListener('scroll', () => resolve(), { once: true })
+              window.scrollTo(0, top)
+            }),
+          y * height,
+        )
+      }
+      const inspected = await page.evaluate(() => {
+        const { zone, stoppedBy } = (
+          window as unknown as { KntntEngagementMetrics: { measurer: Measurer } }
+        ).KntntEngagementMetrics.measurer.inspect()
+        return { zone, stoppedBy }
+      })
+      expect(inspected).toEqual({
+        zone: { top: zone[0] * height, bottom: zone[1] * height },
+        stoppedBy: null,
+      })
+      expect(trouble.errors).toEqual([])
+    })
+  }
 })
 
 test.describe('markup in the place of the script tag (document.currentScript)', () => {

@@ -174,6 +174,13 @@ function measureFrame(node: Element, scrollY: number): MeasuredFrame {
  * would count unseen and lie over the page as covered strips. So does a
  * wrapper whose overflow-y is auto but which never scrolls.
  *
+ * <body> and <html> are never the frame: a frame stands in for the window,
+ * and their overflow usually applies to the window itself. overflow-x:
+ * hidden on either, common to keep a page from scrolling sideways, makes
+ * overflow-y compute to auto, and <html>, taken for the frame, would end the
+ * zone at the bottom of the document's first screen. A page that scrolls its
+ * text in <body>, with the window locked, therefore has no frame.
+ *
  * Any element around the text may be a form, such as the one ASP.NET Web
  * Forms puts a whole page in, whose fields can shadow its properties, so
  * they are read through the prototype (see dom.ts).
@@ -187,7 +194,13 @@ function measureFrame(node: Element, scrollY: number): MeasuredFrame {
 function findFrame(texts: Text[], windowHeight: number): Element | undefined {
   const last = texts.at(-1)?.node ?? null
   const first = texts[0]?.node
-  for (let node = first && up(first); node; node = up(node)) {
+  const body = fromDocument('body')
+  const documentElement = fromDocument('documentElement')
+  for (
+    let node = first && up(first);
+    node && node !== body && node !== documentElement;
+    node = up(node)
+  ) {
     if (!callElement(node, 'contains', last)) continue
     const style = getComputedStyle(node)
     const height = () => fromElement(node, 'clientHeight')

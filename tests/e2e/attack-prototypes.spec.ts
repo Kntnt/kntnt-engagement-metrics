@@ -315,7 +315,8 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
   // the core stopped following the scroll after the first scroll event, the
   // add-ons' script-tag files sent only the first milestone and the first
   // summary, and the overlay's hotkey never worked, since the first key of
-  // Ctrl+Shift+D removed its listener. All four files now say `once: false`.
+  // Ctrl+Shift+D removed its listener. All four files now pass options
+  // objects without a prototype, which inherit nothing.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
     await pollute(page, { once: true })
     await expectPageViewCounted(page, await openAttacked(page))

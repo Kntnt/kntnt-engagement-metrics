@@ -1567,15 +1567,37 @@ describe('text added later', () => {
       measurer.stop()
     })
 
-    it('asks removed text whether it is on the page through the prototype', () => {
+    it('asks the document whether text is on the page through the prototype', () => {
       const measurer = measuring()
-      // jsdom does not let a form's fields shadow its properties, as a
-      // browser does, so an own property stands in for a field named
-      // isConnected.
+      // jsdom does not let a form named contains shadow the document's
+      // method, as a browser does, so an own property stands in for it.
+      Object.defineProperty(document, 'contains', { configurable: true, value: () => true })
+      try {
+        const title = document.getElementById('title') as Element
+        title.remove()
+        expect(ids(measurer)).toEqual(['body'])
+      } finally {
+        delete (document as { contains?: unknown }).contains
+      }
+      measurer.stop()
+    })
+
+    it('leaves out text moved into another document or into a shadow root', () => {
+      const measurer = measuring()
       const title = document.getElementById('title') as Element
-      Object.defineProperty(title, 'isConnected', { configurable: true, value: true })
-      title.remove()
+      const body = document.getElementById('body') as Element
+      // An app may move text it takes off the page into a document of its
+      // own, where it stays connected, and with it that document.
+      const staging = document.implementation.createHTMLDocument('')
+      staging.body.append(title)
+      expect(title.isConnected).toBe(true)
       expect(ids(measurer)).toEqual(['body'])
+      // Text moved into a shadow root is not in the page's document tree.
+      const host = document.createElement('div')
+      document.getElementById('story')?.append(host)
+      host.attachShadow({ mode: 'closed' }).append(body)
+      expect(body.isConnected).toBe(true)
+      expect(ids(measurer)).toEqual([])
       measurer.stop()
     })
   })

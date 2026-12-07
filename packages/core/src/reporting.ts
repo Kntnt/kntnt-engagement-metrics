@@ -31,7 +31,13 @@ export function createEmitter(): Emitter {
       }
     },
     emit(report) {
-      for (const receiver of receivers) {
+      // The receivers registered when the report is emitted, each once. A
+      // receiver that subscribes during the report, or unsubscribes and
+      // subscribes again, would otherwise be reached again by the loop: one
+      // that renews itself on every report would get the same report without
+      // end, and hold the page. One removed during the report is skipped.
+      for (const receiver of [...receivers]) {
+        if (!receivers.has(receiver)) continue
         try {
           receiver(report)
         } catch (error) {
