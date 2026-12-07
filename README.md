@@ -5,7 +5,7 @@
 [![Size](https://img.shields.io/badge/gzipped-under%205%20KB-brightgreen.svg)](docs/adr/0015-budgets-are-alarms.md)
 [![Release](https://img.shields.io/github/v/release/Kntnt/kntnt-engagement-metrics?sort=semver)](https://github.com/Kntnt/kntnt-engagement-metrics/releases/latest)
 
-A small browser library that estimates how long a visitor actually read a page's text, and how much of it. It reports what it finds to Matomo, to Google Analytics 4, or to any tool you connect with a few lines of script. Where your analytics tool sees two page views of the same length, it tells the visitor who read every word from the one who flicked to the bottom and left. It is under 6.5 KB compressed, has no dependencies, sets no cookie and sends nothing anywhere by itself.
+A small browser library that estimates how long a visitor actually read a page's text, and how much of it. It reports what it finds to Matomo, to Google Analytics 4, or to any tool you connect with a few lines of script. Where your analytics tool sees two page views of the same length, it tells the visitor who read every word from the one who flicked to the bottom and left. It is under 7 KB compressed, has no dependencies, sets no cookie and sends nothing anywhere by itself.
 
 ## Description
 
@@ -20,7 +20,7 @@ Kntnt Engagement Metrics runs in the visitor's browser and measures one page vie
 - **Reports, not a stream of data.** Milestones such as `read 50%` and `scroll 75%` are reported once per page view, and the reading time each time the page is hidden. Nothing is reported before 10 seconds of reading, so a bounce still means that the visitor did not read.
 - **Matomo and GA4 out of the box.** The add-ons use the analytics tool already on the page. A few lines of script connect any other tool.
 - **Installed without code.** Script tags with `data-` attributes, in any order and without an inline script, or npm packages for a bundler.
-- **Small and cheap.** Under 6.5 KB compressed, no dependencies, no loop, and almost no CPU on a page where nobody does anything. CI measures both on every push to `main`, and stops a change that exceeds the CPU budget.
+- **Small and cheap.** Under 7 KB compressed, no dependencies, no loop, and almost no CPU on a page where nobody does anything. CI measures both on every push to `main`, and stops a change that exceeds the CPU budget.
 - **Private by design.** The core makes no network requests, sets no cookies and stores nothing in the browser. Consent stays with the analytics tool.
 - **Open to inspection.** The overlay draws the reading zone and the credited text on the page, and its check mode lets you time your own reading against the measurement.
 - **Traceable releases.** The packages are published from GitHub Actions with npm provenance, and each release lists the hashes of its files.
@@ -301,7 +301,7 @@ The library sets no cookies, stores nothing in the browser and sends nothing by 
 
 #### Will it slow my pages down?
 
-The core is under 6.5 KB compressed. It runs no loop, keeps at most one timer, and does nothing while the page is hidden. On a test article where nobody does anything for 30 seconds, it may use at most 11 ms more CPU than the same page without it. CI measures both on every push to `main`, and stops a change that exceeds the CPU limit, as described in [ADR-0015](docs/adr/0015-budgets-are-alarms.md).
+The core is under 7 KB compressed. It runs no loop, keeps at most one timer, and does nothing while the page is hidden. On a test article where nobody does anything for 30 seconds, it may use at most 11 ms more CPU than the same page without it. CI measures both on every push to `main`, and stops a change that exceeds the CPU limit, as described in [ADR-0015](docs/adr/0015-budgets-are-alarms.md).
 
 #### Does it work in a single-page app?
 
