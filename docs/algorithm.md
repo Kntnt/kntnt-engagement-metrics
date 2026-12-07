@@ -252,7 +252,7 @@ The ratio can therefore fall when text opens, as scroll depth can, and by as muc
 
 ## Reporting
 
-Reports are emitted to `subscribe()` receivers, each in its own `try`/`catch` that logs one `console.warn` per receiver, and then as DOM events (`docs/api-contracts.md`). Each report goes once to each receiver registered when it is emitted. A receiver that subscribes during a report, or unsubscribes and subscribes again, gets the next one, so that a receiver that renews itself on every report cannot get the same report without end and hold the page. One unsubscribed during a report is skipped.
+Reports are emitted to `subscribe()` receivers, each in its own `try`/`catch` that logs one `console.warn` per receiver, and then as DOM events (`docs/api-contracts.md`). `subscribe()` ignores a receiver that is not a function, with one warning, as when a site's script passes an option it left out. Such a receiver could never take a report, and its failure could not be recorded, which would cost the receivers after it and the DOM event every report, and `stop()` its clean-up. Each report goes once to each receiver registered when it is emitted. A receiver that subscribes during a report, or unsubscribes and subscribes again, gets the next one, so that a receiver that renews itself on every report cannot get the same report without end and hold the page. One unsubscribed during a report is skipped.
 
 ### The reporting threshold
 
@@ -278,7 +278,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 
 ## Text added later
 
-- **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both sides of the reading ratio, with their credit. Reading time keeps the seconds already accumulated.
+- **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. Credit is copied only from an element found again, never read from an object that inherits, so that names that a script or a prototype pollution bug put on `Object.prototype` give new text no credit. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both sides of the reading ratio, with their credit. Reading time keeps the seconds already accumulated.
 - **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. A change while the page is hidden does no work: the rescan waits until the page is shown. So does a rescan that falls due while the page is hidden, after a change made while it was shown, also when the timer fires then to end a scroll where the browser lacks `scrollend`. It is off by default, because ads and other scripts change some pages constantly.
 - **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 

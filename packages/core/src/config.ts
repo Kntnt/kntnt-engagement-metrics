@@ -117,12 +117,17 @@ export function resolveConfig(input: Partial<Config> | undefined, base = default
   for (const key of Object.keys(checks) as (keyof Config)[]) {
     let value = own(input, key)
     if (value === undefined) continue
-    // A list is copied before it is validated, and the copy is kept. The
-    // copy has undefined for a hole, as in [10, , 30], which every() would
-    // skip, so that a milestone would be undefined. Each item is read once,
-    // so a getter cannot give one value to the check and another to the
-    // list kept.
-    if (Array.isArray(value)) value = [...value]
+    // A list is copied before it is validated, and the copy is kept. Only
+    // its own items are copied, so the copy has undefined for a hole, as in
+    // [10, , 30], which fails the check. every() would skip the hole, and a
+    // milestone would be undefined. A spread would read the hole's index
+    // from a prototype, where a script or a prototype pollution bug could
+    // have put an item. Each item is read once, so a getter cannot give one
+    // value to the check and another to the list kept.
+    if (Array.isArray(value)) {
+      const list = value
+      value = Array.from({ length: list.length }, (_, index) => own(list, `${index}`))
+    }
     if (!checks[key](value)) {
       warn(`invalid ${key}; keeping ${JSON.stringify(base[key])}`)
       continue

@@ -296,6 +296,53 @@ describe('createEmitter', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores a receiver that is not a function, with one warning', () => {
+    // A site's script may pass an option it left out, as in
+    // subscribe(options.onReport). Neither a value that cannot be called,
+    // nor one that cannot be kept in a WeakSet, such as a registered
+    // Symbol, may cost the other receivers or the DOM event a report.
+    const notFunctions = [undefined, null, 42, 'receiver', Symbol.for('receiver'), {}]
+    for (const value of notFunctions) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      const unsubscribe = emitter.subscribe(value as unknown as (report: Report) => void)
+      emitter.subscribe((report) => received.push(report))
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+        unsubscribe()
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('isolates a receiver that is a function but cannot be called as one', () => {
+    // A class, and a proxy of a function that has been revoked, are
+    // functions, but calling either throws.
+    const { proxy, revoke } = Proxy.revocable(() => {}, {})
+    revoke()
+    for (const receiver of [class Receiver {}, proxy]) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      emitter.subscribe(receiver as unknown as (report: Report) => void)
+      emitter.subscribe((report) => received.push(report))
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('isolates a receiver that throws something that cannot be turned into a string', () => {
     const unquotable = [
       Symbol('broken'),

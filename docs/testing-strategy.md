@@ -22,6 +22,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - parsing every `data-` attribute (numbers, space-separated lists, booleans, `data-start="manual"`);
   - every invalid value gives one warning and keeps its default, or the current value in `configure()`;
   - a milestone list with a hole is invalid, and each item of a list is read once, so that the list kept is the list checked;
+  - a milestone list or a reading zone with a hole is invalid also where its own prototype, `Array.prototype` or `Object.prototype` has an item at the hole's index;
   - milestone lists are sorted and de-duplicated;
   - nothing throws.
 - **`letters`:**
@@ -58,6 +59,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a summary is due only from 1 whole second, and `addedReadingTime` adds up to `floor(readingTime)` over any number of hides;
   - `reset()` re-arms everything;
   - a throwing receiver neither stops the others nor the DOM event;
+  - a receiver that is not a function, such as `undefined` or a Symbol, is ignored with one warning, and neither stops the others, nor the DOM event, nor `stop()` and `reset()` while a summary is due;
   - each report reaches each receiver registered when it is emitted once, also one that subscribes again during it; a receiver subscribed during a report gets the next one, and one unsubscribed during it is skipped.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **`sight`:**
@@ -68,8 +70,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
-  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
-  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
+  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again.
+  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
@@ -114,6 +116,7 @@ Only what needs a DOM but no layout:
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
+- a rescan starts new text uncredited, also with `letters`, `credited` or `waiting` on `Object.prototype`;
 - `inspect()` leaves out text removed from the page, and text moved into another document or into a shadow root, where it is still connected;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
