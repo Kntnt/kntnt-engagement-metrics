@@ -73,12 +73,19 @@ function dataAttributes(config: Partial<Config> = {}): Record<string, string> {
  * Runs in the page before its scripts. Headless Chromium is always visible,
  * so hidden pages are faked: document.visibilityState follows a variable
  * that window.setVisibility() changes, firing visibilitychange as a browser
- * does.
+ * does. The getters are replaced on Document.prototype, where the library
+ * reads them, for a name in the page can shadow the document's own.
  */
 function fakeVisibility(initial: DocumentVisibilityState) {
   let state = initial
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
-  Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' })
+  Object.defineProperty(Document.prototype, 'visibilityState', {
+    configurable: true,
+    get: () => state,
+  })
+  Object.defineProperty(Document.prototype, 'hidden', {
+    configurable: true,
+    get: () => state === 'hidden',
+  })
   ;(window as unknown as Global).setVisibility = (next) => {
     state = next
     document.dispatchEvent(new Event('visibilitychange'))
@@ -335,16 +342,17 @@ interface HitTests {
 
 /**
  * Counts the covered-text check's hit tests from now on, by wrapping
- * `document.elementFromPoint`. hitTests() reads the count.
+ * `elementFromPoint` on `Document.prototype`, where the core calls it.
+ * hitTests() reads the count.
  */
 export const countHitTests = (page: Page) =>
   page.evaluate(() => {
     const counted = window as unknown as HitTests
-    const hitTest = document.elementFromPoint.bind(document)
+    const hitTest = Document.prototype.elementFromPoint
     counted.hitTests = 0
-    document.elementFromPoint = (x, y) => {
+    Document.prototype.elementFromPoint = function (this: Document, x: number, y: number) {
       counted.hitTests++
-      return hitTest(x, y)
+      return hitTest.call(this, x, y)
     }
   })
 
@@ -360,7 +368,8 @@ interface Measurements {
 /**
  * Counts the geometry's measurements from now on, by counting how often the
  * document's scroll height is read: once in every measurement, and nowhere
- * else in the core. measurements() reads the count.
+ * else in the core. The getter is wrapped on `Element.prototype`, where the
+ * core may read it. measurements() reads the count.
  */
 export const countMeasurements = (page: Page) =>
   page.evaluate(() => {
@@ -368,11 +377,12 @@ export const countMeasurements = (page: Page) =>
     const html = document.documentElement
     const height = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight')
     counted.measurements = 0
-    Object.defineProperty(html, 'scrollHeight', {
+    Object.defineProperty(Element.prototype, 'scrollHeight', {
       configurable: true,
-      get() {
-        counted.measurements++
-        return height?.get?.call(html)
+      enumerable: true,
+      get(this: Element) {
+        if (this === html) counted.measurements++
+        return height?.get?.call(this)
       },
     })
   })
