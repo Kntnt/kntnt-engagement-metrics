@@ -74,7 +74,7 @@ const tag = (file: File, attributes: Record<string, string> = {}) => {
  * command pushed to it, recorded in `window.matomoCommands`, and Matomo has
  * applied its settings and has an async tracker.
  */
-async function stubMatomo(page: Page): Promise<void> {
+export async function stubMatomo(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const page = window as unknown as Record<string, unknown>
     const commands: unknown[][] = []
