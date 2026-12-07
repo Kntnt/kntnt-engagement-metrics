@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, type Mock, mock, spyOn } from 'bun:test'
 import { createMeasurer } from './measurer.js'
-import type { Config, Measurer } from './types.js'
+import type { Config, Measurer, Report } from './types.js'
 
 // jsdom has no layout, so these tests cover only the wiring. Everything that
 // depends on positions is tested in Playwright (docs/testing-strategy.md).
@@ -335,16 +335,18 @@ describe('reports', () => {
   let stubs: { mockRestore(): void }[]
   let reports: string[]
 
-  /** A started measurer whose reports are logged as `type metric value` or `type seconds`. */
+  /** Logs a report as `metric value` or `summary seconds`. */
+  const log = (report: Report) =>
+    reports.push(
+      report.type === 'milestone'
+        ? `${report.metric} ${report.value}`
+        : `summary ${report.addedReadingTime}`,
+    )
+
+  /** A started measurer whose reports are logged. */
   const measuring = () => {
     const measurer = createMeasurer(config)
-    measurer.subscribe((report) =>
-      reports.push(
-        report.type === 'milestone'
-          ? `${report.metric} ${report.value}`
-          : `summary ${report.addedReadingTime}`,
-      ),
-    )
+    measurer.subscribe(log)
     measurer.start()
     return measurer
   }
@@ -427,6 +429,44 @@ describe('reports', () => {
     expect(reports).toEqual(['readingTime 2', 'scrollDepth 100', 'summary 3'])
     measurer.stop()
     expect(reports).toHaveLength(3)
+  })
+
+  it('ignores a receiver that is not a function: the others get every report, and stop() and reset() work', () => {
+    // A site's script that passes an option it left out, before the add-ons
+    // subscribe or after them.
+    for (const first of [true, false]) {
+      reports = []
+      warn.mockClear()
+      const events: string[] = []
+      const listener = (event: Event) => events.push(event.type)
+      document.addEventListener('kntnt-engagement-metrics:summary', listener)
+      try {
+        const measurer = createMeasurer(config)
+        const missing = undefined as unknown as Parameters<Measurer['subscribe']>[0]
+        if (first) measurer.subscribe(missing)
+        measurer.subscribe(log)
+        if (!first) measurer.subscribe(missing)
+        measurer.start()
+        at(3.5)
+        expect(() => measurer.stop()).not.toThrow()
+        expect(measurer.isRunning).toBe(false)
+        expect(reports).toEqual(['readingTime 2', 'scrollDepth 100', 'summary 3'])
+        expect(events).toEqual(['kntnt-engagement-metrics:summary'])
+        expect(warn).toHaveBeenCalledTimes(1)
+        // reset() ends a page view that has a summary due, and starts a new one.
+        measurer.start()
+        at(6)
+        expect(() => measurer.reset()).not.toThrow()
+        expect(measurer.isRunning).toBe(true)
+        expect(measurer.getMetrics().readingTime).toBe(0)
+        expect(reports.slice(3)).toEqual(['readingTime 2', 'scrollDepth 100', 'summary 2'])
+        expect(events).toHaveLength(2)
+        measurer.stop()
+      } finally {
+        document.removeEventListener('kntnt-engagement-metrics:summary', listener)
+        now = 0
+      }
+    }
   })
 
   it('stop() before the threshold sends nothing', () => {
