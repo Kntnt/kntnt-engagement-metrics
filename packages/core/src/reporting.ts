@@ -43,9 +43,15 @@ export function createEmitter(): Emitter {
         }
       }
       // After the receivers, as docs/api-contracts.md promises. It neither
-      // bubbles nor can be cancelled: it tells, and asks nothing back.
+      // bubbles nor can be cancelled: it tells, and asks nothing back. Its
+      // options have no prototype, because the browser reads bubbles and
+      // cancelable, left out, from Object.prototype, where a script could
+      // have set them.
       document.dispatchEvent(
-        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, { detail: report }),
+        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, {
+          __proto__: null,
+          detail: report,
+        } as CustomEventInit<Report>),
       )
     },
   }

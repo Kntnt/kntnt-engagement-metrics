@@ -14,10 +14,10 @@ import { findMatomo } from './tool.js'
 export function connect(subscribe: (receiver: (report: Report) => void) => () => void): () => void {
   const sender = createSender(findMatomo())
   const controller = new AbortController()
-  // once: false is said, not left out: the browser reads a member that is
-  // left out from Object.prototype, where a once: true would remove each
-  // listener after its first event.
-  const options = { once: false, signal: controller.signal }
+  // Without a prototype: the browser reads a member that is left out from
+  // Object.prototype, where a once: true would remove each listener after
+  // its first event.
+  const options = { __proto__: null, signal: controller.signal } as AddEventListenerOptions
   // A hidden page may never be shown again, so what waits goes now if
   // Matomo has become ready without a later report to carry it.
   document.addEventListener(

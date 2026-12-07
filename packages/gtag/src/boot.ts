@@ -52,10 +52,10 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
     }
   }
   const controller = new AbortController()
-  // once: false is said, not left out: the browser reads a member that is
-  // left out from Object.prototype, where a once: true would remove each
-  // listener after its first report.
-  const options = { once: false, signal: controller.signal }
+  // Without a prototype: the browser reads a member that is left out from
+  // Object.prototype, where a once: true would remove each listener after
+  // its first report.
+  const options = { __proto__: null, signal: controller.signal } as AddEventListenerOptions
   document.addEventListener('kntnt-engagement-metrics:milestone', hear, options)
   document.addEventListener('kntnt-engagement-metrics:summary', hear, options)
   return () => controller.abort()

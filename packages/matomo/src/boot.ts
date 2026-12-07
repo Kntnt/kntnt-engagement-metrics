@@ -41,10 +41,13 @@ export function boot(): () => void {
       }
     }
     for (const type of types) {
-      // once: false is said, not left out: the browser reads a member that
-      // is left out from Object.prototype, where a once: true would remove
-      // the listener after its first report.
-      document.addEventListener(type, receive, { once: false, signal: controller.signal })
+      // Options without a prototype: the browser reads a member that is
+      // left out from Object.prototype, where a once: true would remove the
+      // listener after its first report.
+      document.addEventListener(type, receive, {
+        __proto__: null,
+        signal: controller.signal,
+      } as AddEventListenerOptions)
     }
     return () => controller.abort()
   })

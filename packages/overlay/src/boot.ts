@@ -57,9 +57,11 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   if (document.readyState === 'complete') {
     attach()
   } else {
-    const { signal } = controller
-    document.addEventListener('DOMContentLoaded', attach, { signal })
-    window.addEventListener('load', attach, { signal })
+    // Without a prototype: the browser reads a member that is left out from
+    // Object.prototype, where a script could have set it.
+    const options = { __proto__: null, signal: controller.signal } as AddEventListenerOptions
+    document.addEventListener('DOMContentLoaded', attach, options)
+    window.addEventListener('load', attach, options)
   }
   return () => {
     controller.abort()

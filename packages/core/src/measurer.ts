@@ -257,14 +257,22 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       rescanAt = performance.now() + rescanDelay
       if (shown()) update()
     })
-    mutations.observe(root, { childList: true, subtree: true })
+    // Only elements added or removed, and no other change: the options have
+    // no prototype, from which the browser would read attributes or
+    // characterData, left out, where a script could have set them.
+    mutations.observe(root, {
+      __proto__: null,
+      childList: true,
+      subtree: true,
+    } as MutationObserverInit)
   }
 
   /**
    * Listens for each of `types` on `target` while the page view runs. Every
    * listener is passive and tied to the page view's signal, so that stop()
-   * removes it with the rest. once: false is said, not left out, because the
-   * browser reads a member that is left out from Object.prototype.
+   * removes it with the rest. The options have no prototype, because the
+   * browser reads a member that is left out from Object.prototype, where a
+   * once: true would remove each listener after its first event.
    *
    * @param target - The window or the document.
    * @param types - The types of the events.
@@ -273,10 +281,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const listen = (target: EventTarget, types: string[], handler: () => void) => {
     for (const type of types) {
       target.addEventListener(type, handler, {
+        __proto__: null,
         passive: true,
-        once: false,
         signal: controller?.signal,
-      })
+      } as AddEventListenerOptions)
     }
   }
 
@@ -326,7 +334,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     waiting?.abort()
     if (document.readyState !== 'loading') return false
     waiting = new AbortController()
-    document.addEventListener('DOMContentLoaded', start, { once: true, signal: waiting.signal })
+    document.addEventListener('DOMContentLoaded', start, {
+      __proto__: null,
+      once: true,
+      signal: waiting.signal,
+    } as AddEventListenerOptions)
     return true
   }
 

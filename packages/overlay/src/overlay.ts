@@ -80,8 +80,10 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
   const controller = new AbortController()
   const host = document.createElement(tag)
   // Closed, so that the page's scripts cannot reach into the overlay, and
-  // the page's styles cannot change it.
-  const root = host.attachShadow({ mode: 'closed' })
+  // the page's styles cannot change it. The options have no prototype: the
+  // browser reads a member that is left out from Object.prototype, where a
+  // serializable or clonable true would show the closed root outside it.
+  const root = host.attachShadow({ __proto__: null, mode: 'closed' } as ShadowRootInit)
   let live: Live | undefined
   if (mode === 'check') {
     adopt(root, style + checkStyle)
@@ -91,8 +93,8 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
     adopt(root, style + inspectStyle)
     root.append(...live.nodes)
   }
-  // Hiding keeps the overlay's state, so a running check goes on. once:
-  // false is said, not left out: the browser reads a member that is left out
+  // Hiding keeps the overlay's state, so a running check goes on. The
+  // options have no prototype: the browser reads a member that is left out
   // from Object.prototype, where a once: true would remove the listener after
   // the first key pressed.
   document.addEventListener(
@@ -105,7 +107,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
       if (host.hidden) live?.close()
       else live?.open()
     },
-    { once: false, signal: controller.signal },
+    { __proto__: null, signal: controller.signal } as AddEventListenerOptions,
   )
   ;(document.body ?? document.documentElement).append(host)
   // Opened once in the page, where the layer can find its place.
