@@ -81,7 +81,7 @@ const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   scrollRelease: isPositive,
   coverageInterval: isPositive,
   reportingThreshold: isPositive,
-  readingTimeMilestones: isList(Number.POSITIVE_INFINITY),
+  readingTimeMilestones: isList(Infinity),
   readingRatioMilestones: isList(100),
   scrollDepthMilestones: isList(100),
   observe: (value) => typeof value === 'boolean',

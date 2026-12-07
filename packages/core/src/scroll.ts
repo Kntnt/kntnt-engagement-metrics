@@ -39,11 +39,11 @@ export interface Scroll {
  */
 export function createScroll(fallback: boolean): Scroll {
   return {
-    sampleT: Number.NaN,
+    sampleT: NaN,
     sampleY: 0,
     fastScrollUntil: 0,
     fallback,
-    ends: Number.POSITIVE_INFINITY,
+    ends: Infinity,
     checkAtRelease: false,
   }
 }
@@ -69,7 +69,7 @@ export function scrolled(
   const { sampleT, sampleY, fallback } = scroll
   // Where the browser lacks scrollend, the event that begins a scroll
   // settles, which sets the timer for the scroll's end.
-  const begins = fallback && scroll.ends === Number.POSITIVE_INFINITY
+  const begins = fallback && scroll.ends === Infinity
   if (fallback) scroll.ends = now + scrollEndDelay
   if (now - sampleT < settings.scrollAverage) return begins
   scroll.sampleT = now
@@ -98,7 +98,7 @@ export function scrolled(
  */
 export function scrollEnded(scroll: Scroll, now: number): boolean {
   if (now < scroll.ends) return false
-  scroll.ends = Number.POSITIVE_INFINITY
+  scroll.ends = Infinity
   return true
 }
 
@@ -138,4 +138,4 @@ export function coverageChecked(scroll: Scroll): void {
  * @returns The release, or Infinity while no check waits for it.
  */
 export const releaseCheckAt = (scroll: Scroll): number =>
-  scroll.checkAtRelease ? scroll.fastScrollUntil : Number.POSITIVE_INFINITY
+  scroll.checkAtRelease ? scroll.fastScrollUntil : Infinity

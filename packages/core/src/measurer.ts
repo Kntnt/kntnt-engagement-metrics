@@ -67,15 +67,15 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let scroll = createScroll(false)
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
-  let due = Number.POSITIVE_INFINITY
+  let due = Infinity
   let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
-  let checked = Number.NEGATIVE_INFINITY
+  let checked = -Infinity
   // With config.observe: what watches the text root for added text, and
   // when the text is to be found again.
   let mutations: MutationObserver | undefined
-  let rescanAt = Number.POSITIVE_INFINITY
+  let rescanAt = Infinity
 
   /** Whether the page is visible. While it is hidden, the core does no work. */
   const shown = () => document.visibilityState === 'visible'
@@ -150,10 +150,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       nextMilestone(reporting, current, clock.letters, settings),
       checked + settings.coverageInterval - now,
     )
-    const never = Number.POSITIVE_INFINITY
-    const release = visible ? releaseCheckAt(scroll) : never
-    const added = visible ? rescanAt : never
-    return Math.min(now + next, scroll.ends, release, added)
+    const shownOnly = visible ? Math.min(releaseCheckAt(scroll), rescanAt) : Infinity
+    return Math.min(now + next, scroll.ends, shownOnly)
   }
 
   /**
@@ -199,7 +197,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (Math.round(next) === Math.round(due)) return
     clearTimeout(timer)
     due = next
-    if (next === Number.POSITIVE_INFINITY) return
+    if (next === Infinity) return
     // Rounded up, so that the text has run out when the timer fires. At
     // least 1 ms, because rounding can leave a milestone or the next check a
     // hair away, too close for performance.now() to tell apart: a timer due
@@ -209,7 +207,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   const fire = () => {
-    due = Number.POSITIVE_INFINITY
+    due = Infinity
     const now = performance.now()
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
@@ -339,8 +337,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     watch(root)
     document.fonts?.ready.then(() => update(remeasure))
     covered = []
-    checked = Number.NEGATIVE_INFINITY
-    rescanAt = Number.POSITIVE_INFINITY
+    checked = -Infinity
+    rescanAt = Infinity
     update(recheck)
   }
 
@@ -352,7 +350,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined
-    due = Number.POSITIVE_INFINITY
+    due = Infinity
   }
 
   /**
@@ -363,7 +361,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const rescan = () => {
     if (!controller) return
-    rescanAt = Number.POSITIVE_INFINITY
+    rescanAt = Infinity
     // Credit the time so far to the text as it was.
     update()
     const { root, texts } = findText(settings)

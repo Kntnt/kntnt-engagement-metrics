@@ -297,7 +297,7 @@ export function nextEvent(
   if (stoppedBy === 'fast-scroll') return clock.fastScrollUntil - clock.lastSettle
   if (clock.coveredOnly) return untilCheck
   return stoppedBy
-    ? Number.POSITIVE_INFINITY
+    ? Infinity
     : Math.min((clock.available / readingSpeed) * 60_000, running, untilCheck)
 }
 
