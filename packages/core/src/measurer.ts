@@ -103,9 +103,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
-  // When the latest update found the timer due, before sight is observed
-  // again, which transitions move between updates without a settle.
-  let updateDue = Number.POSITIVE_INFINITY
+  // When the latest update found the timer due, leaving out when sight is
+  // to be observed again, which transitions move between updates without a
+  // settle.
+  let dueExceptSight = Number.POSITIVE_INFINITY
   let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0, sights: new Map() }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
@@ -166,7 +167,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
-    updateDue = dueAt(now, visible, current)
+    dueExceptSight = dueAt(now, visible, current)
     reschedule(now, visible)
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
@@ -244,7 +245,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const reschedule = (now: number, visible: boolean) => {
     if (!controller) return
-    schedule(now, Math.min(updateDue, visible ? resumeAt(pause) : Number.POSITIVE_INFINITY))
+    schedule(now, Math.min(dueExceptSight, visible ? resumeAt(pause) : Number.POSITIVE_INFINITY))
   }
 
   const schedule = (now: number, next: number) => {
