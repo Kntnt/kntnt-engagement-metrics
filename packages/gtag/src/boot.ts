@@ -1,4 +1,4 @@
-import type { Report } from '@kntnt/engagement-metrics'
+import { reportIn } from './report.js'
 import { gtagEvent } from './send.js'
 import { createSender } from './tool.js'
 import { warn } from './warn.js'
@@ -29,23 +29,34 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   }
   page[loaded] = true
   // The attribute is read now: document.currentScript is null once the
-  // file has run. It holds one or more G- IDs separated by spaces.
-  const ids = script?.dataset.measurementId?.split(/\s+/).filter(Boolean)
+  // file has run. It holds one or more G- IDs separated by spaces. It is
+  // read with getAttribute(), not from the dataset, which gives
+  // Object.prototype's property for a name the tag does not have, so that a
+  // prototype pollution bug elsewhere on the page could choose the IDs.
+  const ids = script?.getAttribute('data-measurement-id')?.split(/\s+/).filter(Boolean)
   const send = createSender(ids)
   let ignored = false
   const hear = (event: Event) => {
+    // Any script can dispatch these events, with any detail. Only a report
+    // is sent, one without is ignored with one warning, and nothing is
+    // thrown into the page.
     try {
-      send(gtagEvent((event as CustomEvent<Report>).detail))
-    } catch {
-      // Any script can dispatch these events. One without a report is not
-      // sent, and raises nothing in the page.
-      if (!ignored) warn(`ignored a ${event.type} event without a report`)
+      const report = reportIn(event)
+      if (report) return send(gtagEvent(report))
+      if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
       ignored = true
+    } catch {
+      // The sender catches what gtag throws, and reportIn() what a detail
+      // throws, so this only keeps anything else, such as a stack that has
+      // run out, from reaching the page.
     }
   }
   const controller = new AbortController()
-  const { signal } = controller
-  document.addEventListener('kntnt-engagement-metrics:milestone', hear, { signal })
-  document.addEventListener('kntnt-engagement-metrics:summary', hear, { signal })
+  // once: false is said, not left out: the browser reads a member that is
+  // left out from Object.prototype, where a once: true would remove each
+  // listener after its first report.
+  const options = { once: false, signal: controller.signal }
+  document.addEventListener('kntnt-engagement-metrics:milestone', hear, options)
+  document.addEventListener('kntnt-engagement-metrics:summary', hear, options)
   return () => controller.abort()
 }

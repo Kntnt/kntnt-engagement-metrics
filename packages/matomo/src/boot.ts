@@ -1,5 +1,5 @@
-import type { Report } from '@kntnt/engagement-metrics'
 import { connect } from './connect.js'
+import { reportIn } from './report.js'
 import { warn } from './warn.js'
 
 const loaded = Symbol.for('kntnt-engagement-metrics-matomo')
@@ -24,11 +24,21 @@ export function boot(): () => void {
   page[loaded] = true
   return connect((receiver) => {
     const controller = new AbortController()
+    let ignored = false
     const receive = (event: Event) => {
-      // Any script can dispatch these events. One without a report is
-      // ignored rather than allowed to throw into the page.
-      const report = (event as CustomEvent<Report | null>).detail
-      if (report?.type) receiver(report)
+      // Any script can dispatch these events, with any detail. Only a
+      // report is sent, one without is ignored with one warning, and
+      // nothing is thrown into the page.
+      try {
+        const report = reportIn(event)
+        if (report) return receiver(report)
+        if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
+        ignored = true
+      } catch {
+        // The sender catches what Matomo throws, and reportIn() what a
+        // detail throws, so this only keeps anything else, such as a stack
+        // that has run out, from reaching the page.
+      }
     }
     for (const type of types) {
       // once: false is said, not left out: the browser reads a member that

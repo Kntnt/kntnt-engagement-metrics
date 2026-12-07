@@ -101,6 +101,7 @@ Only what needs a DOM but no layout:
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
+- the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share above 100, or a getter that throws, and throw nothing into the page;
 
 ## End-to-end tests (Playwright)
 
