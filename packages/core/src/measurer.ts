@@ -257,7 +257,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   /**
    * Listens for each of `types` on `target` while the page view runs. Every
    * listener is passive and tied to the page view's signal, so that stop()
-   * removes it with the rest.
+   * removes it with the rest. once: false is said, not left out, because the
+   * browser reads a member that is left out from Object.prototype.
    *
    * @param target - The window or the document.
    * @param types - The types of the events.
@@ -265,7 +266,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const listen = (target: EventTarget, types: string[], handler: () => void) => {
     for (const type of types) {
-      target.addEventListener(type, handler, { passive: true, signal: controller?.signal })
+      target.addEventListener(type, handler, {
+        passive: true,
+        once: false,
+        signal: controller?.signal,
+      })
     }
   }
 

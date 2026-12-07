@@ -153,6 +153,25 @@ describe('registerMatomo', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('sends what waits at a later hide also with a once on Object.prototype', () => {
+    // A once there, which the browser reads for a listener whose options
+    // leave it out, would remove the listener after the first hide.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    try {
+      const { measurer, emit } = fakeMeasurer()
+      register(measurer)
+      emit(readTime(10))
+      setVisibility('hidden')
+      setVisibility('visible')
+      matomoReady()
+      setVisibility('hidden')
+    } finally {
+      delete prototype.once
+    }
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
+  })
+
   it('sends what waits when the page is hidden, once Matomo is ready', () => {
     const { measurer, emit } = fakeMeasurer()
     register(measurer)

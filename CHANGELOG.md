@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The warnings for a `root` that matches nothing and for an unknown overlay mode name the setting without quoting its value, which could print lines of its own in the console.
 - A receiver of reports, Matomo or `gtag` that throws something that cannot be turned into a string, such as a Symbol, is caught as other errors are, and the warning shows what it threw. The warning itself threw into the page, and the reports for the receivers after it, the DOM events and the reports waiting for Matomo were lost.
 - The core's script-tag file is ASCII only, so it parses on a page in a legacy encoding, such as windows-1252 or Shift_JIS, when it is served without a charset. It failed with a `SyntaxError`, and nothing was measured.
+- The core and the overlay take their settings only from their own script tag's attributes and from the fields of the object they are given, never from names added to `Object.prototype` by another script on the page. A value there that is not a string no longer makes the core's script-tag file throw.
+- The listeners of the core, the Matomo add-on and the overlay say `once: false`, so that a `once` added to `Object.prototype` no longer removes them after their first event.
 
 ## [2.0.0] – 2026-12-04
 

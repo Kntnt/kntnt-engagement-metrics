@@ -450,6 +450,30 @@ describe('reports', () => {
     measurer.stop()
   })
 
+  it('sends a summary on each hide also with a once on Object.prototype', () => {
+    // The browser reads the members of a listener's options through the
+    // prototype chain, and a once there would remove every listener after
+    // its first event.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    let measurer: Measurer | undefined
+    try {
+      measurer = measuring()
+      at(3.5)
+      setVisibility('hidden')
+      setVisibility('visible')
+      at(6)
+      setVisibility('hidden')
+    } finally {
+      delete prototype.once
+    }
+    measurer?.stop()
+    expect(reports.filter((report) => report.startsWith('summary'))).toEqual([
+      'summary 3',
+      'summary 3',
+    ])
+  })
+
   it('sends a summary on pagehide, and none for the hide that follows it', () => {
     const measurer = measuring()
     at(3.5)
@@ -741,6 +765,26 @@ describe('presence', () => {
     expect(measurer.inspect().stoppedBy).toBe('zone-empty')
     expect(sorted(types(removed))).toEqual(sorted(activity))
     measurer.stop()
+  })
+
+  it('follows each blur, focus and activity also with a once on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    const states: (string | null)[] = []
+    const measurer = createMeasurer()
+    try {
+      measurer.start()
+      for (const event of ['blur', 'focus', 'blur', 'focus', 'blur']) {
+        window.dispatchEvent(new Event(event))
+        states.push(measurer.inspect().stoppedBy)
+      }
+      document.dispatchEvent(new Event('pointermove'))
+      states.push(measurer.inspect().stoppedBy)
+    } finally {
+      delete prototype.once
+    }
+    measurer.stop()
+    expect(states).toEqual(['absent', 'zone-empty', 'absent', 'zone-empty', 'absent', 'zone-empty'])
   })
 
   it('starts absent in a window without focus, until the visitor uses the page', () => {
