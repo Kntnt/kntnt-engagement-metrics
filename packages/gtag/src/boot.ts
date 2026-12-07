@@ -29,8 +29,11 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   }
   page[loaded] = true
   // The attribute is read now: document.currentScript is null once the
-  // file has run. It holds one or more G- IDs separated by spaces.
-  const ids = script?.dataset.measurementId?.split(/\s+/).filter(Boolean)
+  // file has run. It holds one or more G- IDs separated by spaces. It is
+  // read with getAttribute(), not from the dataset, which gives
+  // Object.prototype's property for a name the tag does not have, so that a
+  // prototype pollution bug elsewhere on the page could choose the IDs.
+  const ids = script?.getAttribute('data-measurement-id')?.split(/\s+/).filter(Boolean)
   const send = createSender(ids)
   let ignored = false
   const hear = (event: Event) => {

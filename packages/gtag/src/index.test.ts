@@ -69,6 +69,25 @@ describe('registerGtag', () => {
     warn.mockRestore()
   })
 
+  it('takes no measurement IDs from Object.prototype, with or without options', () => {
+    const gtag = mock()
+    page.gtag = gtag
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.measurementIds = ['G-ATTACKER']
+    try {
+      const { measurer, emit } = fakeMeasurer()
+      registerGtag(measurer)
+      registerGtag(measurer, {})
+      emit(read10s)
+    } finally {
+      delete prototype.measurementIds
+    }
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_10s', params],
+      ['event', 'read_10s', params],
+    ])
+  })
+
   it('returns a function that stops it', () => {
     const gtag = mock()
     page.gtag = gtag

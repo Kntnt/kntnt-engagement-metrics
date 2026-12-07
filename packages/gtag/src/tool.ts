@@ -20,6 +20,17 @@ interface Page {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
+/**
+ * The property `key` of `value`, if it is the object's own. Every global and
+ * every step into Google's state is read so. `window` and every object
+ * inherit from Object.prototype what they lack, and a prototype pollution
+ * bug elsewhere on the page can put plain values there, from a URL or from
+ * JSON: Google's globals where its tag has not set them, or a step inside
+ * them, either of which would choose where the events go.
+ */
+const own = (value: unknown, key: string): unknown =>
+  isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined
+
 /** Whether `value` is an array that can be pushed to, as a data layer is. */
 const isLayer = (value: unknown): value is unknown[] =>
   Array.isArray(value) && typeof value.push === 'function'
@@ -31,11 +42,11 @@ const isLayer = (value: unknown): value is unknown[] =>
  * `google_tag_manager`, beside the containers.
  */
 function layerName(page: Page): string {
-  const manager = page.google_tag_manager
+  const manager = own(page, 'google_tag_manager')
   if (!isObject(manager)) return 'dataLayer'
   const names = Object.keys(manager).filter((key) => {
     const state = manager[key]
-    return isObject(state) && 'subscribers' in state
+    return isObject(state) && Object.hasOwn(state, 'subscribers')
   })
   return names.length === 1 && names[0] ? names[0] : 'dataLayer'
 }
@@ -47,8 +58,9 @@ function layerName(page: Page): string {
 function gtagOf(page: Page): Gtag | undefined {
   // The page's own gtag first, because a plugin may have replaced it, as
   // MonsterInsights does with a no-op for visitors it excludes.
-  if (typeof page.gtag === 'function') return page.gtag as Gtag
-  const layer = page[layerName(page)]
+  const gtag = own(page, 'gtag')
+  if (typeof gtag === 'function') return gtag as Gtag
+  const layer = own(page, layerName(page))
   if (!isLayer(layer)) return undefined
   // An arguments object, not an array: gtag.js reads only the former as a
   // command, which is why Google's snippet pushes `arguments`.
@@ -68,17 +80,16 @@ const isMeasurementId = (id: unknown): id is string => typeof id === 'string' &&
  * ID it has loaded under that ID in `google_tag_manager`.
  */
 function loadedIds(page: Page): string[] {
-  const registry = isObject(page.google_tag_data) && page.google_tag_data.tidr
+  const containers = own(own(own(page, 'google_tag_data'), 'tidr'), 'container')
   const ids: string[] = []
-  if (isObject(registry) && isObject(registry.container)) {
-    for (const container of Object.values(registry.container)) {
-      const destinations = isObject(container) && container.destinations
+  if (isObject(containers)) {
+    for (const container of Object.values(containers)) {
+      const destinations = own(container, 'destinations')
       if (Array.isArray(destinations)) ids.push(...destinations.filter(isMeasurementId))
     }
   }
-  if (isObject(page.google_tag_manager)) {
-    ids.push(...Object.keys(page.google_tag_manager).filter(isMeasurementId))
-  }
+  const manager = own(page, 'google_tag_manager')
+  if (isObject(manager)) ids.push(...Object.keys(manager).filter(isMeasurementId))
   return [...new Set(ids)]
 }
 

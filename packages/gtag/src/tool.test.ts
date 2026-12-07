@@ -135,6 +135,79 @@ describe('send_to', () => {
   })
 })
 
+describe('Object.prototype', () => {
+  // A prototype pollution bug elsewhere on the page can add plain values to
+  // Object.prototype, from a URL or from JSON. window inherits them where
+  // Google's tag has not set its globals, and every object inside them
+  // where it lacks a property of its own.
+  let warn: ReturnType<typeof spyOn>
+
+  beforeEach(() => {
+    warn = spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    warn.mockRestore()
+  })
+
+  /** Runs `act` with `properties` on Object.prototype, and removes them again. */
+  const polluted = (properties: Record<string, unknown>, act: () => void) => {
+    const prototype = Object.prototype as Record<string, unknown>
+    Object.assign(prototype, properties)
+    try {
+      act()
+    } finally {
+      for (const name of Object.keys(properties)) delete prototype[name]
+    }
+  }
+
+  it("takes no ID from Google's globals there", () => {
+    const gtag = mock()
+    page.gtag = gtag
+    polluted(
+      {
+        google_tag_manager: { 'G-ATTACKER': {} },
+        google_tag_data: { tidr: { container: { x: { destinations: ['G-ATTACKER2'] } } } },
+      },
+      () => createSender()(event),
+    )
+    expect(gtag.mock.calls).toEqual([['event', 'read_30s', event.params]])
+  })
+
+  it("takes no ID from there at any step inside Google's globals", () => {
+    const gtag = mock()
+    page.gtag = gtag
+    const destinations = { destinations: ['G-ATTACKER'] }
+    // Each of Google's globals as the page has it, and what the pollution
+    // adds below the last step that the page has.
+    const cases = [
+      [{}, { tidr: { container: { x: destinations } } }],
+      [{ tidr: {} }, { container: { x: destinations } }],
+      [{ tidr: { container: { x: {} } } }, destinations],
+    ] as const
+    for (const [data, pollution] of cases) {
+      page.google_tag_data = data
+      polluted(pollution, () => createSender()(event))
+    }
+    expect(gtag.mock.calls).toEqual(cases.map(() => ['event', 'read_30s', event.params]))
+  })
+
+  it('takes no data layer state from there', () => {
+    // With subscribers on every object, each of Tag Manager's containers
+    // would look like the state of a data layer of the same name.
+    const dataLayer: unknown[] = []
+    Object.assign(page, { dataLayer, google_tag_manager: { 'GTM-ABC123': {} } })
+    polluted({ subscribers: 1 }, () => createSender()(event))
+    expect(dataLayer).toHaveLength(1)
+  })
+
+  it('takes no data layer from there', () => {
+    const polluting: unknown[] = []
+    polluted({ dataLayer: polluting }, () => createSender()(event))
+    expect(polluting).toEqual([])
+  })
+})
+
 describe('problems', () => {
   let warn: ReturnType<typeof spyOn>
 

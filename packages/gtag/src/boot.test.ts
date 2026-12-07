@@ -89,6 +89,20 @@ describe('boot', () => {
     expect(gtag).toHaveBeenCalledTimes(1)
   })
 
+  it('takes no measurement ID from Object.prototype, where the tag has none', () => {
+    // A dataset gives the prototype's property for a name the tag does not
+    // have, as a prototype pollution bug elsewhere on the page can set it.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.measurementId = 'G-ATTACKER'
+    try {
+      run(script())
+      dispatch({ type: 'milestone', metric: 'readingTime', value: 30, metrics })
+    } finally {
+      delete prototype.measurementId
+    }
+    expect(gtag.mock.calls).toEqual([['event', 'read_30s', params]])
+  })
+
   it('raises nothing in the page for an event that carries no report', () => {
     const errors: unknown[] = []
     const caught = (event: ErrorEvent) => errors.push(event.error)

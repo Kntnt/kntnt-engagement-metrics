@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
 - During a fast scroll, the core checks for covered text once, when the fast scroll is released, instead of at the end of every scroll during it. A script that scrolls step by step ends a scroll at every step, and each was a check of its own. What the core measures and reports is unchanged, because no text is credited during a fast scroll.
 
+### Security
+
+- The GA4 add-on takes the measurement IDs it sends to only from its own script tag's `data-measurement-id`, from the `measurementIds` it is given, and from the globals that Google's tag sets on the page, never from properties that every object inherits from `Object.prototype`.
+
 ## [2.0.0] – 2026-12-04
 
 2.0.0 is a rewrite from scratch. Its numbers cannot be compared with those of 1.x, and 1.x is no longer maintained. The README has a guide to migrating from 1.x.
