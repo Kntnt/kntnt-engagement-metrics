@@ -56,7 +56,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - each milestone once per page view;
   - a summary is due only from 1 whole second, and `addedReadingTime` adds up to `floor(readingTime)` over any number of hides;
   - `reset()` re-arms everything;
-  - a throwing receiver neither stops the others nor the DOM event.
+  - a throwing receiver neither stops the others nor the DOM event;
+  - each report reaches each receiver registered when it is emitted once, also one that subscribes again during it; a receiver subscribed during a report gets the next one, and one unsubscribed during it is skipped.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **`sight`:**
   - a box is in sight when more than half of its width shows inside the window and the boxes around it that clip it sideways, or when it is wider than its space and fills more than half of it, or when it has no width;

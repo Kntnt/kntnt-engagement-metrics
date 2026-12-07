@@ -74,7 +74,10 @@ interface Measurer {
   /**
    * Registers a receiver for reports. Returns a function that unregisters
    * it. A receiver that throws affects neither other receivers nor the
-   * measurement; the error is logged once with console.warn.
+   * measurement; the error is logged once with console.warn. Each report
+   * goes once to each receiver registered when it is emitted: one that
+   * subscribes during a report gets the next, and one unregistered during
+   * a report is skipped.
    */
   subscribe(receiver: (report: Report) => void): () => void
 

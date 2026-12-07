@@ -252,7 +252,7 @@ The ratio can therefore fall when text opens, as scroll depth can, and by as muc
 
 ## Reporting
 
-Reports are emitted to `subscribe()` receivers, each in its own `try`/`catch` that logs one `console.warn` per receiver, and then as DOM events (`docs/api-contracts.md`).
+Reports are emitted to `subscribe()` receivers, each in its own `try`/`catch` that logs one `console.warn` per receiver, and then as DOM events (`docs/api-contracts.md`). Each report goes once to each receiver registered when it is emitted. A receiver that subscribes during a report, or unsubscribes and subscribes again, gets the next one, so that a receiver that renews itself on every report cannot get the same report without end and hold the page. One unsubscribed during a report is skipped.
 
 ### The reporting threshold
 
