@@ -71,8 +71,12 @@ button {
  * measurer.start()
  */
 export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}): Overlay {
-  const mode = modeOf(options.mode)
-  const hotkey = options.hotkey || 'KeyD'
+  // Only the options' own values: a plain object inherits from
+  // Object.prototype, where a script could have put a mode or a hotkey.
+  const own = <K extends keyof OverlayOptions>(key: K) =>
+    Object.hasOwn(options, key) ? options[key] : undefined
+  const mode = modeOf(own('mode'))
+  const hotkey = own('hotkey') || 'KeyD'
   const controller = new AbortController()
   const host = document.createElement(tag)
   // Closed, so that the page's scripts cannot reach into the overlay, and
@@ -87,7 +91,10 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
     adopt(root, style + inspectStyle)
     root.append(...live.nodes)
   }
-  // Hiding keeps the overlay's state, so a running check goes on.
+  // Hiding keeps the overlay's state, so a running check goes on. once:
+  // false is said, not left out: the browser reads a member that is left out
+  // from Object.prototype, where a once: true would remove the listener after
+  // the first key pressed.
   document.addEventListener(
     'keydown',
     (event) => {
@@ -98,7 +105,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
       if (host.hidden) live?.close()
       else live?.open()
     },
-    { signal: controller.signal },
+    { once: false, signal: controller.signal },
   )
   ;(document.body ?? document.documentElement).append(host)
   // Opened once in the page, where the layer can find its place.
@@ -114,10 +121,12 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
 
 /**
  * The mode to show. It often comes from a `data-mode` attribute, so a value
- * that is not a mode warns and gets the default instead of throwing.
+ * that is not a mode warns and gets the default instead of throwing. The
+ * warning does not quote the value, which could otherwise print lines of
+ * its own in the console, under the library's name.
  */
 function modeOf(mode: string | undefined): 'inspect' | 'check' {
   if (mode === undefined || mode === 'inspect' || mode === 'check') return mode ?? 'inspect'
-  warn(`unknown mode "${mode}"; using "inspect"`)
+  warn('unknown mode; using "inspect"')
   return 'inspect'
 }

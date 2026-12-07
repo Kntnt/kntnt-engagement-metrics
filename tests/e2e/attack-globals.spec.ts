@@ -25,7 +25,7 @@ interface Hostile {
   readonly overflows?: boolean
   /** The setup starts a new page view at each report, whose reading time starts from 0. */
   readonly restarts?: boolean
-  /** The finding a failing test shows. */
+  /** The finding the setup showed before it was fixed, which names its test. */
   readonly finding?: string
 }
 
@@ -38,12 +38,12 @@ const forged = {
 }
 
 /**
- * The setups. One shows a finding:
+ * The setups. One showed a finding, now fixed:
  *
- * - **A-10:** the Matomo add-on catches what `_paq.push()` throws, but then
- *   quotes it in its warning as `${error}` (push() in
+ * - **A-10:** the Matomo add-on caught what `_paq.push()` throws, but then
+ *   quoted it in its warning as `${error}` (push() in
  *   packages/matomo/src/tool.ts). A symbol cannot be turned into a string,
- *   and an object's own toString() may throw, so the warning throws, out of
+ *   and an object's own toString() may throw, so the warning threw, out of
  *   the catch, through the add-on's listener and into the page, against
  *   the promise that a throwing tracker is caught (docs/api-contracts.md,
  *   *Matomo add-on*). The GA4 add-on quotes the same way, but its
@@ -322,15 +322,14 @@ for (const { name, tool, globals, overflows, restarts, finding } of hostiles) {
 }
 
 // A-10 in the core: a receiver registered with subscribe() that throws is
-// caught, but the core quotes what it threw in its warning as `${error}`
-// (createEmitter() in packages/core/src/reporting.ts). A symbol makes the
-// warning throw, out of the catch: the report's DOM event is never
-// dispatched, the milestones after it in the same settle are lost, and the
-// error reaches the page, against the promise that a receiver that throws
+// caught, but the core quoted what it threw in its warning as `${error}`
+// (createEmitter() in packages/core/src/reporting.ts). A symbol made the
+// warning throw, out of the catch: the report's DOM event was never
+// dispatched, the milestones after it in the same settle were lost, and the
+// error reached the page, against the promise that a receiver that throws
 // affects neither other receivers nor the measurement
 // (docs/api-contracts.md, *Measurer*, subscribe()).
 test('A-10: a receiver that throws a symbol affects nothing else', async ({ page }) => {
-  test.fail(true, 'A-10: the core throws into the page')
   const trouble = await openAttacked(page)
   await page.evaluate(() => {
     const { measurer } = (
@@ -343,9 +342,12 @@ test('A-10: a receiver that throws a symbol affects nothing else', async ({ page
     })
   })
   await readThrough(page)
-  // The add-ons' script-tag files take the reports from the DOM events.
+  // The add-ons' script-tag files take the reports from the DOM events. The
+  // threshold's settle emits `read 10s` and `scroll 25%`, which the warning
+  // lost, and the scroll to the end `scroll 100%`. The article's last screen
+  // holds about 10 s of text, so `read 30s` is never reached.
   const sent = (await matomoEvents(page)).map((command) => String(command[2]))
-  expect(sent).toEqual(expect.arrayContaining(['read 10s', 'read 30s', 'scroll 100%']))
+  expect(sent).toEqual(expect.arrayContaining(['read 10s', 'scroll 25%', 'scroll 100%']))
   expect(trouble.errors).toEqual([])
   expect(libraryWarnings(trouble.warnings).length).toBe(1)
 })

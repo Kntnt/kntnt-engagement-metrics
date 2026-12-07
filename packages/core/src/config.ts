@@ -69,6 +69,16 @@ const isZone = (value: unknown): boolean => {
   )
 }
 
+/**
+ * An object's own value for `key`, never one it inherits. A plain object and
+ * a script tag's dataset both inherit from Object.prototype, where a script,
+ * or a bug in a parser on the page, may have put a setting's name.
+ */
+const own = (object: object | null | undefined, key: string): unknown =>
+  object != null && Object.hasOwn(object, key)
+    ? (object as Record<string, unknown>)[key]
+    : undefined
+
 const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   root: (value) => value === null || isSelector(value),
   text: isSelector,
@@ -103,7 +113,7 @@ const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
 export function resolveConfig(input: Partial<Config> | undefined, base = defaults): Config {
   const config: Record<string, unknown> = { ...base }
   for (const key of Object.keys(checks) as (keyof Config)[]) {
-    const value: unknown = input?.[key]
+    const value = own(input, key)
     if (value === undefined) continue
     if (!checks[key](value)) {
       warn(`invalid ${key}; keeping ${JSON.stringify(base[key])}`)
@@ -130,14 +140,19 @@ export function resolveConfig(input: Partial<Config> | undefined, base = default
 export function parseDataset(dataset: DOMStringMap): { config: Partial<Config>; manual: boolean } {
   const config: Record<string, unknown> = {}
   for (const key of Object.keys(defaults) as (keyof Config)[]) {
-    const value = dataset[key]
+    const value = own(dataset, key)
     if (value !== undefined) config[key] = parseValue(defaults[key], value)
   }
-  return { config, manual: dataset.start === 'manual' }
+  return { config, manual: own(dataset, 'start') === 'manual' }
 }
 
-/** An attribute's value, in the type of the setting's default. */
-function parseValue(base: Config[keyof Config], value: string): unknown {
+/**
+ * An attribute's value, in the type of the setting's default. A value that is
+ * not a string, which no attribute gives, is left for resolveConfig() to
+ * validate, rather than split, which would throw.
+ */
+function parseValue(base: Config[keyof Config], value: unknown): unknown {
+  if (typeof value !== 'string') return value
   if (typeof base === 'number') return Number(value)
   // Milestones and the reading zone are numbers separated by spaces. An
   // empty list is no milestones, and no reading zone.

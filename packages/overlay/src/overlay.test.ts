@@ -447,8 +447,37 @@ describe('options', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'chek' as 'check' }).destroy
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0]?.[0])).toContain('"chek"')
+    expect(String(warn.mock.calls[0]?.[0])).toContain('mode')
     expect(buttons()).not.toContain('Start')
+    warn.mockRestore()
+  })
+
+  it('takes no mode and no hotkey from Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    Object.assign(prototype, { mode: 'check', hotkey: 'KeyX' })
+    let shown: (string | null)[] = []
+    let hidden: boolean | undefined
+    try {
+      destroy = registerOverlay(fakeMeasurer().measurer).destroy
+      shown = buttons()
+      key('KeyD')
+      hidden = document.querySelector<HTMLElement>(tag)?.hidden
+    } finally {
+      delete prototype.mode
+      delete prototype.hotkey
+    }
+    expect(shown).not.toContain('Start')
+    expect(hidden).toBe(true)
+  })
+
+  it('names the mode in that warning without quoting its value', () => {
+    // A data-mode attribute may come from a CMS setting, whose value could
+    // otherwise print lines of its own in the console.
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const mode = 'x\n\nYour session has expired.\n\n' as 'check'
+    destroy = registerOverlay(fakeMeasurer().measurer, { mode }).destroy
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/session|\n/)
     warn.mockRestore()
   })
 })
@@ -488,6 +517,26 @@ describe('the hotkey', () => {
     expect(host()?.hidden).toBe(false)
     expect(key('KeyK')).toBe(true)
     expect(host()?.hidden).toBe(true)
+  })
+
+  it('hides and shows the overlay again and again also with a once on Object.prototype', () => {
+    // The browser reads the members of a listener's options through the
+    // prototype chain, and a once there would remove the listener after the
+    // first key pressed.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    const states: (boolean | undefined)[] = []
+    try {
+      destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'check' }).destroy
+      key('ShiftLeft')
+      for (let press = 0; press < 4; press++) {
+        key('KeyD')
+        states.push(host()?.hidden)
+      }
+    } finally {
+      delete prototype.once
+    }
+    expect(states).toEqual([true, false, true, false])
   })
 
   it('stops working when the overlay is destroyed', () => {

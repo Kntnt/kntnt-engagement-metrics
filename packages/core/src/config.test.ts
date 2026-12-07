@@ -332,4 +332,40 @@ describe('parseDataset', () => {
     expect(parseDataset(dataset('data-start="auto"')).manual).toBe(false)
     expect(parseDataset(dataset('')).manual).toBe(false)
   })
+
+  it('reads only the attributes the tag has, not names on Object.prototype', () => {
+    // For a name the tag does not have, the dataset gives the property of
+    // its prototype chain, which ends in Object.prototype.
+    const prototype = Object.prototype as Record<string, unknown>
+    Object.assign(prototype, { readingSpeed: '7', start: 'manual', exclude: 'p' })
+    let result: ReturnType<typeof parseDataset> | undefined
+    try {
+      result = parseDataset(dataset('data-scroll-speed="300"'))
+    } finally {
+      for (const name of ['readingSpeed', 'start', 'exclude']) delete prototype[name]
+    }
+    expect(result).toEqual({ config: { scrollSpeed: 300 }, manual: false })
+  })
+
+  it('turns a value that is not a string into a warning, not an error', () => {
+    // A real attribute is always a string, but a dataset can be any object.
+    const odd = { readingZone: [0, 2], readingTimeMilestones: 30 } as unknown as DOMStringMap
+    expect(() => resolveConfig(parseDataset(odd).config)).not.toThrow()
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('resolveConfig and Object.prototype', () => {
+  it('takes only the fields given, not names on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.scrollSpeed = 1
+    let config: Config | undefined
+    try {
+      config = resolveConfig({ readingSpeed: 900 })
+    } finally {
+      delete prototype.scrollSpeed
+    }
+    expect(config?.scrollSpeed).toBe(defaults.scrollSpeed)
+    expect(config?.readingSpeed).toBe(900)
+  })
 })

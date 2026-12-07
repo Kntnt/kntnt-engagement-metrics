@@ -450,6 +450,30 @@ describe('reports', () => {
     measurer.stop()
   })
 
+  it('sends a summary on each hide also with a once on Object.prototype', () => {
+    // The browser reads the members of a listener's options through the
+    // prototype chain, and a once there would remove every listener after
+    // its first event.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    let measurer: Measurer | undefined
+    try {
+      measurer = measuring()
+      at(3.5)
+      setVisibility('hidden')
+      setVisibility('visible')
+      at(6)
+      setVisibility('hidden')
+    } finally {
+      delete prototype.once
+    }
+    measurer?.stop()
+    expect(reports.filter((report) => report.startsWith('summary'))).toEqual([
+      'summary 3',
+      'summary 3',
+    ])
+  })
+
   it('sends a summary on pagehide, and none for the hide that follows it', () => {
     const measurer = measuring()
     at(3.5)
@@ -743,6 +767,26 @@ describe('presence', () => {
     measurer.stop()
   })
 
+  it('follows each blur, focus and activity also with a once on Object.prototype', () => {
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    const states: (string | null)[] = []
+    const measurer = createMeasurer()
+    try {
+      measurer.start()
+      for (const event of ['blur', 'focus', 'blur', 'focus', 'blur']) {
+        window.dispatchEvent(new Event(event))
+        states.push(measurer.inspect().stoppedBy)
+      }
+      document.dispatchEvent(new Event('pointermove'))
+      states.push(measurer.inspect().stoppedBy)
+    } finally {
+      delete prototype.once
+    }
+    measurer.stop()
+    expect(states).toEqual(['absent', 'zone-empty', 'absent', 'zone-empty', 'absent', 'zone-empty'])
+  })
+
   it('starts absent in a window without focus, until the visitor uses the page', () => {
     focus.mockReturnValue(false)
     const measurer = createMeasurer()
@@ -880,6 +924,27 @@ describe('covered text', () => {
     expect(measurer.inspect().covered).toEqual([])
     time.now = 11_000
     expect(credited(measurer)).toEqual([[[0, 0.4]], [[0, 1]]])
+    measurer.stop()
+  })
+
+  it('sets the timer no further ahead than a browser can, and reaches a far check in steps', () => {
+    // A browser takes the delay as a 32-bit integer, and fires a longer one,
+    // which wraps around, at once: the timer would find nothing due and be
+    // set again, without end.
+    const longest = 2 ** 31 - 1
+    const measurer = createMeasurer({ readingSpeed: 60, coverageInterval: 3e9 })
+    measurer.start()
+    // The body runs out at 8 s, and the covered title is all that is left.
+    runUntil(8000)
+    expect(measurer.inspect().stoppedBy).toBe('zone-empty')
+    expect(time.delay).toBe(longest)
+    hit.mockClear()
+    // Fired when due, it checks nothing yet, and waits for the rest.
+    runUntil(8000 + longest)
+    expect(hit).not.toHaveBeenCalled()
+    expect(time.delay).toBe(3e9 - 8000 - longest)
+    runUntil(3e9)
+    expect(hit).toHaveBeenCalled()
     measurer.stop()
   })
 

@@ -26,7 +26,10 @@ export interface Presence {
  * @returns The presence, which follows the visitor from now on.
  */
 export function watchPresence(signal: AbortSignal, changed: () => void): Presence {
-  const options = { passive: true, signal }
+  // once: false is said, not left out: the browser reads a member that is
+  // left out from Object.prototype, where a once: true would remove each
+  // listener after its first event.
+  const options = { passive: true, once: false, signal }
   const presence = {
     present: true,
     use() {

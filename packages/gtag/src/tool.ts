@@ -104,8 +104,8 @@ function loadedIds(page: Page): string[] {
  */
 export function createSender(measurementIds: readonly string[] = []): (event: GtagEvent) => void {
   const warned = new Set<string>()
-  const once = (problem: string) => {
-    if (!warned.has(problem)) warn(problem)
+  const once = (problem: string, ...details: unknown[]) => {
+    if (!warned.has(problem)) warn(problem, ...details)
     warned.add(problem)
   }
   // Checked, because a call from plain JavaScript may pass one ID as a
@@ -134,7 +134,9 @@ export function createSender(measurementIds: readonly string[] = []): (event: Gt
       const params = ids.length > 0 ? { ...event.params, send_to: ids } : event.params
       gtag('event', event.name, params)
     } catch (error) {
-      once(`sending to GA4 failed: ${error}`)
+      // Logged as it is: quoting something that is not a string, such as a
+      // Symbol, would throw here, into the page.
+      once('sending to GA4 failed:', error)
     }
   }
 }

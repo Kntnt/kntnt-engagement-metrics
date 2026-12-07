@@ -84,6 +84,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a script tag is a CDN tag when its `src` names another host than the site's, also without `integrity`, and an HTML parser reads it as a browser does, in capitals and with any quotes;
   - a CDN tag loads an exact version from unpkg or jsDelivr, with `crossorigin="anonymous"` and one well-formed SHA-384 hash, which a placeholder such as `sha384-…` is not: Chromium runs a script with a hash it cannot parse as if it had none;
   - a file has the same hash on both CDNs, and no other file has it. The test cannot hash the released files, because the build changes after the release that the README pins.
+- **The built files** (`tests/build/ascii.test.ts`): each package's script-tag file and ESM entry, built as its build script builds them, hold ASCII only, so that a file served without a charset parses on a page in any encoding.
 
 ## Component tests (jsdom)
 

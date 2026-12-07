@@ -29,8 +29,13 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   }
   page[loaded] = true
   // The attributes are read now: document.currentScript is null once the
-  // file has run.
-  const { mode, hotkey } = script?.dataset ?? {}
+  // file has run. Only the tag's own: for a name the tag does not have, the
+  // dataset gives the property of its prototype chain, which ends in
+  // Object.prototype.
+  const dataset = script?.dataset ?? {}
+  const [mode, hotkey] = ['mode', 'hotkey'].map((key) =>
+    Object.hasOwn(dataset, key) ? dataset[key] : undefined,
+  )
   const controller = new AbortController()
   let overlay: Overlay | undefined
   const attach = () => {

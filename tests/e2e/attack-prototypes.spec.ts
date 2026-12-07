@@ -94,13 +94,12 @@ test.describe('settings added to Object.prototype', () => {
     expect(trouble.errors).toEqual([])
   })
 
-  // A-7: the core takes its settings from Object.prototype. parseDataset()
-  // in packages/core/src/config.ts reads `dataset[key]` for every setting
-  // and `dataset.start`, and resolveConfig() reads `input?.[key]` of a plain
-  // object, so a polluted `start` keeps the core from starting and a
-  // polluted `readingSpeed` replaces the default.
+  // A-7: the core took its settings from Object.prototype. parseDataset()
+  // in packages/core/src/config.ts read `dataset[key]` for every setting
+  // and `dataset.start`, and resolveConfig() read `input?.[key]` of a plain
+  // object, so a polluted `start` kept the core from starting and a
+  // polluted `readingSpeed` replaced the default.
   test('A-7: the core takes no settings from the prototype', async ({ page }) => {
-    test.fail(true, 'A-7: polluted settings reach the core')
     await pollute(page, { readingSpeed: '7', start: 'manual' })
     await openAttacked(page)
     expect((await config(page)).readingSpeed).toBe(1100)
@@ -108,11 +107,10 @@ test.describe('settings added to Object.prototype', () => {
     expect(await core(page)).toMatchObject({ running: true })
   })
 
-  // A-8: the overlay takes its mode and hotkey from Object.prototype: boot()
-  // in packages/overlay/src/boot.ts reads them from the tag's dataset. The
+  // A-8: the overlay took its mode and hotkey from Object.prototype: boot()
+  // in packages/overlay/src/boot.ts read them from the tag's dataset. The
   // overlay is never to run in production (docs/security.md, *Overlay*).
   test('A-8: the overlay takes no mode from the prototype', async ({ page }) => {
-    test.fail(true, 'A-8: a polluted mode reaches the overlay')
     await pollute(page, { mode: 'check' })
     await recordShadowRoots(page)
     await openAttacked(page)
@@ -180,17 +178,18 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
     await expectVisitCounted(page, await openAttacked(page))
   })
 
-  // A-9: every listener of all four files takes `once` from Object.prototype.
-  // They pass options objects without it: `{ passive: true, signal }` in
+  // A-9: every listener of all four files took `once` from Object.prototype.
+  // They passed options objects without it: `{ passive: true, signal }` in
   // listen() in packages/core/src/measurer.ts and in presence.ts, and
   // `{ signal }` in the add-ons' boot.ts and connect.ts and in the overlay's
-  // overlay.ts. A polluted `once: true` removes each after its first event:
-  // the core stops following the scroll after the first scroll event, the
-  // add-ons' script-tag files send only the first milestone and the first
-  // summary, and the overlay's hotkey never works, since the first key of
-  // Ctrl+Shift+D removes its listener.
+  // overlay.ts. A polluted `once: true` removed each after its first event:
+  // the core stopped following the scroll after the first scroll event, the
+  // add-ons' script-tag files sent only the first milestone and the first
+  // summary, and the overlay's hotkey never worked, since the first key of
+  // Ctrl+Shift+D removed its listener. The core, the Matomo add-on and the
+  // overlay now say `once: false`; the GA4 add-on's boot.ts does not yet.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
-    test.fail(true, 'A-9: a polluted once removes every listener after one event')
+    test.fail(true, "A-9: a polluted once removes the GA4 add-on's listeners after one event")
     await pollute(page, { once: true })
     await expectVisitCounted(page, await openAttacked(page))
   })

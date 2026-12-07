@@ -13,8 +13,16 @@ const notLetter = /[^\p{L}\p{N}]/gu
  * punctuation. The test in letters.test.ts checks every code point in it.
  * It leaves out combining marks (U+0300–036F, U+0483–0489), joiners
  * (U+200C–200D) and everything beyond U+205E, such as emoji and Hangul jamo.
+ *
+ * Built from a string whose backslashes are escaped, so that the built files
+ * hold its ranges as ASCII escapes. A script served without a charset on a
+ * page in a legacy encoding, such as windows-1252 or Shift_JIS, fails to
+ * parse if it holds raw non-ASCII characters, and Bun's bundler may write the
+ * `\u` escapes of a literal, a regular expression's too, as raw characters.
+ * tests/build/ascii.test.ts checks the built files.
  */
-const ownClusters = /^[\0-˿Ͱ-҂Ҋ-ԯ‐-⁞]*$/
+// biome-ignore lint/complexity/useRegexLiterals: a literal's escapes may be built as raw characters.
+const ownClusters = new RegExp('^[\\0-\\u02FF\\u0370-\\u0482\\u048A-\\u052F\\u2010-\\u205E]*$')
 
 // Created on first use, so that merely importing the core in a browser
 // without Intl.Segmenter does not throw (ADR-0005).

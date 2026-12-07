@@ -147,6 +147,25 @@ describe('boot', () => {
     expect(pushed).toEqual([['trackEvent', 'Reading', 'read 30s', 'An article']])
   })
 
+  it('sends every report also with a once on Object.prototype', () => {
+    // The browser reads the members of a listener's options through the
+    // prototype chain, and a once there would remove the listener after its
+    // first event.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    try {
+      run()
+      dispatch({ type: 'milestone', metric: 'readingTime', value: 10, metrics })
+      dispatch({ type: 'milestone', metric: 'readingTime', value: 30, metrics })
+    } finally {
+      delete prototype.once
+    }
+    expect(pushed).toEqual([
+      ['trackEvent', 'Reading', 'read 10s', 'An article'],
+      ['trackEvent', 'Reading', 'read 30s', 'An article'],
+    ])
+  })
+
   it('stops listening when torn down', () => {
     const teardown = boot()
     teardown()

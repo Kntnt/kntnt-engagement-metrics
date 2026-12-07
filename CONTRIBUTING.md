@@ -42,7 +42,7 @@ bun run budget       # The size and CPU budgets
 
 The Git hooks run the fast ones for you: lint and the type check before each commit, the tests and the build before each push. CI runs them all, in the job `check`, the job `e2e` and the budget jobs, on every push to `main` and every pull request, and on any branch when started by hand. [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes the hooks and the workflows.
 
-**Secrets and security problems are looked for too.** Before each commit, the hook runs gitleaks on your staged changes and stops the commit if it finds a secret, without printing it. A hook can be skipped, and does nothing without gitleaks, so GitHub's push protection, not the hook, is the gate that cannot be skipped. In CI, the jobs `codeql`, `zizmor` and `osv-scanner` look for security problems in the code, the workflows and the dependencies. For now they only warn, and list the high and critical findings on the run.
+**Secrets and security problems are looked for too.** Before each commit, the hook runs gitleaks on your staged changes and stops the commit if it finds a secret, without printing it. A hook can be skipped, and does nothing without gitleaks. GitHub's push protection checks every push whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert, so do not rely on it alone. In CI, the jobs `codeql`, `zizmor` and `osv-scanner` look for security problems in the code, the workflows and the dependencies. For now they only warn, and list the high and critical findings on the run.
 
 **The budgets are alarms, not targets** ([ADR-0015](docs/adr/0015-budgets-are-alarms.md)).
 

@@ -28,7 +28,7 @@ This writes thin wrapper scripts into `.git/hooks/` that delegate to `lefthook.y
 The `secrets` command runs [gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes, as `gitleaks git --pre-commit --staged --redact`, so that a token or a key is caught before it is in a commit (#49). It stops the commit on any finding, and says where it is without printing the secret.
 
 - **Without gitleaks,** the hook prints one warning and lets the commit through, so that nobody is stopped from committing by a missing tool. `CONTRIBUTING.md` says how to install it. To make a missing gitleaks stop the commit instead, change the `exit 0` in `lefthook.yml`.
-- **The gate that cannot be skipped** is GitHub's push protection, a setting of the repository, which refuses a push that holds a known kind of secret. The hook runs only where it is installed, and `--no-verify` skips it.
+- **The hook runs only where it is installed,** and `--no-verify` skips it. GitHub's push protection refuses a push that holds a known kind of secret whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert. Every account's own push protection, on by default, does this for the secrets of GitHub's partners, such as GitHub's and npm's tokens. The repository's own push protection, which also covers the repository's other pushers and raises alerts, is a setting still to turn on (see *Security settings*, below).
 - **A false alarm,** such as a test's fake token, is let through with a `gitleaks:allow` comment on its line.
 
 ### Skipping hooks (escape hatch)
@@ -49,8 +49,9 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 
 ### Hardening
 
-- **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them.
+- **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them, and the dependencies in `bun.lock`, once a week, and proposes a version only once it has been out for 7 days (`.github/dependabot.yml`). Bun itself resolves no version younger than that (`minimumReleaseAge` in `bunfig.toml`).
 - **Bun is pinned in one place,** `.bun-version`, and every workflow passes it to `oven-sh/setup-bun` as `bun-version-file`.
+- **Other tools are pinned in the workflows,** where Dependabot does not update them: Node by its exact version in `release.yml`, osv-scanner's binary by its version and SHA-256 in `ci.yml`, and Scorecard's container image by its digest in `scorecard.yml`. Their actions run images named by tag, so the workflows do not use them. Change these pins by hand, as each one's comment says. `tests/workflows/pins.test.ts` fails on an image named by tag, a download without a SHA-256 check, or a Node version that is not exact.
 - **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block, with a comment on why. Only the jobs that upload findings to code scanning ask for `security-events: write`.
 - **A called workflow gets no more permissions than its caller grants,** so `release.yml`'s `ci` job grants `security-events: write` for `ci.yml`'s security jobs. Without it, the release workflow would not start. A job added to `ci.yml` that asks for a new permission needs it there too.
 
@@ -94,9 +95,9 @@ Once `budget-size` and every `budget-cpu` job are done, also when one has failed
 
 They look for security problems in the code, the workflows and the dependencies (#49). Each uploads all its findings to code scanning, under the repository's **Security** tab, and then `.github/scripts/security-findings.sh` lists the high and critical ones as annotations on the run and in the job's summary. High or critical is GitHub's measure: a security severity of 7.0 or more, which CodeQL and osv-scanner give their rules, or zizmor's own severity High.
 
-- **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
+- **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. It leaves out `legacy/`, which is outside the threat model in `docs/security.md` and neither built nor shipped, but scans the tests, which run in CI. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
 - **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.
-- **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
+- **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database, with osv-scanner's binary from its release, checked against its SHA-256. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
 
 **They only warn for now.** A finding fails no job until #51 has fixed or accepted those that #49 found. Then `SECURITY_FINDINGS: warn`, at the top of `ci.yml`, becomes `fail`, and a high or critical finding fails its job, and so stops `main` and a release. The jobs judge the findings in their SARIF files, not the alerts dismissed on GitHub, so a finding the maintainer accepts is then left out in the tool's own configuration, such as `osv-scanner.toml`, with the reason.
 
@@ -104,7 +105,7 @@ A job still fails when its tool cannot run, as when osv-scanner fails without wr
 
 ### OpenSSF Scorecard, once a week
 
-The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. Scorecard's action runs only on the default branch, so the workflow cannot be tried on another one. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
+The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. It runs Scorecard's container image by its digest, with the inputs its action would pass. Scorecard's action runs only on the default branch, so the workflow cannot be tried on another one. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
 
 ### Measuring a branch on CI
 
@@ -129,24 +130,47 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 
 1. checks that the release tag equals the version in every `package.json`;
 2. runs `check`, `e2e`, the budget jobs and the security jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
-3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
-4. attaches the four IIFE files and their SRI hashes to the release.
+3. compares each IIFE file it built with the one in npm's tarball, for each package whose version is already on npm, and fails on any difference (`.github/scripts/compare-with-npm.sh`);
+4. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
+5. attests the four IIFE files, and `SRI.txt` with their SRI hashes, with `actions/attest-build-provenance`, so that `gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics` can check where each was built;
+6. attaches them to the release.
 
-A version already on npm is skipped, so a run that failed halfway can be re-run. Running the workflow by hand (`workflow_dispatch`) is a dry run by default: it stops at `npm publish --dry-run` and attaches nothing.
+A version already on npm is skipped, so a run that failed halfway can be re-run. The files attached to the release are then still those this run built, which step 3 has found to be npm's.
+
+Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on any branch or tag. After the same checks, its `dry-run` job builds and packs the packages, stops at `npm publish --dry-run` and attaches nothing. Its token can only read the code, and it has no OIDC token. To publish for real by hand, turn the dry run off and run the workflow on the release tag. Only the `publish` job holds `id-token: write` and `contents: write`, and it runs only then and when a release is published. `tests/workflows/release.test.ts` checks which jobs each kind of run starts.
 
 **Manual setup by the maintainer on npmjs.com,** for each of the four packages, on its settings page (`https://www.npmjs.com/package/<name>/access`):
 
 1. **Once, at any time:** under **Publishing access**, choose **Require two-factor authentication and disallow tokens**, then click **Update Package Settings**. This does not affect trusted publishing.
-2. **On the day of the first release from GitHub Actions, not earlier:** under **Trusted Publisher**, choose **GitHub Actions** and enter `Kntnt`, `kntnt-engagement-metrics` and `release.yml`, with no environment. All fields are case-sensitive.
+2. **On the day of the first release from GitHub Actions, not earlier:** under **Trusted Publisher**, choose **GitHub Actions** and enter `Kntnt`, `kntnt-engagement-metrics` and `release.yml`. All fields are case-sensitive. The environment, `release`, is added once it has been set up on GitHub (below).
    - Allow `npm publish`. A trusted publisher created after 2026-09-03 allows only `npm stage publish` unless told otherwise.
    - Leave `npm dist-tag` off.
    - Publish the release within 2 days. npm lets a new trusted publisher expire if it has not published by then.
 
 npm checks none of these fields when they are saved. A mistake shows up only when the release is published, usually as `E404` or `ENEEDAUTH`. The `repository.url` in each `package.json` must match the GitHub repository exactly, as it does now.
 
+**Still to do by the maintainer: the `release` environment.** The `publish` job runs in the environment `release`, so that rules on GitHub decide which runs may publish, and npm can be told to accept only those. GitHub creates the environment, without any rules, the first time the job runs. Once this workflow is on `main`:
+
+1. **On GitHub,** under **Settings → Environments**, open `release`, or create it with **New environment**:
+   - under **Deployment protection rules**, tick **Required reviewers**, add the maintainer, and click **Save protection rules**;
+   - under **Deployment branches and tags**, choose **Selected branches and tags**, and add a rule of the type **Tag** with the pattern `v*`.
+2. **On npmjs.com,** for each of the four packages, edit the trusted publisher under **Trusted Publisher** and enter `release` as the environment.
+
+Every release then waits for the maintainer to approve the `publish` job, under **Review deployments** on the run's page, and runs it only on a tag that begins with `v`. npm accepts a token only from a job in that environment. A mistake in step 2 shows up, as above, only when the next release is published.
+
 ### Branch protection (manual setup on GitHub)
 
 Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. The security jobs only warn for now. Once #51 lets them fail, require them too.
+
+### Security settings (manual setup on GitHub)
+
+Three settings that the repository's files rely on are off, and are still to be turned on by the maintainer. All three are free for a public repository, under the repository's **Settings → Advanced Security**:
+
+- **Private vulnerability reporting.** `SECURITY.md` asks for reports through it, and without it a reporter has no private way to send one. Click **Enable** next to it.
+- **Secret scanning.** It raises an alert for a known kind of secret anywhere in the repository and its history, with the commit it came in.
+- **Push protection.** It refuses a push that holds a known kind of secret, from anyone who pushes, whether or not the pre-commit hook ran. A pusher can bypass it by giving a reason, and the bypass leaves an alert.
+
+The organisation attaches its "Legacy" configuration to the repository, which keeps secret scanning and push protection off. Enable both on the page above, or attach GitHub's recommended configuration instead, under the organisation's **Settings → Advanced Security → Configurations**.
 
 ### `--frozen-lockfile`
 

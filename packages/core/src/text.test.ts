@@ -49,6 +49,16 @@ describe('the text root', () => {
     expect(find({ root: '#missing' }).root).toBe(document.body)
     expect(warn).toHaveBeenCalledTimes(1)
   })
+
+  it('names the setting in that warning without quoting its value', () => {
+    // The value may come from a CMS setting that the person who wrote it
+    // could not otherwise put on the page, such as lines of their own.
+    page('<article><p>A</p></article>')
+    find({ root: '#missing /*\n\nYour session has expired.\n\n*/' })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/missing|session|\n/)
+    expect(warn.mock.calls.flat().join(' ')).toContain('root')
+  })
 })
 
 describe('the text', () => {
@@ -143,6 +153,43 @@ describe('the text', () => {
     // site whose whole page is a form sets config.root.
     page('<form><p id="field">Your name</p></form>')
     expect(found()).toEqual([])
+  })
+
+  it('matches config.exclude once, however much text and how many parts there are', () => {
+    // A slow selector, as with :has(), matched for each text element and
+    // each part, made the start grow with the square of the page.
+    page(
+      `<article>${'<p>Text with <b>a part</b> <span class="ad">Advert</span>.</p>'.repeat(200)}</article>`,
+    )
+    const methods = ['closest', 'matches', 'querySelector', 'querySelectorAll'] as const
+    const spies = methods.map((method) => spyOn(Element.prototype, method))
+    try {
+      expect(find({ exclude: '.ad' }).texts.map((text) => text.allLetters)).toEqual(
+        Array(200).fill(13),
+      )
+      const matched = spies.flatMap((spy) => spy.mock.calls).filter(([s]) => s === '.ad')
+      expect(matched).toHaveLength(1)
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
+  it('walks text elements without letters nested in one another once, however deep', () => {
+    // Markup without letters, such as quotes nested in a comment, was walked
+    // again for every level, which grew with the cube of the depth.
+    const walks = (depth: number) => {
+      page(
+        `<article><p>Kept</p>${'<blockquote>\n'.repeat(depth)}${'</blockquote>'.repeat(depth)}</article>`,
+      )
+      const walker = spyOn(document, 'createTreeWalker')
+      try {
+        expect(found()).toEqual([['', 4]])
+        return walker.mock.calls.length
+      } finally {
+        walker.mockRestore()
+      }
+    }
+    expect(walks(100)).toBe(walks(1))
   })
 
   it('leaves out the letters of parts that match config.exclude', () => {

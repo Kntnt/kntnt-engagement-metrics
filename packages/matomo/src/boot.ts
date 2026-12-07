@@ -41,7 +41,10 @@ export function boot(): () => void {
       }
     }
     for (const type of types) {
-      document.addEventListener(type, receive, { signal: controller.signal })
+      // once: false is said, not left out: the browser reads a member that
+      // is left out from Object.prototype, where a once: true would remove
+      // the listener after its first report.
+      document.addEventListener(type, receive, { once: false, signal: controller.signal })
     }
     return () => controller.abort()
   })
