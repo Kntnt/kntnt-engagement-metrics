@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import type { Measurer, Metrics } from '../../packages/core/src/types.js'
 import {
   addScripts,
@@ -12,6 +11,7 @@ import {
   scrollTo,
   shadowRoots,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The overlay's script-tag file in check mode, on a real page with the
 // core's (docs/api-contracts.md, *Overlay*; ADR-0014).

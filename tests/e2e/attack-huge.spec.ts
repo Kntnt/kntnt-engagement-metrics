@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { openAttacked } from './attack.js'
+import { expect, type Page, test } from './test.js'
 
 // A huge DOM (docs/security.md, *Core*, hostile page content to the main
 // thread): the core's work grows with the number of text elements, their

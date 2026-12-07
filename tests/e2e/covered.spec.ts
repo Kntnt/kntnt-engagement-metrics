@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import type { Config } from '../../packages/core/src/types.js'
 import {
   box,
@@ -10,6 +9,7 @@ import {
   seconds,
   viewport,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 const minutes = (n: number) => n * 60_000
 

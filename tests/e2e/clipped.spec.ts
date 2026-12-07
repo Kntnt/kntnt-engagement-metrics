@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   count,
   inspect,
@@ -12,6 +11,7 @@ import {
   record,
   seconds,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // Text that an element's overflow clips away is not rendered, and partly
 // clipped text counts its visible share (ADR-0016). clipped.html fits in the

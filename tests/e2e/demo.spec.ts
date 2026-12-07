@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import { recordShadowRoots, shadowRoots } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // demo.html, opened as the README says: built, then opened as a file. The
 // Pages workflow serves it with the files at the same relative paths.

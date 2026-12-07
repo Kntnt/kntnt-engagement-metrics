@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   count,
   countHitTests,
@@ -16,6 +15,7 @@ import {
   record,
   seconds,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // Text out of sight sideways, beside the window or beside a box around it
 // that clips it sideways, is not rendered until more than half of it shows,

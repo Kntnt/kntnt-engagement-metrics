@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import type { Report } from '../../packages/core/src/types.js'
 import {
   lettersIn,
@@ -13,6 +12,7 @@ import {
   setVisibility,
   viewport,
 } from './helpers.js'
+import { expect, test } from './test.js'
 
 /** The default milestones, from docs/api-contracts.md. */
 const ratioMilestones = [25, 50, 75, 90]

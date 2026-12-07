@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test'
 import type { Report } from '../../packages/core/src/types.js'
 import { addScripts, open, received, record, scrollTo, setVisibility, viewport } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The Matomo add-on's script-tag file with the core's, on a real page with
 // Matomo stubbed (docs/api-contracts.md, *Matomo add-on*; ADR-0010 and

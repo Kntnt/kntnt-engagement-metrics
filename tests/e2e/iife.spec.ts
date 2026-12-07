@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   inspect,
   lettersIn,
@@ -11,6 +10,7 @@ import {
   seconds,
   viewport,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The core's script-tag file on a real page: its data- attributes, its
 // branded namespace and its behaviour in an older browser (ADR-0005,

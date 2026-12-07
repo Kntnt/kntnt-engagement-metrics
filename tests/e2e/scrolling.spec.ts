@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { countHitTests, hitTests, inspect, metrics, open, scrollTo, viewport } from './helpers.js'
+import { expect, test } from './test.js'
 
 test('fast scroller: to the bottom in 2 s earns almost no reading time', async ({ page }) => {
   await open(page, 'article')

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { expect, type Page, test } from './test.js'
 
 // All four script-tag files on one page, in each order: none raises an error or
 // a warning, none adds a global beyond its own, and the add-ons get the

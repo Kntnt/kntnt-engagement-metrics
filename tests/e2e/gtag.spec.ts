@@ -1,7 +1,7 @@
-import { expect, type Page, test } from '@playwright/test'
 import type { Report } from '../../packages/core/src/types.js'
 import { type Ga4Event, ga4Events, loadedIds, stubGa4 } from './ga4.js'
 import { addScripts, open, received, record, setVisibility } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The GA4 add-on's script-tag file on a real page with the core's, and GA4
 // stubbed in each way it can be installed (docs/api-contracts.md, *GA4

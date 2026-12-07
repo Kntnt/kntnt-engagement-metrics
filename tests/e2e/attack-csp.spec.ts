@@ -1,6 +1,6 @@
-import { expect, type Page, test } from '@playwright/test'
 import { expectAllWorking, openAttacked } from './attack.js'
 import { recordShadowRoots, shadowRoots } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // A strict Content Security Policy with Trusted Types enforced: the library
 // must not force a site to loosen its CSP (docs/security.md, *Severity*,

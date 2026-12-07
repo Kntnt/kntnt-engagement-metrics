@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { expectAllWorking, files, openAttacked } from './attack.js'
+import { expect, type Page, test } from './test.js'
 
 // What the library promises the host page (docs/architecture.md, design
 // principle 3; docs/security.md, *What is protected*): it makes no network
