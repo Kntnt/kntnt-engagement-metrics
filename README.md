@@ -185,7 +185,7 @@ Text under something else on the page cannot be read, so it earns nothing. Examp
 | `root` | `data-root` | `null` | CSS selector for the text root, the part of the page that holds the text. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
 | `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector, matched inside the text root as `text` is. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. The text root and what lies around it leave nothing out, so a form around the whole page does not. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
-| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
+| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. At least 1. See [Reading speed per script](#reading-speed-per-script). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom. The zone must be at least 0.1 high. |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |

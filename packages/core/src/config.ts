@@ -86,7 +86,16 @@ const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   text: isSelector,
   // The empty string excludes nothing, as a site may want instead of the default.
   exclude: (value) => value === '' || isSelector(value),
-  readingSpeed: isPositive,
+  // At least a letter a minute, far slower than anyone reads: the slowest
+  // rate in the README's table of reading speeds per script is about 220,
+  // for Hindi. The clock credits (elapsed / 60000) × readingSpeed letters at
+  // each settle, and the timer can fire a millisecond apart. Below about
+  // 1e-303, a millisecond's credit loses its precision or rounds to 0, so
+  // the reading time can stop a hair short of a milestone, and the timer
+  // then wakes for it every millisecond on a page where nobody does
+  // anything. A person who may change a CMS setting but not add scripts can
+  // set it (docs/security.md).
+  readingSpeed: (value) => isPositive(value) && (value as number) >= 1,
   readingZone: isZone,
   scrollSpeed: isPositive,
   scrollAverage: isPositive,

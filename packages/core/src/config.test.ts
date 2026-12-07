@@ -94,6 +94,11 @@ describe('valid values', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('include a readingSpeed of a letter a minute, the slowest', () => {
+    expect(resolveConfig({ readingSpeed: 1 }).readingSpeed).toBe(1)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('do not share a reading zone with the caller', () => {
     const zone: [number, number] = [0.2, 0.7]
     const config = resolveConfig({ readingZone: zone })
@@ -134,6 +139,13 @@ describe('an invalid value', () => {
     ['readingSpeed', Number.NaN],
     ['readingSpeed', Number.POSITIVE_INFINITY],
     ['readingSpeed', '1000'],
+    // Below a letter a minute: no reader is that slow. Far enough below
+    // it, a millisecond's credit rounds away, and the reading time stops a
+    // hair short of a milestone, which the timer then wakes for every
+    // millisecond on a page where nobody does anything.
+    ['readingSpeed', 0.999],
+    ['readingSpeed', 1e-300],
+    ['readingSpeed', 9e-323],
     ['readingZone', 0.5],
     ['readingZone', [0.5]],
     ['readingZone', [0.1, 0.5, 0.8]],
@@ -181,6 +193,12 @@ describe('an invalid value', () => {
   it('in configure() keeps the current value instead of the default', () => {
     const current = resolveConfig({ readingSpeed: 900 })
     expect(resolveConfig({ readingSpeed: -1 }, current).readingSpeed).toBe(900)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('in configure() keeps the current readingSpeed for one below a letter a minute', () => {
+    const current = resolveConfig({ readingSpeed: 900 })
+    expect(resolveConfig({ readingSpeed: 0.5 }, current).readingSpeed).toBe(900)
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
@@ -315,6 +333,8 @@ describe('parseDataset', () => {
   const invalid: [string, keyof Config][] = [
     ['data-reading-speed="fast"', 'readingSpeed'],
     ['data-reading-speed=""', 'readingSpeed'],
+    // A number, but too small to be a reading speed (K-41).
+    ['data-reading-speed="9e-323"', 'readingSpeed'],
     ['data-reading-zone="0.5"', 'readingZone'],
     ['data-reading-zone="0.1,0.8"', 'readingZone'],
     ['data-reading-zone="0.8 0.1"', 'readingZone'],
