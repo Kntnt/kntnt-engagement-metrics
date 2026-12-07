@@ -30,7 +30,7 @@ beforeEach(() => {
   boxes = []
   sideways = new Map()
   hit.mockClear()
-  document.elementFromPoint = hit
+  Document.prototype.elementFromPoint = hit
   rects = spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: Element,
   ) {
@@ -41,7 +41,6 @@ beforeEach(() => {
 
 afterEach(() => {
   rects.mockRestore()
-  delete (document as Partial<Document>).elementFromPoint
   document.body.textContent = ''
 })
 

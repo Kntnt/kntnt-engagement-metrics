@@ -1,3 +1,4 @@
+import { callDocument } from './dom.js'
 import type { Config, Metrics, MilestoneReport, Report, SummaryReport } from './types.js'
 import { warn } from './warn.js'
 
@@ -44,7 +45,8 @@ export function createEmitter(): Emitter {
       }
       // After the receivers, as docs/api-contracts.md promises. It neither
       // bubbles nor can be cancelled: it tells, and asks nothing back.
-      document.dispatchEvent(
+      callDocument(
+        'dispatchEvent',
         new CustomEvent(`kntnt-engagement-metrics:${report.type}`, { detail: report }),
       )
     },

@@ -55,7 +55,7 @@ beforeEach(() => {
   document.querySelector('*')
   listeners = [
     spyOn(window, 'addEventListener') as unknown as Mock<AddListener>,
-    spyOn(document, 'addEventListener') as unknown as Mock<AddListener>,
+    spyOn(Document.prototype, 'addEventListener') as unknown as Mock<AddListener>,
   ]
   document.body.innerHTML =
     '<article id="story"><h1 id="title">Title</h1><p id="body">Some text.</p></article>'
@@ -104,7 +104,7 @@ function mockTime() {
       delay: undefined,
       fireAt: undefined,
     })
-    Object.defineProperty(document, 'visibilityState', {
+    Object.defineProperty(Document.prototype, 'visibilityState', {
       configurable: true,
       get: () => time.visibility,
     })
@@ -122,7 +122,6 @@ function mockTime() {
 
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
-    delete (document as { visibilityState?: unknown }).visibilityState
   })
 
   return time
@@ -198,11 +197,10 @@ describe('start while the document is loading', () => {
 
   beforeEach(() => {
     readyState = 'loading'
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
-  })
-
-  afterEach(() => {
-    delete (document as { readyState?: unknown }).readyState
+    Object.defineProperty(Document.prototype, 'readyState', {
+      configurable: true,
+      get: () => readyState,
+    })
   })
 
   const parsed = () => {
@@ -346,16 +344,16 @@ describe('reports', () => {
     now = 0
     reports = []
     visibility = 'visible'
-    Object.defineProperty(document, 'visibilityState', {
+    Object.defineProperty(Document.prototype, 'visibilityState', {
       configurable: true,
       get: () => visibility,
     })
     const texts = () => [...document.querySelectorAll('h1, p')]
-    document.elementFromPoint = (_x: number, y: number) =>
+    Document.prototype.elementFromPoint = (_x: number, y: number) =>
       texts()[Math.floor(y / 100)] ?? document.body
     stubs = [
       // Present from the start, as jsdom's window has no focus.
-      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(Document.prototype, 'hasFocus').mockReturnValue(true),
       spyOn(performance, 'now').mockImplementation(() => now),
       spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
@@ -368,8 +366,6 @@ describe('reports', () => {
 
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
-    delete (document as Partial<Document>).elementFromPoint
-    delete (document as { visibilityState?: unknown }).visibilityState
   })
 
   it('sends milestones once the reporting threshold is reached, in order', () => {
@@ -710,8 +706,8 @@ describe('presence', () => {
   let removed: Mock<AddListener>
 
   beforeEach(() => {
-    focus = spyOn(document, 'hasFocus').mockReturnValue(true)
-    removed = spyOn(document, 'removeEventListener') as unknown as Mock<AddListener>
+    focus = spyOn(Document.prototype, 'hasFocus').mockReturnValue(true)
+    removed = spyOn(Document.prototype, 'removeEventListener') as unknown as Mock<AddListener>
   })
 
   afterEach(() => {
@@ -823,10 +819,10 @@ describe('covered text', () => {
     scrollY = 0
     hit.mockClear()
     document.body.appendChild(document.createElement('div')).id = 'banner'
-    document.elementFromPoint = hit
+    Document.prototype.elementFromPoint = hit
     Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY })
     stubs = [
-      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(Document.prototype, 'hasFocus').mockReturnValue(true),
       spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
@@ -838,7 +834,6 @@ describe('covered text', () => {
 
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
-    delete (document as Partial<Document>).elementFromPoint
     Object.defineProperty(window, 'scrollY', windowScrollY)
   })
 
@@ -1082,20 +1077,19 @@ describe('text out of sight', () => {
 
   beforeEach(() => {
     boxes = { title: rect(100, 40, 200, 600), body: rect(160, 100, -9999, 600) }
-    focus = spyOn(document, 'hasFocus').mockReturnValue(true)
+    focus = spyOn(Document.prototype, 'hasFocus').mockReturnValue(true)
     rects = spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
       return boxes[this.id] ?? rect(0, 0, 0, 0)
     })
-    document.elementFromPoint = (_x: number, y: number) =>
+    Document.prototype.elementFromPoint = (_x: number, y: number) =>
       document.getElementById(y < 150 ? 'title' : 'body')
   })
 
   afterEach(() => {
     rects.mockRestore()
     focus.mockRestore()
-    delete (document as Partial<Document>).elementFromPoint
   })
 
   it('is decided at each measurement, so text moved into sight counts from the next one', () => {
@@ -1167,14 +1161,14 @@ describe('text added later', () => {
     reports = []
     timers = []
     visibility = 'visible'
-    Object.defineProperty(document, 'visibilityState', {
+    Object.defineProperty(Document.prototype, 'visibilityState', {
       configurable: true,
       get: () => visibility,
     })
-    document.elementFromPoint = (_x: number, y: number) =>
+    Document.prototype.elementFromPoint = (_x: number, y: number) =>
       texts()[Math.floor(y / 100)] ?? document.body
     stubs = [
-      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(Document.prototype, 'hasFocus').mockReturnValue(true),
       spyOn(performance, 'now').mockImplementation(() => now),
       spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
@@ -1192,8 +1186,6 @@ describe('text added later', () => {
 
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
-    delete (document as Partial<Document>).elementFromPoint
-    delete (document as { visibilityState?: unknown }).visibilityState
   })
 
   /** A started measurer whose reports are logged as in 'reports'. */

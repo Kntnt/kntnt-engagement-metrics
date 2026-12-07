@@ -99,40 +99,41 @@ describe('boot', () => {
   it('starts once the document has been parsed', () => {
     // A script tag in the head without defer runs while the page is parsed.
     let readyState: DocumentReadyState = 'loading'
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
+    Object.defineProperty(Document.prototype, 'readyState', {
+      configurable: true,
+      get: () => readyState,
+    })
     boot(script())
     expect(namespace()?.measurer.isRunning).toBe(false)
     readyState = 'interactive'
     document.dispatchEvent(new Event('DOMContentLoaded'))
     expect(namespace()?.measurer.isRunning).toBe(true)
-    delete (document as { readyState?: unknown }).readyState
   })
 
   it('does not start once the document has been parsed if stop() came first', () => {
     let readyState: DocumentReadyState = 'loading'
-    Object.defineProperty(document, 'readyState', { configurable: true, get: () => readyState })
-    try {
-      boot(script())
-      // The site's own script, run before the page is parsed, decides not
-      // to measure, for example because the visitor has declined.
-      const measurer = namespace()?.measurer
-      measurer?.stop()
-      readyState = 'interactive'
-      document.dispatchEvent(new Event('DOMContentLoaded'))
-      expect(measurer?.isRunning).toBe(false)
-      // The site can still start it later.
-      measurer?.start()
-      expect(measurer?.isRunning).toBe(true)
-    } finally {
-      delete (document as { readyState?: unknown }).readyState
-    }
+    Object.defineProperty(Document.prototype, 'readyState', {
+      configurable: true,
+      get: () => readyState,
+    })
+    boot(script())
+    // The site's own script, run before the page is parsed, decides not
+    // to measure, for example because the visitor has declined.
+    const measurer = namespace()?.measurer
+    measurer?.stop()
+    readyState = 'interactive'
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+    expect(measurer?.isRunning).toBe(false)
+    // The site can still start it later.
+    measurer?.start()
+    expect(measurer?.isRunning).toBe(true)
   })
 })
 
 describe('boot in an older browser (ADR-0005)', () => {
   it('does nothing, silently, without ResizeObserver', () => {
     delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
-    const listeners = spyOn(document, 'addEventListener')
+    const listeners = spyOn(Document.prototype, 'addEventListener')
     expect(() => boot(script())).not.toThrow()
     expect(namespace()).toBeUndefined()
     expect(listeners).not.toHaveBeenCalled()

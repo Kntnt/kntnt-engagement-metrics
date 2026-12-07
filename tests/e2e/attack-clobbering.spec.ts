@@ -1,7 +1,23 @@
-import { expect, type Page, test } from '@playwright/test'
-import { core, expectAllWorking, matomoEvents, openAttacked, overlayShown } from './attack.js'
+import type { Measurer } from '../../packages/core/src/types.js'
+import {
+  collect,
+  core,
+  expectAllWorking,
+  matomoEvents,
+  openAttacked,
+  overlayShown,
+  type Trouble,
+} from './attack.js'
 import { ga4Events } from './ga4.js'
-import { recordShadowRoots, shadowRoots } from './helpers.js'
+import {
+  countHitTests,
+  hitTests,
+  open,
+  recordShadowRoots,
+  scrollTo,
+  shadowRoots,
+} from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // DOM clobbering (docs/security.md, *Against whom*, 3): markup without any
 // script, such as a visitor's comment or an author's post, puts an element
@@ -85,35 +101,80 @@ test.describe('markup in the place of the globals on window', () => {
     await expectSentAsWithoutMarkup(page)
     expect(trouble.errors).toEqual([])
   })
+
+  // C-8b: the core's script-tag file, and the overlay's, read the namespace
+  // to tell whether a copy of the core has already run. A frame named
+  // KntntEngagementMetrics puts its window there, and a sandboxed frame's
+  // window is of another origin, whose properties throw when read. An
+  // embedded object is a function in Chromium. None of them is the core.
+  for (const element of [
+    '<iframe name="KntntEngagementMetrics" sandbox></iframe>',
+    '<embed name="KntntEngagementMetrics">',
+    '<object name="KntntEngagementMetrics"></object>',
+  ]) {
+    test(`C-8b: ${element} neither stops the core nor throws`, async ({ page }) => {
+      const trouble = await openAttacked(page, { markup: element })
+      await expectSentAsWithoutMarkup(page)
+      expect(trouble.errors).toEqual([])
+    })
+  }
+
+  // The core tells whether the browser has the scrollend event by its
+  // handler property. In a browser without it, Safari before 26.2, an
+  // element with the id onscrollend took window's property, and the core
+  // waited for a scrollend that never came: a scroll never ended, and the
+  // covered-text check that the end of a scroll runs never ran.
+  test('an element with the id onscrollend does not hide that the browser lacks scrollend', async ({
+    page,
+  }) => {
+    // Chromium made to look like a browser without scrollend: no handler
+    // property, and no scrollend event that reaches the core.
+    await page.addInitScript(() => {
+      for (const target of [window, Window.prototype, Document.prototype, HTMLElement.prototype]) {
+        Reflect.deleteProperty(target, 'onscrollend')
+      }
+      addEventListener('scrollend', (event) => event.stopImmediatePropagation(), true)
+    })
+    const trouble = await openAttacked(page, { markup: '<div id="onscrollend"></div>' })
+    expect(await page.evaluate(() => 'onscrollend' in window)).toBe(true)
+    // The check at start is done. The next that the clock's period would
+    // run is due 3 s after it, so a check before then ends a scroll.
+    await page.clock.runFor(1_000)
+    await countHitTests(page)
+    await scrollTo(page, 100)
+    await page.clock.runFor(400)
+    expect(await hitTests(page)).toBeGreaterThan(0)
+    expect(trouble.errors).toEqual([])
+  })
 })
 
 /**
  * The properties of document that the library reads, other than
  * currentScript, which has tests of its own below. Each that the markup
- * breaks names its finding.
+ * broke names its finding. Every other property of the document has a test
+ * of its own further down, all in one page.
  *
- * - **A-4:** the Matomo add-on sends `document.title` as the event name
+ * - **A-4:** the Matomo add-on sent `document.title` as the event name
  *   (`createSender()` in packages/matomo/src/send.ts), and a form named
- *   `title` takes its place, so every event is named with the form, which
- *   Matomo's tracker would send as "[object HTMLFormElement]", instead of
- *   the title.
- * - **A-5:** the core and the add-ons call the document's methods and read
- *   its properties as they are, so a form named after one makes them throw
- *   into the page or stop:
- *   - `fonts` throws at start (`document.fonts?.ready` in
- *     packages/core/src/measurer.ts);
- *   - `hasFocus` throws at start, before the core listens to anything, so
- *     that it never measures (packages/core/src/presence.ts);
- *   - `elementFromPoint` throws in every covered-text check
+ *   `title` took its place, so every event was named with the form, which
+ *   Matomo's tracker sends as "[object HTMLFormElement]", instead of the
+ *   title.
+ * - **A-5:** the core and the add-ons called the document's methods and
+ *   read its properties as they were, so a form named after one made them
+ *   throw into the page or stop:
+ *   - `fonts` threw at start (packages/core/src/measurer.ts);
+ *   - `hasFocus` threw at start, before the core listened to anything, so
+ *     that it never measured (packages/core/src/presence.ts);
+ *   - `elementFromPoint` threw in every covered-text check
  *     (packages/core/src/coverage.ts);
- *   - `dispatchEvent` throws at the first report, so that the add-ons'
- *     script-tag files get none (`createEmitter()` in
+ *   - `dispatchEvent` threw at the first report, so that the add-ons'
+ *     script-tag files got none (`createEmitter()` in
  *     packages/core/src/reporting.ts);
- *   - `addEventListener` throws in all four files, and `createElement` in
+ *   - `addEventListener` threw in all four files, and `createElement` in
  *     the overlay. Every other script on the page that calls them throws
- *     too;
- *   - `visibilityState` keeps the core from ever measuring, as if the page
- *     were hidden, and `querySelector` and `createTreeWalker` make it
+ *     still;
+ *   - `visibilityState` kept the core from ever measuring, as if the page
+ *     were hidden, and `querySelector` and `createTreeWalker` made it
  *     measure nothing, with a warning (packages/core/src/text.ts).
  */
 const documentProperties: { readonly name: string; readonly finding?: string }[] = [
@@ -135,11 +196,14 @@ const documentProperties: { readonly name: string; readonly finding?: string }[]
   { name: 'URL' },
 ]
 
+/** Not yet fixed: the add-ons and the overlay still read these through the document. */
+const broken = new Set(['title', 'addEventListener', 'createElement'])
+
 test.describe('markup named after a property of document', () => {
   for (const { name, finding } of documentProperties) {
     const id = finding ? `${finding}: ` : ''
     test(`${id}a form named ${name} neither breaks nor changes the library`, async ({ page }) => {
-      test.fail(!!finding, `${finding}: markup named ${name} breaks the library`)
+      test.fail(broken.has(name), `${finding}: markup named ${name} breaks the library`)
       const trouble = await openAttacked(page, { markup: `<form name="${name}"></form>` })
       // The form is in the document's property's place.
       expect(
@@ -152,6 +216,43 @@ test.describe('markup named after a property of document', () => {
       expect(trouble.errors).toEqual([])
     })
   }
+
+  // Every property of the document, as the browser has them on the
+  // document's prototypes, each with a form of its own, all in one page, so
+  // that a property that the library starts to read later is covered too.
+  test('a form named after each property of the document neither breaks nor changes the library', async ({
+    page,
+  }) => {
+    await page.goto('about:blank')
+    const names = await page.evaluate(() => {
+      const names = new Set<string>()
+      for (
+        let proto = Object.getPrototypeOf(document);
+        proto;
+        proto = Object.getPrototypeOf(proto)
+      ) {
+        for (const name of Object.getOwnPropertyNames(proto)) names.add(name)
+      }
+      return [...names]
+    })
+    const named = names.filter((name) => !broken.has(name))
+    expect(named.length).toBeGreaterThan(200)
+    const trouble = await openAttacked(page, {
+      markup: named.map((name) => `<form name="${name}"></form>`).join(''),
+    })
+    // The forms are in the document's properties' places.
+    const shadowed = await page.evaluate(
+      (names) =>
+        names.filter((name) => {
+          const value = (document as unknown as Record<string, unknown>)[name]
+          return Object.prototype.toString.call(value) === '[object HTMLFormElement]'
+        }).length,
+      named,
+    )
+    expect(shadowed).toBe(named.length)
+    await expectSentAsWithoutMarkup(page)
+    expect(trouble.errors).toEqual([])
+  })
 })
 
 test.describe('markup in the place of the script tag (document.currentScript)', () => {
@@ -178,31 +279,38 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
     expect(trouble.errors).toEqual([])
   })
 
-  // A-2: the core reads its settings from document.currentScript without
-  // checking that it is a script (packages/core/src/iife.ts, boot() in
-  // boot.ts). A form named currentScript takes the place of the site's tag:
-  // the site's own settings are lost, and the markup's apply, here
-  // data-start="manual", which keeps the core from ever starting.
-  test('A-2: the core takes its settings from its own tag, not from markup', async ({ page }) => {
-    test.fail(true, 'A-2: markup in the place of the script tag sets the core')
-    await openAttacked(page, {
-      attributes: { core: { 'data-reading-speed': '900' } },
-      markup: '<form name="currentScript" data-start="manual" data-reading-speed="7"></form>',
-    })
-    const config = await page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            KntntEngagementMetrics: {
-              measurer: { inspect(): { config: { readingSpeed: number } } }
+  // A-2: the core read its settings from document.currentScript without
+  // checking that it was a script (packages/core/src/iife.ts). A form named
+  // currentScript took the place of the site's tag: the site's own settings
+  // were lost, and the markup's applied, here data-start="manual", which
+  // kept the core from ever starting. An image, an embed or an object named
+  // currentScript takes the place as a form does.
+  for (const tag of ['form', 'img', 'embed', 'object']) {
+    test(`A-2: the core takes its settings from its own tag, not from a ${tag}`, async ({
+      page,
+    }) => {
+      const element = `<${tag} name="currentScript" data-start="manual" data-reading-speed="7">`
+      await openAttacked(page, {
+        attributes: { core: { 'data-reading-speed': '900' } },
+        markup: ['img', 'embed'].includes(tag) ? element : `${element}</${tag}>`,
+      })
+      // The element is in the place of the tag, once the scripts have run.
+      expect(await page.evaluate(() => String(document.currentScript))).not.toBe('null')
+      const config = await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              KntntEngagementMetrics: {
+                measurer: { inspect(): { config: { readingSpeed: number } } }
+              }
             }
-          }
-        ).KntntEngagementMetrics.measurer.inspect().config,
-    )
-    expect(config.readingSpeed).toBe(900)
-    await page.clock.runFor(10_500)
-    expect(await core(page)).toMatchObject({ running: true })
-  })
+          ).KntntEngagementMetrics.measurer.inspect().config,
+      )
+      expect(config.readingSpeed).toBe(900)
+      await page.clock.runFor(10_500)
+      expect(await core(page)).toMatchObject({ running: true })
+    })
+  }
 
   // A-3: the overlay reads data-mode and data-hotkey from
   // document.currentScript without checking that it is a script
@@ -219,5 +327,211 @@ test.describe('markup in the place of the script tag (document.currentScript)', 
       return [...(root?.querySelectorAll('button') ?? [])].map((button) => button.textContent)
     }, shadowRoots)
     expect(buttons).not.toContain('Start')
+  })
+})
+
+/**
+ * What the core measured on a page, in a form that survives serialisation.
+ * The layout is the same in every run of a page. The times are not quite,
+ * for the page's clock runs on in real time between the test's steps.
+ */
+interface Measured {
+  /** The zone, the covered strips, the letters, scroll depth, and each text element's tag, letters and box. */
+  readonly layout: unknown
+  readonly readingTime: number
+  readonly readingRatio: number
+  readonly tags: string[]
+  readonly covered: unknown[]
+  readonly total: number
+}
+
+/** What the core measured, read in the page. */
+const measuredIn = (page: Page): Promise<Measured> =>
+  page.evaluate(() => {
+    const { metrics, zone, covered, letters, text } = (
+      window as unknown as { KntntEngagementMetrics: { measurer: Measurer } }
+    ).KntntEngagementMetrics.measurer.inspect()
+    // Read through the prototype: a form's field may be named localName.
+    const tag = (node: Element): string => Reflect.get(Element.prototype, 'localName', node)
+    const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+    return {
+      layout: copy({
+        zone,
+        covered,
+        total: letters.total,
+        scrollDepth: metrics.scrollDepth,
+        text: text.map((t) => [tag(t.node), t.letters, t.box]),
+      }),
+      readingTime: metrics.readingTime,
+      readingRatio: metrics.readingRatio,
+      tags: text.map((t) => tag(t.node)),
+      covered: copy(covered),
+      total: letters.total,
+    }
+  })
+
+/**
+ * Opens forms.html in a page of its own, reads the article down the window,
+ * changes the window's size, and returns what the core measured, with what
+ * went wrong in the page.
+ *
+ * @param fields - Whether every form gets a field named after each of its properties.
+ */
+async function readForms(
+  page: Page,
+  { kind, attributes = {} }: FormCase,
+  fields: boolean,
+): Promise<{ measured: Measured; trouble: Trouble; fields: number }> {
+  // A page that hangs fails here, not at the test's own timeout.
+  page.setDefaultTimeout(15_000)
+  const trouble = collect(page)
+  await open(page, 'forms', {
+    attributes,
+    query: { case: kind, ...(fields ? { fields: 'all' } : {}) },
+  })
+  await page.clock.runFor(3_000)
+  for (const y of [300, 600, 900, 1200, 0]) {
+    // Each scroll waits for its event, so that the core has seen it before
+    // the clock runs on. The page's frame, in the frame case, scrolls by its
+    // prototype's setter, which a field named scrollTop cannot shadow.
+    await page.evaluate(
+      (y) =>
+        new Promise<void>((resolve) => {
+          const frame = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+          const form = document.getElementById('page')
+          if (form) frame?.set?.call(form, y)
+          const target = Math.min(y, document.documentElement.scrollHeight - window.innerHeight)
+          if (Math.abs(window.scrollY - target) < 1) return resolve()
+          window.addEventListener('scroll', () => resolve(), { once: true })
+          window.scrollTo(0, target)
+        }),
+      y,
+    )
+    await page.clock.runFor(3_000)
+  }
+  // The core measures the window's new size when the page hears it. Its
+  // zone then ends at 80 % of the new height, or at the bottom where the
+  // page cannot scroll further.
+  await page.setViewportSize({ width: 900, height: 700 })
+  const zoneBottom = async () =>
+    ((await measuredIn(page)).layout as { zone: { bottom: number } }).zone.bottom
+  await expect.poll(async () => [700 * 0.8, 700].includes(await zoneBottom())).toBe(true)
+  await page.clock.runFor(3_000)
+  const count = await page.evaluate(() => Number(document.documentElement.dataset.fields ?? 0))
+  return { measured: await measuredIn(page), trouble, fields: count }
+}
+
+/** A case of forms.html, and the attributes of the core's tag it needs. */
+interface FormCase {
+  readonly kind: string
+  readonly about: string
+  readonly attributes?: Record<string, string>
+}
+
+const formCases: FormCase[] = [
+  { kind: 'around', about: 'the whole page in a form, as ASP.NET Web Forms builds it' },
+  { kind: 'clips', about: 'the whole page in a form that clips its content' },
+  { kind: 'frame', about: "the whole page in a form that is the page's frame" },
+  { kind: 'through', about: 'the whole page in a form that the hit test finds through the text' },
+  {
+    kind: 'root',
+    about: 'the whole page in a form that is the text root',
+    attributes: { 'data-root': '#page' },
+  },
+  {
+    kind: 'part',
+    about: 'forms in the text, as parts of it and as text of their own',
+    attributes: {
+      'data-exclude': 'table, nav',
+      'data-text': 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, .sign-up',
+    },
+  },
+  { kind: 'over', about: 'a form fixed over the text' },
+]
+
+test.describe('a form with a field named after each of its properties', () => {
+  // C-3, C-8b, V-2: a form's fields and images shadow its properties, as
+  // the document's names do the document's. The core walked up from the
+  // text through parentElement and called contains() on each element around
+  // it, and called contains() on what the covered-text check hit. A field
+  // named parentElement in a form around the text made the walk go round
+  // for ever, and the page hung; one named contains made it throw. The
+  // fields are named here after every property of a form, as the browser
+  // has them, and the core must measure just as it does without them.
+  for (const formCase of formCases) {
+    test(`${formCase.kind}: ${formCase.about}, measures as without the fields`, async ({
+      page,
+      context,
+    }) => {
+      const plain = await readForms(page, formCase, false)
+      const named = await readForms(await context.newPage(), formCase, true)
+      expect(named.fields).toBeGreaterThan(300)
+      for (const { trouble } of [plain, named]) {
+        expect(trouble.errors).toEqual([])
+        expect(trouble.warnings.filter((warning) => warning.includes('Kntnt'))).toEqual([])
+      }
+      expect(named.measured.layout).toEqual(plain.measured.layout)
+      // Within a second, and the letters read in it.
+      expect(Math.abs(named.measured.readingTime - plain.measured.readingTime)).toBeLessThan(1)
+      expect(Math.abs(named.measured.readingRatio - plain.measured.readingRatio)).toBeLessThan(0.02)
+      // So that no case passes by measuring nothing.
+      expect(plain.measured.total).toBeGreaterThan(500)
+      expect(plain.measured.readingTime).toBeGreaterThan(5)
+      // What each case is about.
+      if (formCase.kind === 'part') expect(plain.measured.tags).toContain('form')
+      if (formCase.kind === 'over') expect(plain.measured.covered).not.toEqual([])
+      if (formCase.kind === 'through') expect(plain.measured.covered).toEqual([])
+    })
+  }
+})
+
+test.describe('an error that the library did not foresee', () => {
+  // The library reads the document and the elements through their
+  // prototypes, which no name in the page can shadow. Should a browser
+  // function fail all the same, as one broken here on purpose, each file
+  // catches the error where the browser calls into it, at start, in an
+  // event handler, a timer or an observer, and warns about it once. Nothing
+  // is thrown into the page.
+  test.use({ unexpectedErrors: 'expected' })
+
+  /** The warnings that tell of an unexpected error, by the file's name in them. */
+  const unexpected = (trouble: { warnings: string[] }, name: string) =>
+    trouble.warnings.filter((warning) => warning.startsWith(`${name}: unexpected error`))
+
+  test('a box that cannot be read throws nothing into the page and warns once', async ({
+    page,
+  }) => {
+    test.fail(true, 'the overlay does not yet guard its timer')
+    await page.addInitScript(() => {
+      Element.prototype.getBoundingClientRect = () => {
+        throw new Error('no box')
+      }
+    })
+    const trouble = await openAttacked(page)
+    await page.clock.runFor(10_500)
+    await page.setViewportSize({ width: 900, height: 700 })
+    await page.clock.runFor(4_000)
+    expect(trouble.errors).toEqual([])
+    expect(unexpected(trouble, 'Kntnt Engagement Metrics')).toHaveLength(1)
+    expect(unexpected(trouble, 'Kntnt Engagement Metrics overlay')).toHaveLength(1)
+  })
+
+  test('a title that cannot be read throws nothing into the page and warns once', async ({
+    page,
+  }) => {
+    test.fail(true, 'the Matomo add-on does not yet guard its listeners')
+    await page.addInitScript(() => {
+      Object.defineProperty(Document.prototype, 'title', {
+        configurable: true,
+        get() {
+          throw new Error('no title')
+        },
+      })
+    })
+    const trouble = await openAttacked(page)
+    await page.clock.runFor(10_500)
+    expect(await core(page)).toMatchObject({ running: true })
+    expect(trouble.errors).toEqual([])
+    expect(unexpected(trouble, 'Kntnt Engagement Metrics Matomo add-on')).toHaveLength(1)
   })
 })

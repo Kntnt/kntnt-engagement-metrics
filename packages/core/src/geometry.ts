@@ -1,5 +1,6 @@
 import { type Band, clipAround, clipsOwn, cut, unclipped } from './clip.js'
 import { setLetters } from './clock.js'
+import { callElement, fromDocument, fromElement } from './dom.js'
 import { inSight, pageTop } from './sight.js'
 import type { Text } from './text.js'
 import { type Frame, intersect, type Strip, type View } from './zone.js'
@@ -67,7 +68,7 @@ export function measure(texts: Text[]): Measured {
   return {
     scrollY,
     windowHeight,
-    maxScroll: Math.max(0, document.documentElement.scrollHeight - windowHeight),
+    maxScroll: Math.max(0, fromDocument('documentElement').scrollHeight - windowHeight),
     frame,
   }
 }
@@ -81,7 +82,7 @@ export function measure(texts: Text[]): Measured {
  * @param batch - The measurement, whose bands this adds to.
  */
 function measureText(text: Text, scrollY: number, batch: Batch): void {
-  const rect = text.node.getBoundingClientRect()
+  const rect = callElement(text.node, 'getBoundingClientRect')
   const band = clipAround(text.node, batch.bands)
   // The box cut to the clips of the elements around it (ADR-0016), so that
   // the zone, the covered-text check and scroll depth see only the part
@@ -149,8 +150,15 @@ function renderedLetters(text: Text, rect: DOMRect, band: Band, batch: Batch): n
  */
 function measureFrame(node: Element, scrollY: number): MeasuredFrame {
   const fixed = getComputedStyle(node).position === 'fixed'
-  const top = node.getBoundingClientRect().top + node.clientTop + (fixed ? 0 : scrollY)
-  return { node, fixed, top, bottom: top + node.clientHeight, contentTop: top - node.scrollTop }
+  const box = callElement(node, 'getBoundingClientRect')
+  const top = box.top + fromElement(node, 'clientTop') + (fixed ? 0 : scrollY)
+  return {
+    node,
+    fixed,
+    top,
+    bottom: top + fromElement(node, 'clientHeight'),
+    contentTop: top - fromElement(node, 'scrollTop'),
+  }
 }
 
 /**
@@ -166,6 +174,10 @@ function measureFrame(node: Element, scrollY: number): MeasuredFrame {
  * would count unseen and lie over the page as covered strips. So does a
  * wrapper whose overflow-y is auto but which never scrolls.
  *
+ * Any element around the text may be a form, such as the one ASP.NET Web
+ * Forms puts a whole page in, whose fields can shadow its properties, so
+ * they are read through the prototype (see dom.ts).
+ *
  * @param texts - The text, in document order. Only the elements from the one
  *   around both the first and the last text upwards hold all of it, so only
  *   their styles are read.
@@ -174,9 +186,11 @@ function measureFrame(node: Element, scrollY: number): MeasuredFrame {
  */
 function findFrame(texts: Text[], windowHeight: number): Element | undefined {
   const last = texts.at(-1)?.node ?? null
-  for (let node = texts[0]?.node.parentElement; node; node = node.parentElement) {
-    if (!node.contains(last)) continue
+  const first = texts[0]?.node
+  for (let node = first && up(first); node; node = up(node)) {
+    if (!callElement(node, 'contains', last)) continue
     const style = getComputedStyle(node)
+    const height = () => fromElement(node, 'clientHeight')
     // Fixed, or with overflow-y auto or scroll and content higher than its
     // box, which is read only then. overflow-x: hidden alone, or a
     // clearfix's overflow: auto, makes overflow-y compute to auto in a
@@ -184,12 +198,15 @@ function findFrame(texts: Text[], windowHeight: number): Element | undefined {
     // would turn off a fold around it.
     if (
       (style.position === 'fixed' ||
-        (/auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight)) &&
-      node.clientHeight >= windowHeight / 2
+        (/auto|scroll/.test(style.overflowY) && fromElement(node, 'scrollHeight') > height())) &&
+      height() >= windowHeight / 2
     )
       return node
   }
 }
+
+/** The element around `node`, read through the prototype (see dom.ts). */
+const up = (node: Element) => fromElement(node, 'parentElement')
 
 /**
  * The share of the text held directly by a part that is rendered (ADR-0016).
@@ -217,7 +234,7 @@ function renderedShare(part: Element, batch: Batch): number {
   if (style.contentVisibility === 'hidden') return 0
   // What the clips of the elements around the holder leave of the window.
   const band = clipAround(holder, batch.bands)
-  const rect = holder.getBoundingClientRect()
+  const rect = callElement(holder, 'getBoundingClientRect')
   // Text out of sight, such as a span moved off the window inside a
   // paragraph that is in sight, is not rendered (ADR-0016).
   if (!inSight(rect, band.x, batch.width, batch.top)) return 0
@@ -254,7 +271,10 @@ function shownDown(
   // A holder's own clip cuts its text only when the text does not fit, as
   // under its own -webkit-line-clamp or max-height. It is left out when the
   // text fits, so that the holder's borders cut nothing.
-  const own = clips && holder.scrollHeight > holder.clientHeight
+  // The holder may be a form, whose fields can shadow its properties (see dom.ts).
+  const read = (key: 'scrollHeight' | 'clientHeight' | 'clientTop' | 'scrollTop') =>
+    fromElement(holder, key)
+  const own = clips && read('scrollHeight') > read('clientHeight')
   // Nothing clips most text from top to bottom. All of it is rendered then,
   // wherever its box is, so the rest of its box is not looked at.
   if (clip === unclipped.y && !own) return 1
@@ -264,11 +284,11 @@ function shownDown(
   // also when something in it, such as a float, runs on below it.
   if (own) {
     // The top of the padding box, which the text is cut to.
-    top += holder.clientTop
-    clip = intersect(clip, [top, top + holder.clientHeight])
+    top += read('clientTop')
+    clip = intersect(clip, [top, top + read('clientHeight')])
     // The top of the text, above that by what is scrolled away.
-    top -= holder.scrollTop
-    height = holder.scrollHeight
+    top -= read('scrollTop')
+    height = read('scrollHeight')
   }
   const [start, end] = cut([top, top + height], clip)
   return share(end - start, height, style)
@@ -309,11 +329,13 @@ const share = (shown: number, height: number, style: CSSStyleDeclaration): numbe
 function holderOf(part: Element): Element | undefined {
   // An element with display: contents has no box of its own, but its text is
   // rendered in its parent's: the holder of the text.
+  // A part, and an element around it, may be a form, whose fields can shadow
+  // its methods (see dom.ts).
   let holder: Element | null = part
-  while (holder && !holder.checkVisibility()) {
+  while (holder && !callElement(holder, 'checkVisibility')) {
     if (getComputedStyle(holder).display !== 'contents') return
-    holder = holder.parentElement
+    holder = up(holder)
   }
   // A closed <details> skips its content, all but its <summary>.
-  if (holder && !holder.matches('details:not([open])')) return holder
+  if (holder && !callElement(holder, 'matches', 'details:not([open])')) return holder
 }

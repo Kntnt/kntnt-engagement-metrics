@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The core's script-tag file is ASCII only, so it parses on a page in a legacy encoding, such as windows-1252 or Shift_JIS, when it is served without a charset. It failed with a `SyntaxError`, and nothing was measured.
 - The core and the overlay take their settings only from their own script tag's attributes and from the fields of the object they are given, never from names added to `Object.prototype` by another script on the page. A value there that is not a string no longer makes the core's script-tag file throw.
 - The listeners of the core, the Matomo add-on and the overlay say `once: false`, so that a `once` added to `Object.prototype` no longer removes them after their first event.
+- Markup on the page, such as a form or an image named after a property of the document, or a form with a field named after one of the form's own, no longer stops the core, changes its settings, makes it throw errors into the page or makes the page hang. The core reads the document, its own script tag and the elements around the text through the browser's own definitions, which no name in the page can take the place of, so text inside a form, as on ASP.NET Web Forms pages, is measured whatever the form's fields are named. An error that the core did not foresee is caught where the browser calls into it, and warned of once.
 
 ## [2.0.0] – 2026-12-04
 

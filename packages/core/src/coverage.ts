@@ -1,4 +1,5 @@
 import { shownSideways } from './clip.js'
+import { callDocument, callElement } from './dom.js'
 import type { Text } from './text.js'
 import { frameInWindow, intersect, type Strip, type View } from './zone.js'
 
@@ -63,7 +64,7 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
     // and hit a bar, which marked it covered.
     for (let y = from; y < to; y += step) {
       const end = Math.min(y + step, to)
-      if (!visible(node, document.elementFromPoint(x, Math.min((y + end) / 2, bottom))))
+      if (!visible(node, callDocument('elementFromPoint', x, Math.min((y + end) / 2, bottom))))
         strips.push([y, end])
     }
   }
@@ -77,14 +78,15 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
  * `visibility: hidden`, and finds what lies under it. For such text that is
  * an element around it, and then nothing that can be hit lies over the text.
  * A header, a banner or a pop-up is not around the text, so it still covers
- * it, and so does no element at all, as below the window.
+ * it, and so does no element at all, as below the window. What is hit may
+ * be a form, whose fields can shadow its methods (see dom.ts).
  *
  * @param node - The text element.
  * @param hit - What the hit test found at the point, if anything.
  * @returns Whether the point is visible.
  */
 const visible = (node: Element, hit: Element | null): boolean =>
-  !!hit && (node.contains(hit) || hit.contains(node))
+  !!hit && (callElement(node, 'contains', hit) || callElement(hit, 'contains', node))
 
 /**
  * Whether two checks found the same covered strips. Most checks find what

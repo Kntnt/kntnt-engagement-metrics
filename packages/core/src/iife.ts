@@ -3,5 +3,7 @@
 // only while the file runs: document.currentScript is null afterwards, and
 // in a module script.
 import { boot } from './boot.js'
+import { ownScript } from './dom.js'
+import { guard } from './warn.js'
 
-boot(document.currentScript)
+guard(() => boot(ownScript()))()

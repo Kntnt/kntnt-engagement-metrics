@@ -1,4 +1,5 @@
 import type { ClockText } from './clock.js'
+import { callDocument, callElement, fromDocument } from './dom.js'
 import { countLetters } from './letters.js'
 import type { Config } from './types.js'
 import { warn } from './warn.js'
@@ -41,23 +42,24 @@ export interface FoundText {
  *   with letters is found.
  */
 export function findText({ root, text, exclude }: Config): FoundText {
-  const body = document.body
+  const body = fromDocument('body')
   let scope: Element = body
   const texts: Text[] = []
+  const find = (selector: string) => callDocument('querySelector', selector)
   try {
     // Every selector is user-supplied, and an invalid one must not throw
     // into the page, although config validation should have caught it.
-    scope = root
-      ? (document.querySelector(root) ?? missing(body))
-      : (document.querySelector('article') ?? document.querySelector('main') ?? body)
+    scope = root ? (find(root) ?? missing(body)) : (find('article') ?? find('main') ?? body)
     const leftOut = excludedIn(scope, exclude)
     let outer: Element | undefined
-    for (const node of scope.querySelectorAll(text)) {
+    // The root, and a text element, may be a form, whose fields can shadow
+    // its methods (see dom.ts).
+    for (const node of callElement(scope, 'querySelectorAll', text)) {
       if (leftOut(node)) continue
       // In document order, an element nested in a kept one comes right after
       // it or after its other descendants, so only the last kept element
       // needs checking. The outer element counts the inner one's letters.
-      if (outer?.contains(node)) continue
+      if (outer && callElement(outer, 'contains', node)) continue
       // Also an element without letters is kept as the outer one: the parts
       // of an element inside it are some of its own, so they have none
       // either. Walked again at every level, text nested deep without
@@ -109,7 +111,7 @@ function textOf(node: Element, leftOut: (element: Element) => boolean): Text | u
  */
 function partsOf(node: Element, leftOut: (element: Element) => boolean): Map<Element, number> {
   const parts = new Map<Element, number>()
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  const walker = callDocument('createTreeWalker', node, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const { parentElement: part, nodeValue } = walker.currentNode
     if (!part || leftOut(part)) continue
@@ -140,8 +142,8 @@ function partsOf(node: Element, leftOut: (element: Element) => boolean): Map<Ele
  * @returns The test, for text elements and their parts alike.
  */
 function excludedIn(root: Element, exclude: string): (element: Element) => boolean {
-  const matches = new Set<Node>(exclude ? root.querySelectorAll(exclude) : [])
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
+  const matches = new Set<Node>(exclude ? callElement(root, 'querySelectorAll', exclude) : [])
+  const walker = callDocument('createTreeWalker', root, NodeFilter.SHOW_ELEMENT)
   return (element) => {
     walker.currentNode = element
     // parentNode() ends at the root, which is never among the matches.
