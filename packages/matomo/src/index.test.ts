@@ -154,6 +154,41 @@ describe('registerMatomo', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('checks that Matomo is ready before each push, and leaves the rest waiting when it is not', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    emit(readTime(10))
+    emit(scrolled(25))
+    // A tracker that is no longer ready once it has taken a command, and
+    // puts a new queue in the place of _paq, as a script on the page could.
+    const replacement: unknown[] = []
+    matomoReady()
+    Object.assign(window, {
+      _paq: {
+        push: (...commands: unknown[]) => {
+          pushed.push(...commands)
+          Object.assign(window, {
+            _paq: replacement,
+            Matomo: { initialized: false, getAsyncTrackers: () => [{}] },
+          })
+        },
+      },
+    })
+    emit(readTime(30))
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
+    expect(replacement).toEqual([])
+    // Ready again, Matomo gets the rest, in order, with the next report.
+    matomoReady()
+    emit(scrolled(50))
+    expect(pushed).toEqual([
+      ['trackEvent', 'Reading', 'read 10s', 'An article'],
+      ['trackEvent', 'Reading', 'scroll 25%', 'An article'],
+      ['trackEvent', 'Reading', 'read 30s', 'An article'],
+      ['trackEvent', 'Reading', 'scroll 50%', 'An article'],
+    ])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('sends the rest of what waits when Matomo throws something that is not an error', () => {
     const { measurer, emit } = fakeMeasurer()
     register(measurer)

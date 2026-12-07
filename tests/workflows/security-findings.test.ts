@@ -90,6 +90,34 @@ const list = (
   }
 }
 
+/**
+ * Reads a row of a Markdown table as GitHub's renderer splits it into
+ * cells: at each `|` without a backslash before it. A backslash before an
+ * ASCII punctuation character shows the character itself (CommonMark,
+ * *Backslash escapes*). Any other punctuation could be read as Markdown,
+ * such as emphasis, a link, a code span or HTML, so it is returned apart.
+ *
+ * @param row - The row, from its first `|` to its last.
+ * @returns The text each cell shows, and the punctuation left unescaped.
+ */
+const readRow = (row: string): { readonly cells: string[]; readonly bare: string[] } => {
+  const cells: string[] = []
+  const bare: string[] = []
+  let cell = ''
+  for (const [token] of row.matchAll(/\\[!-/:-@[-`{-~]|./gsu)) {
+    if (token === '|') {
+      cells.push(cell.trim())
+      cell = ''
+    } else if (token.startsWith('\\') && token.length === 2) {
+      cell += token[1]
+    } else {
+      if (/[!-/:-@[-`{-~]/u.test(token)) bare.push(token)
+      cell += token
+    }
+  }
+  return { cells: cells.slice(1), bare }
+}
+
 const high: Finding = { rule: 'js/high', path: 'a.ts', line: 3, message: 'High', score: '7.5' }
 const medium: Finding = {
   rule: 'js/medium',
@@ -157,8 +185,27 @@ describe('security-findings.sh', () => {
     const { summary } = list([high, medium])
     const lower = summary.indexOf('lower grade')
     expect(summary).toContain('### CodeQL: 1 high or critical finding(s)')
-    expect(lower).toBeGreaterThan(summary.indexOf('`js/high`'))
-    expect(summary.indexOf('`js/medium`')).toBeGreaterThan(lower)
+    expect(lower).toBeGreaterThan(summary.indexOf('| High |'))
+    expect(summary.indexOf('| Medium |')).toBeGreaterThan(lower)
+  })
+
+  it('shows each place, rule and message in the summary as it is, in a cell of its own', () => {
+    // A pull request controls the paths and what a message quotes, and a
+    // rule's id comes from the tool's SARIF.
+    const finding: Finding = {
+      rule: 'js/<b>rule</b>_*x*',
+      path: 'src/a|b `c` **d**.ts',
+      line: 3,
+      message:
+        'See [the docs](https://example.com/look-here), **bold**, ~~struck~~, <sub>tiny</sub>, `code`, a | pipe, &amp; and a \\ backslash',
+      score: '7.5',
+    }
+    const { summary } = list([finding])
+    const row = summary.split('\n').find((line) => line.startsWith('| high '))
+    expect(readRow(row ?? '')).toEqual({
+      cells: ['high', 'src/a|b `c` **d**.ts:3', 'js/<b>rule</b>_*x*', finding.message],
+      bare: [],
+    })
   })
 
   it('passes, and says so, with no findings', () => {
