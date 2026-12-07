@@ -257,6 +257,12 @@ jobs:
           # it is.
           build-mode: none
           queries: security-extended
+          # legacy/2018/ is outside the threat model (docs/security.md),
+          # neither built nor shipped. The tests run in CI, which it covers,
+          # so they are scanned (tests/workflows/codeql.test.ts).
+          config: |
+            paths-ignore:
+              - legacy
 
       - name: Analyse
         id: analyse

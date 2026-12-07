@@ -95,7 +95,7 @@ Once `budget-size` and every `budget-cpu` job are done, also when one has failed
 
 They look for security problems in the code, the workflows and the dependencies (#49). Each uploads all its findings to code scanning, under the repository's **Security** tab, and then `.github/scripts/security-findings.sh` lists the high and critical ones as annotations on the run and in the job's summary. High or critical is GitHub's measure: a security severity of 7.0 or more, which CodeQL and osv-scanner give their rules, or zizmor's own severity High.
 
-- **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
+- **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. It leaves out `legacy/`, which is outside the threat model in `docs/security.md` and neither built nor shipped, but scans the tests, which run in CI. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
 - **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.
 - **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database, with osv-scanner's binary from its release, checked against its SHA-256. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
 
