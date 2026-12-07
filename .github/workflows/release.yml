@@ -52,9 +52,12 @@ jobs:
       version: ${{ steps.check.outputs.version }}
 
     steps:
+      # The whole history, with every branch, so that origin/main is there
+      # to check the tagged commit against.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check that every package has the release tag's version
@@ -73,6 +76,14 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Every release is cut from main, so a tag on a commit that main does
+      # not have, pushed by mistake, stops here. It cannot stop someone with
+      # the maintainer's account, since this workflow comes from the tagged
+      # commit. A dry run may run on any branch.
+      - name: Check that the tagged commit is on main
+        if: env.DRY_RUN != 'true'
+        run: .github/scripts/on-main.sh "$GITHUB_SHA"
 
   ci:
     name: CI

@@ -129,7 +129,7 @@ The artifacts are kept for 7 days. `cpu-median.ts` names any scenario that a run
 
 The workflow `.github/workflows/release.yml` runs when a GitHub release is published (ADR-0013). It:
 
-1. checks that the release tag equals the version in every `package.json`;
+1. checks that the release tag equals the version in every `package.json`, and that the tagged commit is on `main` (`.github/scripts/on-main.sh`). The second check stops a release from a commit that is not on `main` by mistake, such as a tag pushed before `main` was fast-forwarded to it. It does not stop someone with the maintainer's account, because the workflow comes from the tagged commit;
 2. runs `check`, `e2e`, the budget jobs and the security jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
 3. compares each package whose version is already on npm, as this run packs it with `npm pack`, with npm's tarball, every file of it, the IIFE file, the ESM entry, the declarations and the manifest, and fails on any difference (`.github/scripts/compare-with-npm.sh`). It takes a version to be missing from npm only when npm answers so (`E404`), and fails when npm cannot answer, as in an outage;
 4. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;

@@ -217,4 +217,22 @@ describe('release.yml', () => {
       expect(String(evaluate(dryRun, run.contexts))).toBe(String(starts('dry-run', run)))
     }
   })
+
+  it('checks that the tagged commit is on main in every run but a dry run', () => {
+    const steps = jobs.version?.steps ?? []
+    const checkout = steps.find(({ uses }) => uses?.startsWith('actions/checkout@'))
+    // The whole history, so that origin/main is there to check against,
+    // without a token left in the checkout.
+    expect(checkout?.with?.['fetch-depth']).toBe(0)
+    expect(checkout?.with?.['persist-credentials']).toBe(false)
+    const onMain = steps.find(({ run }) => run?.includes('.github/scripts/on-main.sh'))
+    expect(onMain).toBeDefined()
+    expect(steps.indexOf(onMain as Step)).toBeGreaterThan(steps.indexOf(checkout as Step))
+    const dryRun = String(jobs.version?.env?.DRY_RUN)
+    for (const run of [...realRuns, ...dryRuns, ...refusedRuns]) {
+      const env = { DRY_RUN: String(evaluate(dryRun, run.contexts)) }
+      const runs = onMain?.if === undefined || truthy(evaluate(onMain.if, { ...run.contexts, env }))
+      expect(runs).toBe(!starts('dry-run', run))
+    }
+  })
 })
