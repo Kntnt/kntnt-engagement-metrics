@@ -132,7 +132,9 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
 4. attaches the four IIFE files and their SRI hashes to the release.
 
-A version already on npm is skipped, so a run that failed halfway can be re-run. Running the workflow by hand (`workflow_dispatch`) is a dry run by default: it stops at `npm publish --dry-run` and attaches nothing.
+A version already on npm is skipped, so a run that failed halfway can be re-run.
+
+Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on any branch or tag. After the same checks, its `dry-run` job builds and packs the packages, stops at `npm publish --dry-run` and attaches nothing. Its token can only read the code, and it has no OIDC token. To publish for real by hand, turn the dry run off and run the workflow on the release tag. Only the `publish` job holds `id-token: write` and `contents: write`, and it runs only then and when a release is published. `tests/workflows/release.test.ts` checks which jobs each kind of run starts.
 
 **Manual setup by the maintainer on npmjs.com,** for each of the four packages, on its settings page (`https://www.npmjs.com/package/<name>/access`):
 

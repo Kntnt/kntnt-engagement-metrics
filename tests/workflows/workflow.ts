@@ -25,6 +25,7 @@ export interface Job {
   readonly permissions?: unknown
   readonly environment?: string | { readonly name?: string }
   readonly 'cache-mode'?: string
+  readonly env?: Readonly<Record<string, unknown>>
   /** The workflow a job calls instead of running steps of its own. */
   readonly uses?: string
   readonly steps?: readonly Step[]

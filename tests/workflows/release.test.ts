@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'bun:test'
+import { type Contexts, evaluate, truthy } from './expression.js'
+import { canWrite, type Job, needsOf, permissionsOf, readWorkflow } from './workflow.js'
+
+/**
+ * Which of release.yml's jobs a run starts, and with which tokens (#51). A
+ * run by hand is a dry run unless told otherwise, and a dry run must hold no
+ * token that can publish or change the repository.
+ */
+
+const release = readWorkflow('release.yml')
+const jobs = release.jobs ?? {}
+
+/** A way to start release.yml. */
+interface Run {
+  readonly title: string
+  readonly contexts: Contexts
+}
+
+/**
+ * A run started by publishing a GitHub release.
+ *
+ * @param tag - The release's tag.
+ * @returns The run.
+ */
+const published = (tag: string): Run => ({
+  title: `a published release, ${tag}`,
+  contexts: { github: { event_name: 'release', ref: `refs/tags/${tag}` }, inputs: {} },
+})
+
+/**
+ * A run started by hand.
+ *
+ * @param ref - The ref it runs on.
+ * @param dryRun - The dry-run input, or undefined to leave its default.
+ * @returns The run.
+ */
+const byHand = (ref: string, dryRun?: boolean): Run => ({
+  title: `a run by hand on ${ref}${dryRun === undefined ? '' : `, dry-run ${dryRun}`}`,
+  contexts: {
+    github: { event_name: 'workflow_dispatch', ref },
+    inputs: { 'dry-run': dryRun ?? defaultDryRun() },
+  },
+})
+
+/**
+ * The dry-run input's default, as the workflow declares it.
+ *
+ * @returns The default.
+ */
+const defaultDryRun = (): unknown => {
+  const on = release.on as {
+    workflow_dispatch?: { inputs?: Record<string, { default?: unknown }> }
+  }
+  return on.workflow_dispatch?.inputs?.['dry-run']?.default
+}
+
+/**
+ * Whether a run starts a job, when every job it needs succeeds.
+ *
+ * @param name - The job's name.
+ * @param run - The run.
+ * @returns True when the job and every job it needs run.
+ */
+const starts = (name: string, run: Run): boolean => {
+  const job = jobs[name]
+  if (job === undefined) throw new Error(`release.yml has no job ${name}`)
+  if (!needsOf(job).every((need) => starts(need, run))) return false
+  return job.if === undefined || truthy(evaluate(String(job.if), run.contexts))
+}
+
+/**
+ * Whether a job's token can publish to npm or change the repository.
+ *
+ * @param job - The job.
+ * @returns True for id-token: write or contents: write.
+ */
+const canPublish = (job: Job): boolean =>
+  canWrite(permissionsOf(job, release), 'id-token') ||
+  canWrite(permissionsOf(job, release), 'contents')
+
+/**
+ * The jobs a run starts that can publish or change the repository.
+ *
+ * @param run - The run.
+ * @returns Their names.
+ */
+const publishingJobs = (run: Run): string[] =>
+  Object.entries(jobs)
+    .filter(([name, job]) => canPublish(job) && starts(name, run))
+    .map(([name]) => name)
+
+/** The runs that publish for real, as docs/ci-and-hooks.md describes them. */
+const realRuns = [published('v2.1.0'), byHand('refs/tags/v2.1.0', false)]
+
+/** The runs that must not publish. */
+const dryRuns = [
+  byHand('refs/heads/main'),
+  byHand('refs/heads/main', true),
+  byHand('refs/tags/v2.1.0'),
+  byHand('refs/tags/v2.1.0', true),
+  byHand('refs/heads/feat/x'),
+]
+
+/** Runs that do nothing at all, because they are neither. */
+const refusedRuns = [byHand('refs/heads/main', false), byHand('refs/heads/v2.1.0', false)]
+
+describe('release.yml', () => {
+  it('is a dry run by default when run by hand', () => {
+    expect(defaultDryRun()).toBe(true)
+  })
+
+  for (const run of realRuns) {
+    it(`publishes, in the publish job alone, on ${run.title}`, () => {
+      expect(publishingJobs(run)).toEqual(['publish'])
+      expect(starts('dry-run', run)).toBe(false)
+    })
+  }
+
+  for (const run of dryRuns) {
+    it(`holds no token that can publish on ${run.title}`, () => {
+      expect(publishingJobs(run)).toEqual([])
+      expect(starts('dry-run', run)).toBe(true)
+    })
+  }
+
+  for (const run of refusedRuns) {
+    it(`neither publishes nor makes a dry run on ${run.title}`, () => {
+      expect(publishingJobs(run)).toEqual([])
+      expect(starts('dry-run', run)).toBe(false)
+    })
+  }
+
+  it('makes the dry run with a token that can only read the code', () => {
+    expect(jobs['dry-run']?.permissions).toEqual({ contents: 'read' })
+  })
+
+  it('makes the dry run without publishing anything', () => {
+    const scripts = (jobs['dry-run']?.steps ?? []).map((step) => step.run ?? '').join('\n')
+    expect(scripts).toContain('npm publish --dry-run')
+    expect(scripts.match(/npm publish(?! --dry-run)/g)).toBeNull()
+    expect(scripts).not.toContain('gh release')
+  })
+
+  it('runs CI before the dry run and before publishing', () => {
+    expect(needsOf(jobs['dry-run'] ?? {})).toContain('ci')
+    expect(needsOf(jobs.publish ?? {})).toContain('ci')
+    expect(jobs.ci?.uses).toBe('./.github/workflows/ci.yml')
+  })
+
+  it('checks the release tag in every run but a dry run', () => {
+    const check = (jobs.version?.steps ?? []).find((step) => step.id === 'check')
+    expect(check?.run).toContain('tag/v$version')
+    const dryRun = String(jobs.version?.env?.DRY_RUN ?? check?.env?.DRY_RUN)
+    for (const run of [...realRuns, ...dryRuns, ...refusedRuns]) {
+      expect(String(evaluate(dryRun, run.contexts))).toBe(String(starts('dry-run', run)))
+    }
+  })
+})
