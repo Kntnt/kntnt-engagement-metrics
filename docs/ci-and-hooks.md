@@ -52,6 +52,7 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 - **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them, and the dependencies in `bun.lock`, once a week, and proposes a version only once it has been out for 7 days (`.github/dependabot.yml`). Bun itself resolves no version younger than that (`minimumReleaseAge` in `bunfig.toml`).
 - **Bun is pinned in `.bun-version`,** which CI's jobs pass to `oven-sh/setup-bun` as `bun-version-file`. setup-bun runs the Bun it downloads without checking any digest, so the jobs whose output is published or deployed, the release's `publish` and `dry-run` jobs and the Pages build, do not use it. They download `bun-linux-x64.zip` themselves and check it against the SHA-256 that Bun's release lists in `SHASUMS256.txt`, kept beside the version in `release.yml`'s `env` and in the Pages build's step. For those jobs, Bun's version is thus changed in two places: in `.bun-version`, and with its SHA-256 in `release.yml` and `pages.yml`. `tests/workflows/pins.test.ts` keeps them in step: it fails when such a job uses setup-bun, when its `BUN_SHA256` is not a SHA-256, or when its `BUN_VERSION` is not the version in `.bun-version`.
 - **Other tools are pinned in the workflows,** where Dependabot does not update them: Node by its exact version in `release.yml`, osv-scanner's binary by its version and SHA-256 in `ci.yml`, and Scorecard's container image by its digest in `scorecard.yml`. Their actions run images named by tag, so the workflows do not use them. Change these pins by hand, as each one's comment says. `tests/workflows/pins.test.ts` fails on an image named by tag, a download without a SHA-256 check, or a Node version that is not exact.
+- **Every `bunx` says `--no-install`,** in the Git hooks, the scripts and the workflows. Without it, `bunx` installs a tool missing from `node_modules` from npm, at its latest version and outside `bun.lock`, under the name it was called by, which need not be the tool's: `bunx biome` in a worktree without `node_modules` ran `biome`, an unrelated package. `tests/dependencies/bunx.test.ts` fails on a `bunx` without it.
 - **A job whose output is published or deployed installs without scripts,** with `bun install --frozen-lockfile --ignore-scripts`: the release's `publish` and `dry-run` jobs and the Pages build. The build needs no install script, and the root's `prepare` script and lefthook's own `postinstall` would otherwise run a tool that only sets up Git hooks in the job that holds the OIDC token. `tests/workflows/install-scripts.test.ts` fails on such a job that installs with scripts.
 - **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block, with a comment on why. Only the jobs that upload findings to code scanning ask for `security-events: write`.
 - **A called workflow gets no more permissions than its caller grants,** so `release.yml`'s `ci` job grants `security-events: write` for `ci.yml`'s security jobs. Without it, the release workflow would not start. A job added to `ci.yml` that asks for a new permission needs it there too.
@@ -70,7 +71,7 @@ The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs 
 #### Job 2: `e2e`
 
 1. Install Bun and the dependencies.
-2. `bunx playwright install chromium`.
+2. `bunx --no-install playwright install chromium`.
 3. `bun run test:e2e`, which builds all four packages and then runs Playwright.
 
 #### Job 3: `budget-size`
@@ -82,7 +83,7 @@ The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs 
 
 The CPU budget's six scenarios (`docs/testing-strategy.md`, *Budgets*) take about 16 minutes one after another, their counting runs included. A matrix shares them out over four machines, so that the budget takes less than 10 minutes of wall-clock time: load and idle, reading and fast scrolling, the carousel, and the app shell, each about 3.5 to 4.5 minutes after some 2 minutes of setup. Each machine measures its scenarios with and without the library, alternating, and no run is compared with a run on another machine. Each job:
 
-1. installs Bun and the dependencies, builds, and runs `bunx playwright install chromium`;
+1. installs Bun and the dependencies, builds, and runs `bunx --no-install playwright install chromium`;
 2. runs Playwright on `tests/budget/` with `--grep` for its scenarios, which also runs each scenario's counting run, and fails when a scenario exceeds its time limit or a ceiling on its counts;
 3. keeps its rows, with the times and the counts, which the reporter writes to the file that `CPU_RESULTS` names, as an artifact.
 

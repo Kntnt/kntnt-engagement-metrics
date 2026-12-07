@@ -83,7 +83,7 @@ bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 - The IIFE global namespace is `window.KntntEngagementMetrics`, recognised by its `Symbol.for('kntnt-engagement-metrics')` brand. Add-on IIFE files listen for the core's DOM events instead of using the namespace.
 - jsdom has no layout. Test anything that depends on positions in Playwright (`docs/testing-strategy.md`).
 - An e2e fixture whose tests depend on where lines break must use a font with the same metrics on macOS and on CI's Linux. Times New Roman has them, because Linux puts Liberation Serif in its place, as `clipped.html` does. Georgia, the other fixtures' first font, is missing on Linux.
-- A new git worktree has no `node_modules`: run `bun install` in it before anything else. Playwright's browsers live in the user cache and are shared by every checkout. If the one this Playwright version needs is missing, run `bunx --bun playwright install chromium`. Without `--bun` it runs under Node, and under Node 26 the unpacking hangs without an error.
+- A new git worktree has no `node_modules`: run `bun install` in it before anything else. Playwright's browsers live in the user cache and are shared by every checkout. If the one this Playwright version needs is missing, run `bunx --bun --no-install playwright install chromium`. Without `--bun` it runs under Node, and under Node 26 the unpacking hangs without an error.
 - Every test server takes its port from `E2E_PORT`, which `tests/e2e/playwright.config.ts` derives from the checkout's path, so that parallel worktrees never share a server. Any new Playwright config, such as the budget's, must do the same instead of using a fixed port.
 
 ## Conventions
