@@ -21,7 +21,9 @@ export interface GtagOptions {
  *
  * @param measurer - The measurer whose reports to send.
  * @param options - Where to send them.
- * @returns A function that stops it, dropping any reports that still wait.
+ * @returns A function that stops it. Reports that still wait for the given
+ *   IDs then go to those of them that the page has loaded since, or are
+ *   dropped if it has loaded none.
  * @example
  * const measurer = createMeasurer()
  * registerGtag(measurer)
