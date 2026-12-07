@@ -79,6 +79,21 @@ export const needsOf = (job: Job): readonly string[] => {
 }
 
 /**
+ * The variables a step sees in its `env` context: the workflow's, then its
+ * job's, then its own, each overriding the one before, as GitHub sets them.
+ *
+ * @param workflow - The workflow.
+ * @param job - The step's job.
+ * @param step - The step.
+ * @returns The variables.
+ */
+export const envOf = (workflow: Workflow, job: Job, step: Step): Record<string, unknown> => ({
+  ...workflow.env,
+  ...job.env,
+  ...step.env,
+})
+
+/**
  * A job's permissions as scopes, or what it gets without its own block.
  *
  * @param job - The job.

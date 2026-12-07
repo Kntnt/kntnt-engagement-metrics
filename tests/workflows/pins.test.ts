@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test'
-import { parseWorkflow, readWorkflow, type Step, type Workflow, workflowFiles } from './workflow.js'
+import {
+  envOf,
+  parseWorkflow,
+  readWorkflow,
+  type Step,
+  type Workflow,
+  workflowFiles,
+} from './workflow.js'
 
 /**
  * The code the workflows run is named by something that cannot move: an
@@ -15,15 +22,36 @@ import { parseWorkflow, readWorkflow, type Step, type Workflow, workflowFiles } 
  */
 const actionsWithTaggedImages = ['google/osv-scanner-action', 'ossf/scorecard-action']
 
+/** A step, with its job's name and the variables it sees in `env`. */
+interface Placed {
+  readonly job: string
+  readonly step: Step
+  readonly env: Readonly<Record<string, unknown>>
+}
+
 /**
- * Every step of every job in a workflow, with the job's name.
+ * Every step of every job in a workflow, with the job's name and its env.
  *
  * @param workflow - A parsed workflow.
- * @returns The steps, each with its job's name.
+ * @returns The steps.
  */
-const stepsOf = (workflow: Workflow): { readonly job: string; readonly step: Step }[] =>
-  Object.entries(workflow.jobs ?? {}).flatMap(([job, { steps }]) =>
-    (steps ?? []).map((step) => ({ job, step })),
+const stepsOf = (workflow: Workflow): Placed[] =>
+  Object.entries(workflow.jobs ?? {}).flatMap(([job, body]) =>
+    (body.steps ?? []).map((step) => ({ job, step, env: envOf(workflow, body, step) })),
+  )
+
+/**
+ * A step's input with each `${{ env.NAME }}` replaced by the variable, as
+ * GitHub expands it before the action sees it, so that a version kept in
+ * the workflow's env is checked as the action gets it.
+ *
+ * @param value - The input's value.
+ * @param env - The variables the step sees.
+ * @returns The value, expanded, as a string.
+ */
+const expand = (value: unknown, env: Readonly<Record<string, unknown>>): string =>
+  String(value).replace(/\$\{\{\s*env\.([\w-]+)\s*\}\}/g, (_, name: string) =>
+    String(env[name] ?? ''),
   )
 
 /**
@@ -33,18 +61,21 @@ const stepsOf = (workflow: Workflow): { readonly job: string; readonly step: Ste
  * @returns One line per such step: its job and why.
  */
 const unpinned = (workflow: Workflow): string[] =>
-  stepsOf(workflow).flatMap(({ job, step }) => whyUnpinned(step).map((why) => `${job}: ${why}`))
+  stepsOf(workflow).flatMap(({ job, step, env }) =>
+    whyUnpinned(step, env).map((why) => `${job}: ${why}`),
+  )
 
 /**
  * Why a step runs code named by something that can move.
  *
  * @param step - The step.
+ * @param env - The variables it sees.
  * @returns One reason per thing that can move.
  */
-const whyUnpinned = (step: Step): string[] => {
+const whyUnpinned = (step: Step, env: Readonly<Record<string, unknown>>): string[] => {
   const uses = step.uses ?? ''
   const run = step.run ?? ''
-  const node = String(step.with?.['node-version'])
+  const node = expand(step.with?.['node-version'], env)
   const tagged = actionsWithTaggedImages.filter(
     (action) => uses.startsWith(`${action}@`) || uses.startsWith(`${action}/`),
   )
@@ -118,5 +149,33 @@ describe('a step', () => {
     expect(check(node('24'))).toHaveLength(1)
     expect(check(node('24.x'))).toHaveLength(1)
     expect(check(node('24.22.3'))).toEqual([])
+  })
+
+  it('may take Node’s version from the env, where it must be exact too', () => {
+    /**
+     * What `unpinned()` finds in a workflow that sets Node's version in its
+     * env, and in its job's, and installs Node from it.
+     *
+     * @param top - The workflow's NODE_VERSION.
+     * @param job - The job's NODE_VERSION, or undefined for none.
+     * @returns The findings.
+     */
+    const fromEnv = (top: string, job?: string): string[] =>
+      unpinned(
+        parseWorkflow(`
+env:
+  NODE_VERSION: '${top}'
+jobs:
+  a:
+${job === undefined ? '' : `    env:\n      NODE_VERSION: '${job}'\n`}    steps:
+      - uses: actions/setup-node@${'1'.repeat(40)}
+        with:
+          node-version: \${{ env.NODE_VERSION }}
+`),
+      )
+    expect(fromEnv('24')).toHaveLength(1)
+    expect(fromEnv('24.22.3')).toEqual([])
+    expect(fromEnv('24.22.3', '24')).toHaveLength(1)
+    expect(fromEnv('24', '24.22.3')).toEqual([])
   })
 })
