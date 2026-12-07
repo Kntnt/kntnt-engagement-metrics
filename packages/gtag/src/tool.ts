@@ -29,7 +29,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * them, either of which would choose where the events go.
  */
 const own = (value: unknown, key: string): unknown =>
-  isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined
+  isObject(value) && Object.hasOwn?.(value, key) ? value[key] : undefined
 
 /** Whether `value` is an array that can be pushed to, as a data layer is. */
 const isLayer = (value: unknown): value is unknown[] =>
@@ -46,7 +46,7 @@ function layerName(page: Page): string {
   if (!isObject(manager)) return 'dataLayer'
   const names = Object.keys(manager).filter((key) => {
     const state = manager[key]
-    return isObject(state) && Object.hasOwn(state, 'subscribers')
+    return isObject(state) && Object.hasOwn?.(state, 'subscribers')
   })
   return names.length === 1 && names[0] ? names[0] : 'dataLayer'
 }

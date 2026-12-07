@@ -253,6 +253,21 @@ describe('start in an older browser (ADR-0005)', () => {
     }
   }
 
+  it('creates and configures a measurer with settings, raising nothing, without Object.hasOwn', () => {
+    // Object.hasOwn is younger than the APIs the core needs to start, so a
+    // browser without it never starts measuring, but it parses the ESM
+    // entry, and creates the measurer that a site's own script asks for.
+    const saved = Object.getOwnPropertyDescriptor(Object, 'hasOwn')
+    delete (Object as unknown as Record<string, unknown>).hasOwn
+    try {
+      expect(() =>
+        createMeasurer({ readingSpeed: 1000 }).configure({ observe: true }),
+      ).not.toThrow()
+    } finally {
+      if (saved) Object.defineProperty(Object, 'hasOwn', saved)
+    }
+  })
+
   for (const [name, owner, api] of [
     ['ResizeObserver', globalThis, 'ResizeObserver'],
     ['Intl.Segmenter', Intl, 'Segmenter'],

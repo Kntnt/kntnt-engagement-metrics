@@ -72,9 +72,11 @@ button {
  */
 export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}): Overlay {
   // Only the options' own values: a plain object inherits from
-  // Object.prototype, where a script could have put a mode or a hotkey.
+  // Object.prototype, where a script could have put a mode or a hotkey. A
+  // browser without Object.hasOwn, which the core never measures in, gets
+  // the defaults and raises nothing (ADR-0005).
   const own = <K extends keyof OverlayOptions>(key: K) =>
-    Object.hasOwn(options, key) ? options[key] : undefined
+    Object.hasOwn?.(options, key) ? options[key] : undefined
   const mode = modeOf(own('mode'))
   const hotkey = own('hotkey') || 'KeyD'
   const controller = new AbortController()

@@ -31,10 +31,11 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   // The attributes are read now: document.currentScript is null once the
   // file has run. Only the tag's own: for a name the tag does not have, the
   // dataset gives the property of its prototype chain, which ends in
-  // Object.prototype.
+  // Object.prototype. A browser without Object.hasOwn, which the core never
+  // measures in, gets the defaults and raises nothing (ADR-0005).
   const dataset = script?.dataset ?? {}
   const [mode, hotkey] = ['mode', 'hotkey'].map((key) =>
-    Object.hasOwn(dataset, key) ? dataset[key] : undefined,
+    Object.hasOwn?.(dataset, key) ? dataset[key] : undefined,
   )
   const controller = new AbortController()
   let overlay: Overlay | undefined

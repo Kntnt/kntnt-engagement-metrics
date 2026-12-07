@@ -29,9 +29,10 @@ export interface GtagOptions {
 export function registerGtag(measurer: Measurer, options: GtagOptions = {}): () => void {
   // Only the options' own property: a plain object inherits from
   // Object.prototype, where a prototype pollution bug elsewhere on the page
-  // could set the IDs.
+  // could set the IDs. A browser without Object.hasOwn, which never
+  // measures, gets none and raises nothing (ADR-0005).
   const send = createSender(
-    Object.hasOwn(options, 'measurementIds') ? options.measurementIds : undefined,
+    Object.hasOwn?.(options, 'measurementIds') ? options.measurementIds : undefined,
   )
   return measurer.subscribe((report) => send(gtagEvent(report)))
 }

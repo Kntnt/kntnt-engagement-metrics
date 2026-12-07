@@ -119,7 +119,7 @@ interface Measurer {
 - Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
 - Selectors must parse.
 
-An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Nothing throws, because values often come from CMS settings.
+An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Only an object's own properties are read, so settings inherited from a prototype are ignored. Nothing throws, because values often come from CMS settings.
 
 ### `Metrics`
 

@@ -69,6 +69,30 @@ afterEach(() => {
   document.body.textContent = ''
 })
 
+/**
+ * Runs `run` as in a browser without Object.hasOwn, which is younger than
+ * the APIs the core needs to start. Such a browser never measures, but it
+ * parses the ESM entries and runs what a site's own script asks for. jsdom
+ * calls Object.hasOwn itself, so it is hidden from every reader but jsdom.
+ */
+const withoutHasOwn = (run: () => void) => {
+  const saved = Object.getOwnPropertyDescriptor(Object, 'hasOwn') as PropertyDescriptor
+  Object.defineProperty(Object, 'hasOwn', {
+    configurable: true,
+    get() {
+      // The stack's first line is the error's, then this getter's frame,
+      // then the reader's.
+      const reader = new Error().stack?.split('\n')[2] ?? ''
+      return reader.includes('/node_modules/') ? saved.value : undefined
+    },
+  })
+  try {
+    run()
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', saved)
+  }
+}
+
 describe('boot', () => {
   it("shows the core's measurer in the mode and with the hotkey of its script tag", () => {
     loadCore()
@@ -125,6 +149,13 @@ describe('boot', () => {
     run(script({ 'data-mode': 'check' }))
     expect(hosts()).toHaveLength(0)
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('boots from its tag, raising nothing, without Object.hasOwn', () => {
+    // The core's script-tag file sets up no namespace in such a browser.
+    withoutHasOwn(() => {
+      expect(() => run(script({ 'data-mode': 'check' }))).not.toThrow()
+    })
   })
 
   it('takes its hotkey from its own tag, not from Object.prototype', () => {
