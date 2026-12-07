@@ -1,49 +1,61 @@
 import { describe, expect, it } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  canWrite,
+  type Job,
+  needsOf,
+  parseWorkflow,
+  permissionsOf,
+  readWorkflow,
+  type Step,
+  type Workflow,
+  workflowFiles,
+} from './workflow.js'
 
 /**
- * No cache may reach a job that can publish or change the repository (#51).
- * CI's jobs, which run every dev dependency, can write to the Actions cache,
- * so whatever such a job restores may have been planted by one of them.
+ * No cache may reach a job whose output is published or deployed (#51). CI's
+ * jobs, which run every dev dependency, can write to the Actions cache, so
+ * whatever such a job restores may have been planted by one of them.
  */
 
-/** A step, as far as caches go. */
-interface Step {
-  readonly uses?: string
-  readonly with?: Readonly<Record<string, unknown>>
-}
-
-/** A job, as far as caches go. */
-interface Job {
-  readonly permissions?: unknown
-  readonly steps?: readonly Step[]
-}
-
-/** A workflow, as far as caches go. */
-interface Workflow {
-  readonly permissions?: unknown
-  readonly jobs?: Readonly<Record<string, Job>>
-}
-
-/** The directory of the repository's workflows. */
-const workflowsDir = join(import.meta.dir, '../../.github/workflows')
+/**
+ * The scopes with which a job publishes or deploys: `id-token` for npm's
+ * trusted publishing and for Pages, `contents` for the release's files, and
+ * `pages` for the Pages site.
+ */
+const publishingScopes = ['id-token', 'contents', 'pages'] as const
 
 /**
- * Whether a job's token can publish or change the repository: `id-token:
- * write` for npm's trusted publishing, or `contents: write` for the release's
- * files.
+ * Whether a job's token can publish, deploy or change the repository.
  *
- * @param permissions - The job's own permissions, else the workflow's.
- * @returns True also when neither sets any, because the repository's
- *   default token may then be allowed to write.
+ * @param job - The job.
+ * @param workflow - The workflow it is in.
+ * @returns True when it can write with one of the publishing scopes.
  */
-const holdsWriteToken = (permissions: unknown): boolean => {
-  if (permissions === undefined) return true
-  if (permissions === 'write-all') return true
-  if (typeof permissions !== 'object' || permissions === null) return false
-  const scopes = permissions as Record<string, unknown>
-  return scopes['id-token'] === 'write' || scopes.contents === 'write'
+const publishes = (job: Job, workflow: Workflow): boolean =>
+  publishingScopes.some((scope) => canWrite(permissionsOf(job, workflow), scope))
+
+/**
+ * The jobs whose output is published or deployed: those that publish, and
+ * every job they need, directly or through another, because what a needed
+ * job hands on, as an output or an artifact, can end up in what is
+ * published, as the Pages build's artifact does.
+ *
+ * @param workflow - A parsed workflow.
+ * @returns The jobs' names.
+ */
+const shippingJobs = (workflow: Workflow): Set<string> => {
+  const jobs = workflow.jobs ?? {}
+  const found = new Set<string>()
+  const add = (name: string): void => {
+    if (found.has(name)) return
+    found.add(name)
+    const job = jobs[name]
+    if (job !== undefined) needsOf(job).forEach(add)
+  }
+  for (const [name, job] of Object.entries(jobs)) {
+    if (publishes(job, workflow)) add(name)
+  }
+  return found
 }
 
 /**
@@ -84,99 +96,213 @@ const restores = (step: Step): string | null => {
 }
 
 /**
- * The steps that can restore a cache in a job that holds a write token.
+ * Why a job can restore a cache: each step that can, and the job itself
+ * when it does not set `cache-mode: none`, which GitHub enforces through the
+ * job's cache token whatever a step asks for. A job that calls another
+ * workflow runs no steps of its own: its jobs are CI's, which are meant to
+ * use the cache, and only their success is handed on.
  *
- * @param workflow - A parsed workflow.
- * @returns One line per such step: the job and the reason.
+ * @param name - The job's name.
+ * @param job - The job.
+ * @returns One line per reason.
  */
-const cachesInWriteJobs = (workflow: Workflow): string[] =>
-  Object.entries(workflow.jobs ?? {}).flatMap(([name, job]) => {
-    if (!holdsWriteToken(job.permissions ?? workflow.permissions)) return []
-    return (job.steps ?? []).flatMap((step) => {
-      const reason = restores(step)
-      return reason === null ? [] : [`${name}: ${reason}`]
-    })
+const cachesIn = (name: string, job: Job): string[] => {
+  if (job.uses !== undefined) return []
+  const steps = (job.steps ?? []).flatMap((step) => {
+    const reason = restores(step)
+    return reason === null ? [] : [`${name}: ${reason}`]
   })
+  const mode = job['cache-mode'] === 'none' ? [] : [`${name}: cache-mode is not none`]
+  return [...mode, ...steps]
+}
 
 /**
- * Parses a workflow written as YAML.
+ * The ways a cache can reach a job whose output is published or deployed.
  *
- * @param yaml - The workflow's text.
- * @returns The workflow.
+ * @param workflow - A parsed workflow.
+ * @returns One line per way: the job and the reason.
  */
-const parse = (yaml: string): Workflow => Bun.YAML.parse(yaml) as Workflow
+const cachesInShippingJobs = (workflow: Workflow): string[] => {
+  const jobs = workflow.jobs ?? {}
+  return [...shippingJobs(workflow)].flatMap((name) => {
+    const job = jobs[name]
+    return job === undefined ? [] : cachesIn(name, job)
+  })
+}
 
 describe('the repository’s workflows', () => {
-  it('give no cache to a job that holds id-token: write or contents: write', () => {
-    const files = readdirSync(workflowsDir).filter((file) => /\.ya?ml$/.test(file))
+  it('give no cache to a job whose output is published or deployed', () => {
+    const files = workflowFiles()
     expect(files).toContain('release.yml')
+    expect(files).toContain('pages.yml')
     const found = files.flatMap((file) =>
-      cachesInWriteJobs(parse(readFileSync(join(workflowsDir, file), 'utf8'))).map(
-        (line) => `${file} ${line}`,
-      ),
+      cachesInShippingJobs(readWorkflow(file)).map((line) => `${file} ${line}`),
     )
     expect(found).toEqual([])
   })
+
+  it('count the Pages build, whose artifact is deployed, among such jobs', () => {
+    expect([...shippingJobs(readWorkflow('pages.yml'))].sort()).toEqual(['build', 'deploy'])
+  })
 })
+
+/** A setup-bun step that leaves the cache on, as YAML. */
+const bun = '      - uses: oven-sh/setup-bun@0c5077e # v2'
 
 describe('a job that holds a write token', () => {
   /**
-   * A workflow of one job with an id-token and one step.
+   * A workflow of one job with an id-token, no cache mode and one step.
    *
    * @param step - The step, as YAML.
    * @returns The workflow, parsed.
    */
   const publishing = (step: string): Workflow =>
-    parse(`
+    parseWorkflow(`
 permissions:
   contents: read
 jobs:
   publish:
     permissions:
       id-token: write
+    cache-mode: none
     steps:
 ${step}
 `)
 
   it('may not restore Bun from the cache', () => {
-    const bun = '      - uses: oven-sh/setup-bun@0c5077e # v2'
-    expect(cachesInWriteJobs(publishing(bun))).toEqual([
+    expect(cachesInShippingJobs(publishing(bun))).toEqual([
       'publish: setup-bun without no-cache: true',
     ])
     expect(
-      cachesInWriteJobs(publishing(`${bun}\n        with:\n          no-cache: true`)),
+      cachesInShippingJobs(publishing(`${bun}\n        with:\n          no-cache: true`)),
     ).toEqual([])
   })
 
   it('may not restore the package manager’s store with setup-node', () => {
     const node = '      - uses: actions/setup-node@8fccf15 # v7'
     const off = `${node}\n        with:\n          package-manager-cache: false`
-    expect(cachesInWriteJobs(publishing(node))).toEqual([
+    expect(cachesInShippingJobs(publishing(node))).toEqual([
       'publish: setup-node with its package-manager cache on',
     ])
-    expect(cachesInWriteJobs(publishing(`${off}\n          cache: npm`))).toEqual([
+    expect(cachesInShippingJobs(publishing(`${off}\n          cache: npm`))).toEqual([
       'publish: setup-node with its package-manager cache on',
     ])
-    expect(cachesInWriteJobs(publishing(off))).toEqual([])
+    expect(cachesInShippingJobs(publishing(off))).toEqual([])
   })
 
   it('may not use actions/cache', () => {
-    expect(cachesInWriteJobs(publishing('      - uses: actions/cache@0400d5f # v4'))).toEqual([
+    expect(cachesInShippingJobs(publishing('      - uses: actions/cache@0400d5f # v4'))).toEqual([
       'publish: actions/cache',
     ])
     expect(
-      cachesInWriteJobs(publishing('      - uses: actions/cache/restore@0400d5f # v4')),
+      cachesInShippingJobs(publishing('      - uses: actions/cache/restore@0400d5f # v4')),
     ).toEqual(['publish: actions/cache'])
   })
 
+  it('must set cache-mode: none', () => {
+    const workflow = parseWorkflow(`
+jobs:
+  publish:
+    permissions:
+      contents: write
+    steps:
+      - run: true
+`)
+    expect(cachesInShippingJobs(workflow)).toEqual(['publish: cache-mode is not none'])
+  })
+
   it('is found by the workflow’s permissions, or by none at all', () => {
-    const bun = '      - uses: oven-sh/setup-bun@0c5077e # v2'
     const workflow = (permissions: string): Workflow =>
-      parse(`${permissions}\njobs:\n  build:\n    steps:\n${bun}\n`)
-    expect(cachesInWriteJobs(workflow('permissions: write-all'))).toHaveLength(1)
-    expect(cachesInWriteJobs(workflow('permissions:\n  contents: write'))).toHaveLength(1)
-    expect(cachesInWriteJobs(workflow(''))).toHaveLength(1)
-    expect(cachesInWriteJobs(workflow('permissions:\n  contents: read'))).toEqual([])
-    expect(cachesInWriteJobs(workflow('permissions: read-all'))).toEqual([])
+      parseWorkflow(`${permissions}\njobs:\n  build:\n    cache-mode: none\n    steps:\n${bun}\n`)
+    expect(cachesInShippingJobs(workflow('permissions: write-all'))).toHaveLength(1)
+    expect(cachesInShippingJobs(workflow('permissions:\n  contents: write'))).toHaveLength(1)
+    expect(cachesInShippingJobs(workflow('permissions:\n  pages: write'))).toHaveLength(1)
+    expect(cachesInShippingJobs(workflow(''))).toHaveLength(1)
+    expect(cachesInShippingJobs(workflow('permissions:\n  contents: read'))).toEqual([])
+    expect(cachesInShippingJobs(workflow('permissions: read-all'))).toEqual([])
+  })
+})
+
+describe('a job whose output a publishing job uses', () => {
+  /**
+   * A workflow in which `deploy` holds `pages: write` and needs `build`,
+   * which needs `prepare`, as Pages builds an artifact that another job
+   * deploys, and in which `check` is needed by nothing.
+   *
+   * @param prepare - The steps of `prepare`, `build` and `check`, as YAML.
+   * @returns The workflow, parsed.
+   */
+  const pages = (prepare: string): Workflow =>
+    parseWorkflow(`
+permissions:
+  contents: read
+jobs:
+  check:
+    steps:
+${prepare}
+  prepare:
+    cache-mode: none
+    steps:
+${prepare}
+  build:
+    needs: prepare
+    cache-mode: none
+    steps:
+${prepare}
+  deploy:
+    needs: [build]
+    cache-mode: none
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@368f825 # v5
+`)
+
+  it('may not restore Bun from the cache, also through another job', () => {
+    expect(cachesInShippingJobs(pages(bun)).sort()).toEqual([
+      'build: setup-bun without no-cache: true',
+      'prepare: setup-bun without no-cache: true',
+    ])
+    expect(cachesInShippingJobs(pages(`${bun}\n        with:\n          no-cache: true`))).toEqual(
+      [],
+    )
+  })
+
+  it('must set cache-mode: none', () => {
+    const workflow = parseWorkflow(`
+jobs:
+  build:
+    permissions:
+      contents: read
+    steps:
+      - run: true
+  deploy:
+    needs: build
+    cache-mode: none
+    permissions:
+      pages: write
+    steps:
+      - run: true
+`)
+    expect(cachesInShippingJobs(workflow)).toEqual(['build: cache-mode is not none'])
+  })
+
+  it('may be a called workflow, whose jobs keep their cache', () => {
+    const workflow = parseWorkflow(`
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: [ci]
+    cache-mode: none
+    permissions:
+      id-token: write
+    steps:
+      - run: true
+`)
+    expect(cachesInShippingJobs(workflow)).toEqual([])
   })
 })

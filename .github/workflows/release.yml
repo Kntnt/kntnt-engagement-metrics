@@ -25,6 +25,8 @@ jobs:
   version:
     name: Check the version
     runs-on: ubuntu-latest
+    # The publish job uses its output, so no cache reaches it either.
+    cache-mode: none
     outputs:
       version: ${{ steps.check.outputs.version }}
 
