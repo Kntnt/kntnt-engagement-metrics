@@ -1,6 +1,11 @@
 [install]
 # Use exact versions for reproducible builds
 exact = true
+# Resolve no version published less than 7 days ago, in seconds, so that a
+# hijacked release is likely to be caught before an update can pick it up.
+# It applies when a version is resolved, as by bun add and bun update, not
+# to the versions bun.lock already holds (tests/dependencies/bunfig.test.ts).
+minimumReleaseAge = 604800
 
 [test]
 preload = ["./test-preload.ts"]
