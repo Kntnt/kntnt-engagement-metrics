@@ -94,7 +94,7 @@ Once `budget-size` and every `budget-cpu` job are done, also when one has failed
 
 #### Jobs 9 to 12: the security jobs
 
-They look for security problems in the code, the workflows and the dependencies (#49). Each uploads all its findings to code scanning, under the repository's **Security** tab, and then `.github/scripts/security-findings.sh` lists the high and critical ones as annotations on the run and in the job's summary. High or critical is GitHub's measure: a security severity of 7.0 or more, which CodeQL and osv-scanner give their rules, or zizmor's own severity High.
+They look for security problems in the code, the workflows and the dependencies (#49). Each uploads all its findings to code scanning, under the repository's **Security** tab, and then `.github/scripts/security-findings.sh` lists them as annotations on the run and in the job's summary: the high and critical ones first, and the lower ones as warnings, in a table of their own. High or critical is GitHub's measure: a security severity of 7.0 or more, which CodeQL and osv-scanner give their rules, or zizmor's own severity High.
 
 - **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. It leaves out `legacy/`, which is outside the threat model in `docs/security.md` and neither built nor shipped, but scans the tests, which run in CI. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
 - **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.

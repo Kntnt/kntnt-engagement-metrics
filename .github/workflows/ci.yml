@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 env:
-  # The security jobs below (codeql, zizmor, osv-scanner) list their high and
-  # critical findings, and such a finding fails CI. Lower grades only warn.
+  # The security jobs below (codeql, zizmor, osv-scanner) list their
+  # findings, and a high or critical one fails CI. Lower grades only warn.
   # "warn" makes the high and critical ones warn too, as they did until #51
   # had fixed those that #49 found. This is the only place to change:
   # .github/scripts/security-findings.sh reads it.
@@ -225,8 +225,8 @@ jobs:
           fi
 
   # The security jobs (#49). Each uploads all its findings to code scanning,
-  # under Security, and lists the high and critical ones on the run, where
-  # SECURITY_FINDINGS at the top decides whether they fail it. They need
+  # under Security, and lists them on the run, where SECURITY_FINDINGS at
+  # the top decides whether a high or critical one fails it. They need
   # nothing from check, so they start at once, each on its own machine, and
   # add no time to the other jobs. A called workflow cannot ask for more
   # permissions than its caller grants, so release.yml's ci job grants
@@ -271,7 +271,7 @@ jobs:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql
 
-      - name: High and critical findings
+      - name: List the findings
         env:
           SARIF: ${{ steps.analyse.outputs.sarif-output }}
         run: .github/scripts/security-findings.sh CodeQL "$SARIF"/*.sarif
@@ -296,7 +296,7 @@ jobs:
         id: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
 
-      - name: High and critical findings
+      - name: List the findings
         env:
           SARIF: ${{ steps.zizmor.outputs.output-file }}
         run: .github/scripts/security-findings.sh zizmor "$SARIF"
@@ -349,5 +349,5 @@ jobs:
           sarif_file: osv-scanner.sarif
           category: osv-scanner
 
-      - name: High and critical findings
+      - name: List the findings
         run: .github/scripts/security-findings.sh osv-scanner osv-scanner.sarif
