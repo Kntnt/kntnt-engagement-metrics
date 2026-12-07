@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  coverageChecked,
   createScroll,
   releaseCheckAt,
   type Scroll,
@@ -175,6 +176,17 @@ describe('the check at the end of a scroll', () => {
       [1200, 10],
     ])
     expect(scrollEndChecks(scroll, 1700)).toBe(true)
+    expect(releaseCheckAt(scroll)).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('waits no more once any check for covered text has run', () => {
+    const scroll = createScroll(false)
+    feed(scroll, [
+      [1000, 0],
+      [1200, 10],
+    ])
+    scrollEndChecks(scroll, 1500)
+    coverageChecked(scroll)
     expect(releaseCheckAt(scroll)).toBe(Number.POSITIVE_INFINITY)
   })
 })

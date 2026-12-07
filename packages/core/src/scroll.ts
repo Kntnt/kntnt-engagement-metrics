@@ -121,6 +121,17 @@ export function scrollEndChecks(scroll: Scroll, now: number): boolean {
 }
 
 /**
+ * A check for covered text has run, which is also the one left for a fast
+ * scroll's release, if one was: strips checked since the scroll ended are
+ * what the clock starts again with.
+ *
+ * @param scroll - The state, updated in place.
+ */
+export function coverageChecked(scroll: Scroll): void {
+  scroll.checkAtRelease = false
+}
+
+/**
  * When the check left for a fast scroll's release is due.
  *
  * @param scroll - The state.

@@ -4,7 +4,14 @@ import { coveredStrips, sameStrips } from './coverage.js'
 import { type Measured, measure } from './geometry.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
-import { createScroll, releaseCheckAt, scrollEndChecks, scrollEnded, scrolled } from './scroll.js'
+import {
+  coverageChecked,
+  createScroll,
+  releaseCheckAt,
+  scrollEndChecks,
+  scrollEnded,
+  scrolled,
+} from './scroll.js'
 import { sightChanged } from './sight.js'
 import { createSightPause, reported, resumeAt, resumed, transitioned } from './sight-pause.js'
 import { supported } from './support.js'
@@ -145,8 +152,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     if (visible && checkNow(flags, now)) {
       checked = now
-      // Also the check left for a fast scroll's release, if one was.
-      scroll.checkAtRelease = false
+      coverageChecked(scroll)
       const strips = coveredStrips(clock.texts, view, clock.zone)
       // Most checks find the strips as they were. Settling again would then
       // compute just what the settle before the check did.
