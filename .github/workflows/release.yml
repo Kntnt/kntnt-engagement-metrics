@@ -31,6 +31,14 @@ env:
   # publishes changes only when this line does (tests/workflows/pins.test.ts).
   # Dependabot does not update it: change it here, by hand.
   NODE_VERSION: 24.22.3
+  # The Bun that builds what the publish job publishes, and the dry run, and
+  # the SHA-256 of its bun-linux-x64.zip, from SHASUMS256.txt in Bun's
+  # release. BUN_VERSION must be the version in .bun-version, which CI's
+  # other jobs install with setup-bun (tests/workflows/pins.test.ts).
+  # Dependabot updates neither: change them with .bun-version and pages.yml,
+  # by hand.
+  BUN_VERSION: 1.4.5
+  BUN_SHA256: 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb
 
 jobs:
   version:
@@ -98,11 +106,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # As in the publish job.
       - name: Install Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true # download Bun, rather than restore it from the cache
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" \
+            "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
 
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -177,11 +188,17 @@ jobs:
         with:
           persist-credentials: false
 
+      # Bun's own build, checked against its SHA-256 before it runs, as
+      # osv-scanner is in ci.yml. setup-bun runs what it downloads without
+      # checking any digest, and a release's assets can be replaced under the
+      # same name. BUN_VERSION and BUN_SHA256 are at the top of this workflow.
       - name: Install Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-          no-cache: true # download Bun, rather than restore it from the cache
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bun.zip" \
+            "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/bun-linux-x64.zip"
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum --check --strict
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
 
       # Node's version is at the top of this workflow.
       - name: Install Node
