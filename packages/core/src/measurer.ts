@@ -25,6 +25,17 @@ import type { Strip } from './zone.js'
  */
 const rescanDelay = 500
 
+/**
+ * Milliseconds after a measurement before a change in size measures the
+ * geometry again (`docs/algorithm.md`, *Geometry*). An element whose size
+ * animates reports a change every frame, and each measurement reads the
+ * layout of all the text. Within this time a change waits, and one
+ * measurement takes every change in it. It is scrollAverage's default, so
+ * that the credit it places on the old layout is of the size a slow scroll
+ * already places a few pixels off.
+ */
+const remeasureDelay = 200
+
 /** The settings that `start()` and `rescan()` find the text with. */
 const finding = ['root', 'text', 'exclude', 'observe'] as const
 
@@ -79,6 +90,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // when the text is to be found again.
   let mutations: MutationObserver | undefined
   let rescanAt = Infinity
+  // When the geometry was last measured, and when a measurement that waits
+  // for a change in size is due.
+  let measured = -Infinity
+  let remeasureAt = Infinity
 
   /** Whether the page is visible. While it is hidden, the core does no work. */
   const shown = () => document.visibilityState === 'visible'
@@ -113,8 +128,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // settle credits nothing more, and applies what changed from now on. No
     // layout is read while the page is hidden. Showing it again calls this
     // with remeasure, which catches up on any change in between.
-    if (visible && flags & remeasure) {
-      view = measure(clock.texts)
+    if (visible && (flags & remeasure || waitsNoLonger(flags, now))) {
+      measureText(clock.texts, now)
       follow()
       settle(clock, moment())
     }
@@ -142,9 +157,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * comes after some time of running clock, and the next check after
    * coverageInterval. Where the browser lacks scrollend, the timer also ends
    * a scroll. It runs the check that waits for a fast scroll's release, also
-   * when something else stops the clock by then, and finds text added to the
-   * page, but neither while the page is hidden, where the core does no work:
-   * showing the page sets it again.
+   * when something else stops the clock by then, finds text added to the
+   * page and runs a measurement that waits for a change in size, but none of
+   * them while the page is hidden, where the core does no work: showing the
+   * page sets it again, and measures at once.
    */
   const dueAt = (now: number, visible: boolean, current: Metrics): number => {
     const next = nextEvent(
@@ -153,7 +169,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       nextMilestone(reporting, current, clock.letters, settings),
       checked + settings.coverageInterval - now,
     )
-    const whileShown = visible ? Math.min(releaseCheckAt(scroll), rescanAt) : Infinity
+    const whileShown = visible ? Math.min(releaseCheckAt(scroll), rescanAt, remeasureAt) : Infinity
     return Math.min(now + next, scroll.ends, whileShown)
   }
 
@@ -174,6 +190,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     (!!(flags & timed) &&
       (now >= releaseCheckAt(scroll) ||
         ((!clock.stoppedBy || clock.coveredOnly) && now >= checked + settings.coverageInterval)))
+
+  /**
+   * Whether update() runs the measurement that waits for a change in size,
+   * if one does: when the timer is due for it, and before any check for
+   * covered text, which would otherwise hit-test the text where it was.
+   */
+  const waitsNoLonger = (flags: number, now: number): boolean =>
+    remeasureAt < Infinity && ((!!(flags & timed) && now >= remeasureAt) || checkNow(flags, now))
 
   /**
    * Settles and emits a summary of the reading time not yet reported, if a
@@ -219,6 +243,36 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
+  }
+
+  /**
+   * Measures the geometry of `texts` (`docs/algorithm.md`, *Geometry*), which
+   * a measurement that waits for a change in size then no longer needs to.
+   *
+   * @param texts - The text to measure.
+   * @param now - `performance.now()`.
+   */
+  const measureText = (texts: Text[], now: number) => {
+    view = measure(texts)
+    measured = now
+    remeasureAt = Infinity
+  }
+
+  /**
+   * A change in size measures the geometry again (ADR-0016), at once unless
+   * the latest measurement is less than remeasureDelay old. Then one
+   * measurement waits until that much after the latest, for the timer, so
+   * that an element whose size animates for ever, reporting a change every
+   * frame, measures the text at most five times a second instead of once a
+   * frame. Only the first change in a wait settles, to set the timer for
+   * it: the others do no work.
+   */
+  const resized = () => {
+    if (performance.now() >= measured + remeasureDelay) update(remeasure)
+    else if (remeasureAt === Infinity) {
+      remeasureAt = measured + remeasureDelay
+      update()
+    }
   }
 
   /**
@@ -360,9 +414,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     presence = watchPresence(options, update)
     scroll = createScroll(!('onscrollend' in window))
     listenToPage()
-    observer = new ResizeObserver(() => update(remeasure))
+    observer = new ResizeObserver(resized)
     // Measured before watching, which watches the frame it finds.
-    view = measure(texts)
+    measureText(texts, performance.now())
     watch(root)
     document.fonts?.ready.then(() => update(remeasure))
     covered = []
@@ -417,7 +471,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // then, the new text would count as above the lowest point seen. It is
     // measured before the clock counts the credit, which the measurement
     // keeps within the letters of text that has lost some.
-    view = measure(texts)
+    measureText(texts, performance.now())
     const { readingTime, lowest } = clock
     clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
     watch(root)

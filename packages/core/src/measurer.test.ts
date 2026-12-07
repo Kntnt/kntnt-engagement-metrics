@@ -10,8 +10,17 @@ class FakeResizeObserver {
   static latest: FakeResizeObserver | undefined
   readonly observed: Element[] = []
   disconnected = false
-  constructor() {
+  readonly #callback: () => void
+  constructor(callback: () => void) {
+    this.#callback = callback
     FakeResizeObserver.latest = this
+  }
+  /**
+   * Reports a change in size, as the browser does once a frame while sizes
+   * change, while it observes anything.
+   */
+  report() {
+    if (this.observed.length) this.#callback()
   }
   observe(target: Element) {
     this.observed.push(target)
@@ -1148,6 +1157,193 @@ describe('text out of sight', () => {
     // On a first load, pageshow comes after every load listener.
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
     expect(letters()).toEqual([5, 8])
+    measurer.stop()
+  })
+})
+
+describe('changes in size', () => {
+  // jsdom has no layout. As in 'text out of sight': the title is put at
+  // 100–140 in the window, and the body at 160–260 but at first 9999 px left
+  // of the window, so that a measurement shows by the body's letters. Each
+  // measurement reads the document's scroll height once, which counts them.
+  // The page cannot scroll.
+  const time = mockTime()
+  let boxes: Record<string, DOMRect>
+  let measured: number
+  let stubs: { mockRestore(): void }[]
+
+  beforeEach(() => {
+    boxes = { title: rect(100, 40, 200, 600), body: rect(160, 100, -9999, 600) }
+    measured = 0
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => {
+        measured++
+        return 0
+      },
+    })
+    document.elementFromPoint = (_x: number, y: number) =>
+      document.getElementById(y < 150 ? 'title' : 'body')
+    stubs = [
+      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        return boxes[this.id] ?? rect(0, 0, 0, 0)
+      }),
+    ]
+  })
+
+  afterEach(() => {
+    for (const stub of stubs) stub.mockRestore()
+    delete (document.documentElement as Partial<HTMLElement>).scrollHeight
+    delete (document as Partial<Document>).elementFromPoint
+  })
+
+  const { runUntil } = time
+
+  /** A started measurer, measured once at 0 ms. */
+  const measuring = (config: Partial<Config> = {}) => {
+    const measurer = createMeasurer({ readingSpeed: 60, ...config })
+    measurer.start()
+    expect(measured).toBe(1)
+    return measurer
+  }
+
+  /** The size observer reports a change, after the body has slid into the window. */
+  const resized = () => {
+    boxes.body = rect(160, 100, 200, 600)
+    FakeResizeObserver.latest?.report()
+  }
+
+  /** The letters of the title and the body as of the latest measurement. */
+  const letters = (measurer: Measurer) => measurer.inspect().text.map((text) => text.letters)
+
+  it('measures a change at once when the latest measurement is 200 ms old or more', () => {
+    const measurer = measuring()
+    runUntil(200)
+    resized()
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    measurer.stop()
+  })
+
+  it('measures a change that comes sooner 200 ms after the latest measurement, from the timer', () => {
+    const measurer = measuring()
+    runUntil(50)
+    resized()
+    expect(measured).toBe(1)
+    expect(letters(measurer)).toEqual([5, 0])
+    expect(time.fireAt).toBe(200)
+    runUntil(199)
+    expect(measured).toBe(1)
+    runUntil(200)
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    measurer.stop()
+  })
+
+  it('measures a size that changes every frame at most once every 200 ms', () => {
+    const measurer = measuring()
+    for (let frame = 1; frame <= 60; frame++) {
+      runUntil(frame * 16)
+      resized()
+    }
+    // 60 frames over 960 ms: the waits end at 200, 400, 600 and 800 ms.
+    expect(measured).toBe(5)
+    runUntil(2000)
+    expect(measured).toBe(6)
+    measurer.stop()
+  })
+
+  it('settles only at the first change in a wait, so a later one does no work', () => {
+    // Nothing is reported before 0.1 s of reading time. Then the scroll depth
+    // milestone, reached at once on a page that cannot scroll, is emitted.
+    const measurer = measuring({
+      reportingThreshold: 0.1,
+      readingTimeMilestones: [],
+      scrollDepthMilestones: [100],
+    })
+    const reports: number[] = []
+    measurer.subscribe(() => reports.push(time.now))
+    runUntil(50)
+    resized()
+    // The timer is late, and a later change in the wait comes first: it
+    // settles nothing, and so emits nothing.
+    time.now = 150
+    FakeResizeObserver.latest?.report()
+    expect(reports).toEqual([])
+    time.timer?.()
+    expect(reports).toEqual([150])
+    measurer.stop()
+  })
+
+  for (const [what, event] of [
+    ['a resize', () => window.dispatchEvent(new Event('resize'))],
+    ['a load', () => window.dispatchEvent(new Event('load'))],
+    ['a pageshow', () => window.dispatchEvent(new Event('pageshow'))],
+  ] as const) {
+    it(`measures at once on ${what}, which ends a wait`, () => {
+      const measurer = measuring()
+      runUntil(50)
+      resized()
+      runUntil(100)
+      event()
+      expect(measured).toBe(2)
+      expect(letters(measurer)).toEqual([5, 8])
+      runUntil(1000)
+      expect(measured).toBe(2)
+      measurer.stop()
+    })
+  }
+
+  it('runs a waiting measurement before a check for covered text', () => {
+    const measurer = measuring()
+    runUntil(50)
+    resized()
+    runUntil(100)
+    // The end of a scroll checks for covered text, which would hit-test the
+    // body where it was.
+    window.dispatchEvent(new Event('scrollend'))
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    expect(measurer.inspect().covered).toEqual([])
+    runUntil(1000)
+    expect(measured).toBe(2)
+    measurer.stop()
+  })
+
+  it('runs a waiting measurement before the periodic check', () => {
+    const measurer = measuring()
+    // A load measures without checking for covered text.
+    runUntil(2900)
+    window.dispatchEvent(new Event('load'))
+    expect(measured).toBe(2)
+    runUntil(2950)
+    resized()
+    // The check is due at 3000 ms, before the wait ends at 3100.
+    runUntil(3000)
+    expect(measured).toBe(3)
+    runUntil(3500)
+    expect(measured).toBe(3)
+    measurer.stop()
+  })
+
+  it('leaves a waiting measurement to a hidden page until it is shown, which measures', () => {
+    const measurer = measuring()
+    runUntil(50)
+    resized()
+    time.visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(time.fireAt).toBeUndefined()
+    runUntil(5000)
+    expect(measured).toBe(1)
+    time.visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    runUntil(6000)
+    expect(measured).toBe(2)
     measurer.stop()
   })
 })

@@ -101,18 +101,27 @@ It also caches `maxScroll = document.documentElement.scrollHeight − innerHeigh
 The batch runs:
 
 - at start;
-- when the `ResizeObserver` reports a change on the document, the root, any text element or the page's frame. A bar that appears or collapses resizes the frame but not the text;
+- when the `ResizeObserver` reports a change on the document, the root, any text element or the page's frame. A bar that appears or collapses resizes the frame but not the text. The batch runs at once, unless the latest measurement is less than 200 ms old: then it waits until 200 ms after it (see *Changes in size*, below);
 - on the window's `resize`;
 - on `load`;
 - when `document.fonts.ready` resolves;
 - when the page is shown again after it was hidden;
 - on `pageshow`: when the page is restored from the back/forward cache, and on a first load, where it comes after every `load` listener, the page's own included, which may clip or move text without changing any size.
 
+**Changes in size** are measured at most once every 200 ms. An element whose size animates, such as a fold opened with a `max-height` transition or a widget that grows and shrinks for ever, makes the size observer report a change every frame, and each measurement reads the layout of all the text. Measured every frame, an article of 300 paragraphs with one such paragraph took 0.8 s of the main thread every 10 s. So:
+
+- a change at least 200 ms after the latest measurement is measured at once, as a fold opened at once is;
+- a change sooner than that waits until 200 ms after the latest measurement, and one measurement takes every change in the wait. The single timer runs it (see *Scheduling*), and so does a covered-text check that comes first, which would otherwise hit-test the text where it was;
+- only the first change in a wait settles, to set the timer: the others do no work, so that a size that changes every frame does not settle every frame;
+- the window's `resize`, `load`, `document.fonts.ready`, `pageshow` and showing the page measure at once, as before, and a measurement that waits is then not needed.
+
+200 ms is the default of `scrollAverage`. Until the measurement, the time is credited to the text as it was laid out at the latest one: a fold that opens counts too few of its letters, and the text below it is credited for up to 200 ms at positions it has left, about 4 letters at the default reading speed. That is the size of the error a slow scroll already accepts (see *The clock*), and it is accepted.
+
 The batch comes after a settle, so that the time until then is credited to the text as it was laid out, and the settle after it credits nothing more. A part is thus found to open or close when its text element, the root or the document changes size, as they do when a fold opens or closes. A part shown or hidden without such a change, as when two tab panels of the same height swap, is noticed only at the next measurement, such as when the window changes size. This is an accepted limit (ADR-0016).
 
 **Text that comes into sight** or leaves it changes no size, as when a fixed panel or a carousel's track is moved by a transform, a scroll-snap carousel is scrolled sideways, or an element is moved from `left: -9999px` into the window. It too is noticed only at the next measurement, such as when the window changes size: a carousel counts the slide that showed at the latest measurement, and a slide shown later counts from the next one. Nobody reads a carousel, which holds little text, so it is treated much like a picture (ADR-0016). Whether text is in sight is still checked in the batch: otherwise the hidden slides would count, and the covered-text check would mark visible text at their height as covered.
 
-These are the only layout reads outside the covered-text check. The computed styles that tell rendered parts apart, and the clips, are read in the same batch. Nothing else reads layout: not the scroll handler, not the timer, not the observers' callbacks, and not `getMetrics()`.
+These are the only layout reads outside the covered-text check. The computed styles that tell rendered parts apart, and the clips, are read in the same batch. Nothing else reads layout: not the scroll handler, not the timer except to run a batch that waits or a check, not the observers' callbacks except through the batch, and not `getMetrics()`.
 
 ## The reading zone
 
@@ -154,7 +163,7 @@ The check runs:
 - every `config.coverageInterval` ms while the clock runs;
 - every `config.coverageInterval` ms while covered text is the only thing that stops the clock: the page is visible, the visitor is present, no fast scroll is under way, and the zone holds uncredited text, all of it covered. Otherwise nothing would notice a pop-up or a consent dialog closing over the first screen until the visitor scrolled.
 
-It never runs while the page is hidden. Any change in coverage settles the clock first, at the moment of the check.
+It never runs while the page is hidden. A measurement that waits for a change in size runs first (see *Geometry*), so that the check samples the text where it is. Any change in coverage settles the clock first, at the moment of the check.
 
 ## Presence
 
@@ -230,7 +239,7 @@ At most one timer exists (ADR-0006). While the clock runs, `schedule()` sets it 
 | The next reading ratio milestone | letters still needed ÷ reading speed |
 | The next covered-text check | `coverageInterval` since the last check |
 
-While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. If a scroll ended during it, the timer is set to `fastScrollUntil` also when something else stops the clock by then, such as the window losing focus, so that the check due at the release runs, but not while the page is hidden. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
+While the clock is stopped by a fast scroll, the timer is set to `fastScrollUntil`. If a scroll ended during it, the timer is set to `fastScrollUntil` also when something else stops the clock by then, such as the window losing focus, so that the check due at the release runs, but not while the page is hidden. Where `scrollend` is not supported, it is also set to the 150 ms end-of-scroll fallback. While covered text is the only thing that stops the clock, the timer is set to the next covered-text check. While a measurement waits for a change in size, the timer is also set to 200 ms after the latest measurement, whether the clock runs or not, but not while the page is hidden: showing the page measures at once. Otherwise no timer exists. When the timer fires, the handler settles, which reschedules.
 
 Text that opens or closes changes the reading ratio's denominator (see *Metrics*). It is measured in the geometry batch, and the settle after it reschedules with the letters still needed for the next reading ratio milestone of the new denominator. Only milestones not yet emitted in the page view count: when the ratio falls below milestones already emitted, the timer is not set for them, because reaching them again reports nothing.
 
@@ -291,6 +300,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 | Page that cannot scroll | The zone is the whole window, and scroll depth is 1 at once. An app shell, whose window cannot scroll either, is in the rows below. |
 | Element taller than the window | Its credited interval set grows line by line, because geometry is cached and the zone is computed from `scrollY`, not from observer thresholds. |
 | Closed accordion opened | Its height changes, the size observer re-measures, and its text becomes available. Its letters enter both sides of the reading ratio, which falls until they are credited. |
+| An element whose size animates, such as a fold opened with a `max-height` transition, or a widget that grows and shrinks for ever | Measured at most once every 200 ms, so its last change is measured within 200 ms of it. Until then, an opening fold counts too few of its letters, and the text below it is credited at the positions of the latest measurement. Accepted. |
 | Part of a text element not rendered, such as the answer in an FAQ item | Its letters are left out of the element until it is shown, and earn nothing. When it opens, the element's credit stays at its top and the part starts uncredited (ADR-0016). |
 | Part credited, hidden and shown again | Its credit waits while it is hidden and returns when it is shown, so the clock does not run for it again. |
 | Part shown or hidden without its element changing size, such as two tab panels of the same height | Noticed only at the next measurement. Accepted (ADR-0016). |
@@ -340,5 +350,6 @@ These rules are budgeted in CI (ADR-0015):
 - No loop, no `requestAnimationFrame`, and at most one timer.
 - Every listener is `passive` where the option applies. The scroll handler does arithmetic only: it reads `scrollY` and `performance.now()`, and settles at most once per `scrollAverage`.
 - Layout is read only in the geometry batch and in the covered-text check.
+- A change in size measures the geometry at most once every 200 ms.
 - The core reads no layout and does no work while the page is hidden.
 - `getMetrics()` does arithmetic on cached values only.

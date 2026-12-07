@@ -115,6 +115,7 @@ Only what needs a DOM but no layout:
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
+- a change in size measures the geometry at once when the latest measurement is 200 ms old or more, and otherwise once, 200 ms after it, from the timer, with every change in between; a size that changes every frame is measured at most once every 200 ms; only the first change in a wait settles; `resize`, `load`, `pageshow` and showing the page measure at once and end a wait; a measurement that waits runs before a covered-text check; while the page is hidden it sets no timer, and showing the page measures;
 - the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share's milestone above 100, a share outside 0–1 or a negative reading time, or a getter that throws, and throw nothing into the page;
 
 ## End-to-end tests (Playwright)
@@ -156,6 +157,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Window loses focus, no activity | The clock stops; a scroll in the unfocused window starts it again |
 | Tall element | Credit grows line by line while scrolling through it |
 | Accordion opened | Its text becomes available |
+| A paragraph whose height animates for ever | The geometry is measured, but at most once every 200 ms |
+| A fold that animates open with `max-height` | All its letters count within 200 ms of its last change in size, with at most one measurement per 200 ms |
 | FAQ answer not rendered, in each way | It earns nothing; opened, it starts uncredited below its question and is credited, and no more |
 | FAQ answer credited, closed, rescanned and opened again | Its credit stays; the clock does not start for it |
 | `display: contents`, `<noscript>`, `<style>`, `<script>` and `exclude` inside text | Only the letters that are rendered and not excluded count |
