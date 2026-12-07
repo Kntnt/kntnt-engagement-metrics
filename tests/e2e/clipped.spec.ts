@@ -249,7 +249,7 @@ for (const { name, how, wider } of [
   },
   { name: 'fits', how: 'a line in italics that does not wrap but fits its box', wider: false },
   // A line that does not wrap, cut short sideways, counts all its letters
-  // too (#44): what a clip cuts sideways is left out only of text out of
+  // too (ADR-0016): what a clip cuts sideways is left out only of text out of
   // sight, with no more than half of its box showing.
   { name: 'ellipsis', how: 'a line cut short by its own clip with an ellipsis', wider: true },
   { name: 'clip', how: 'a line cut short by its own clip without an ellipsis', wider: true },

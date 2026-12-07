@@ -21,7 +21,7 @@ import {
 // that clips it sideways, is not rendered until more than half of it shows,
 // and neither is text above the top of the page (ADR-0016). Whether it shows
 // is decided when the geometry is measured, so text that comes into sight
-// without any change in size counts from the next measurement (#44).
+// without any change in size counts from the next measurement.
 // clipped.html and carousel.html fit in the window, so their zone is the
 // whole window and all the text in sight is credited within a minute.
 
@@ -258,7 +258,7 @@ test('a carousel that shows less than half of the next slide does not count it',
 
 test('an autoplaying carousel measures nothing as its slides change', async ({ page }) => {
   // Nobody reads a carousel, which holds little text, so a slide that comes
-  // into sight is not followed (#44). Each change is a transition of 500 ms.
+  // into sight is not followed (ADR-0016). Each change is a transition of 500 ms.
   await open(page, 'carousel')
   const first = await letters(page, '#caption-1')
   await rendered(page)
