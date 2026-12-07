@@ -172,14 +172,13 @@ test.describe('huge values', () => {
     expect((await timers()) - before).toBeLessThanOrEqual(idleTimers)
   })
 
-  // A-12: nextMilestone() in packages/core/src/reporting.ts takes the next
-  // reading time milestone with `Math.min(...time)`, which passes every
+  // A-12: nextMilestone() in packages/core/src/reporting.ts took the next
+  // reading time milestone with `Math.min(...time)`, which passed every
   // milestone as an argument. A list of 200,000 reading time milestones,
-  // which validation allows, since only shares are capped at 100, overflows
-  // the stack: every settle throws a RangeError, at start and at every
-  // event after it, into the page, and getMetrics() throws too.
+  // which validation allows, since only shares are capped at 100, overflowed
+  // the stack: every settle threw a RangeError, at start and at every
+  // event after it, into the page, and getMetrics() threw too.
   test('A-12: a list of 200,000 reading time milestones throws nothing', async ({ page }) => {
-    test.fail(true, 'A-12: Math.min(...milestones) overflows the stack')
     const milestones = Array.from({ length: 200_000 }, (_, index) => index + 1).join(' ')
     const trouble = await openAttacked(page, {
       attributes: { core: { 'data-reading-time-milestones': milestones } },
