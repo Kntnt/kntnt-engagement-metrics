@@ -26,7 +26,7 @@ const isUpTo = (value: unknown, max: number): value is number =>
  * seconds a summary adds are. Safe integers only, so that a huge number,
  * which is whole in JavaScript, is not taken for one.
  */
-const isCount = (value: unknown): value is number =>
+const isPositiveInteger = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 1
 
 /**
@@ -49,13 +49,13 @@ function reportOf(detail: unknown): Report | undefined {
   if (!metrics) return undefined
   if (type === 'summary') {
     const { addedReadingTime } = detail
-    return isCount(addedReadingTime)
+    return isPositiveInteger(addedReadingTime)
       ? Object.freeze({ type, addedReadingTime, metrics })
       : undefined
   }
   if (type !== 'milestone') return undefined
   const { metric, value } = detail
-  if (typeof metric !== 'string' || !metricNames.includes(metric) || !isCount(value)) {
+  if (typeof metric !== 'string' || !metricNames.includes(metric) || !isPositiveInteger(value)) {
     return undefined
   }
   // A share's milestones are percentages, at most 100, as the core's
