@@ -68,7 +68,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
-  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker.
+  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; the core's end event, on which what waits is sent if Matomo is ready and dropped with one warning if not, in both entry points.
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
@@ -111,6 +111,7 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
+- `stop()` and `reset()` dispatch the end event last, after the summary, once per page view and only when one was running, also when a receiver of the summary calls `stop()` or `reset()`; when a receiver of the summary or of a milestone, or a listener of the summary, calls `stop()` or `reset()`, the end comes after the report has reached every receiver and listener, and no milestone of the ended page view is emitted after it; it reaches no receiver, and neither bubbles nor can be cancelled, also with `bubbles` and `cancelable` on `Object.prototype`;
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
@@ -206,6 +207,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Text added with `data-observe` just before the visitor scrolls and hides the page, in a browser without `scrollend` | Nothing is measured while the page is hidden, though the timer ends the scroll after the rescan is due; shown again, the text is found |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
+| Matomo absent on a single-page app's first view, and ready only after `reset()` | None of the first view's reports, nor its title, reaches Matomo; one warning |
+| The same, where the site's own receiver of the summary or of a milestone, or its listener of the summary added before the add-on's, calls `stop()` | None of the first view's reports, nor its title, reaches Matomo; one warning |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
@@ -231,7 +234,8 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | `once: true` on `Object.prototype` | Every listener stays |
 | Enumerable methods on the prototypes, a `then` on `Object.prototype`, and methods and setters wrapped as instrumentation wraps them | Nothing changes; the `then` is never read by the library |
 | An element in the place of each global that the library reads on `window`, and a frame, an embed or an object named `KntntEngagementMetrics` | No error; the core measures and the add-ons send as without the markup |
-| A form named after a property of the document, each on its own, and one for every property on one page | No error; the core measures and the add-ons send as without the forms; Matomo's events are named with the page's title |
+| A form named after a property of the document, each on its own, and one for every property on one page | No error; the core measures and the add-ons send as without the forms; Matomo's events are named with the page's title; `reset()` dispatches the end event once |
+| `registerMatomo()` from the ESM entry beside a form named `addEventListener` | It throws nothing, and Matomo gets the reports, also the summary at `reset()` |
 | A form, an image, an embed or an object named `currentScript`, with `data-` attributes | Each file takes its settings only from its own tag: no measurement ID for GA4, and the core's settings and the overlay's mode as without the markup |
 | Each file's tag as a script inside inline SVG | Each file takes its settings from it, `data-start="manual"` included, as from an HTML script tag |
 | An element with the id `onscrollend`, in a browser without `scrollend` | The end of a scroll still checks for covered text |

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
 - `SECURITY.md`, on how to report a vulnerability privately and which versions get security fixes, and the threat model in `docs/security.md`.
+- The core dispatches the DOM event `kntnt-engagement-metrics:end` on `document` when `stop()` or `reset()` ends a page view, after its summary and any report that a receiver or a listener ended it during, so that an add-on that holds reports until its tool is ready knows when to send or drop them. It is not a report, and no `subscribe()` receiver gets it.
 
 ### Fixed
 
@@ -36,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
 - The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
 - The core, the GA4 add-on and the overlay read only the own properties of the settings and options they are given, so settings inherited from a prototype are ignored, without a warning. A preset passed as `Object.create(preset)`, or a class instance whose getters are on its prototype, now loses its settings.
+- The Matomo add-on needs a core that dispatches `kntnt-engagement-metrics:end`, and its peer dependency on the core is `^2.1.0`, the first version that would. A peer dependency does not reach the script-tag files, so update the core's file and the Matomo add-on's file together, to the same release. With an older core's file, the add-on never hears that `stop()` or `reset()` ended a page view, and a single-page app's earlier view can send its reports, with its title, to a Matomo that becomes ready on a later view, as with 2.0.0.
 - During a fast scroll, the core checks for covered text once, when the fast scroll is released, instead of at the end of every scroll during it. A script that scrolls step by step ends a scroll at every step, and each was a check of its own. What the core measures and reports is unchanged, because no text is credited during a fast scroll.
 
 ### Security
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GA4 add-on reads `data-measurement-id` only from its own script tag. A form or an image named `currentScript` gave it the measurement IDs in its own attribute, so that markup on the page could send the visitors' events to someone else's GA4 property. An error that it did not foresee in its listeners is warned of once, instead of being dropped without a word.
 - The Matomo add-on names its events with the page's title also when a form or an image on the page is named `title`. It named them with the element, which Matomo records as "[object HTMLFormElement]". A form named `addEventListener` no longer makes it throw into the page, and an error that it did not foresee is caught in its listeners and warned of once.
 - The overlay reads `data-mode` and `data-hotkey` only from its own script tag, which a form or an image named `currentScript` could take the place of. Markup named after a property of the document, or a form among the text with fields named after its own properties, no longer makes it throw into the page, and neither does a sandboxed frame named `KntntEngagementMetrics` on a page without the core.
+- The Matomo add-on sends or drops the reports that wait for Matomo when `stop()` or `reset()` ends a page view, as it does when the page is left. In a single-page app whose first view did not load Matomo, the reports of that view, with its title, reached a Matomo that became ready on a later view, under the later view's address.
 
 ## [2.0.0] – 2026-12-04
 

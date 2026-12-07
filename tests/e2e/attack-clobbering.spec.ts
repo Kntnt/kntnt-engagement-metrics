@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { Measurer } from '../../packages/core/src/types.js'
 import {
   collect,
@@ -17,6 +18,7 @@ import {
   recordShadowRoots,
   scrollTo,
   shadowRoots,
+  stubMatomo,
 } from './helpers.js'
 import { expect, type Page, test } from './test.js'
 
@@ -41,6 +43,24 @@ async function expectSentAsWithoutMarkup(page: Page): Promise<void> {
   for (const command of await matomoEvents(page)) expect(command[3]).toBe(title)
   for (const { params } of await ga4Events(page)) expect(params).not.toHaveProperty('send_to')
 }
+
+/**
+ * Calls reset() and counts the core's end events that it dispatches. The
+ * count listens through the prototype, for a form may shadow the
+ * document's addEventListener.
+ */
+const endsOfReset = (page: Page) =>
+  page.evaluate(() => {
+    let ends = 0
+    const count = () => ends++
+    const type = 'kntnt-engagement-metrics:end'
+    EventTarget.prototype.addEventListener.call(document, type, count)
+    ;(
+      window as unknown as { KntntEngagementMetrics: { measurer: Measurer } }
+    ).KntntEngagementMetrics.measurer.reset()
+    EventTarget.prototype.removeEventListener.call(document, type, count)
+    return ends
+  })
 
 test.describe('markup in the place of the globals on window', () => {
   /**
@@ -231,6 +251,10 @@ test.describe('markup named after a property of document', () => {
         ),
       ).toBe('[object HTMLFormElement]')
       await expectSentAsWithoutMarkup(page)
+      // reset() ends the page view with the core's end event, on which the
+      // add-ons send or drop what waits for their tool. A form named
+      // dispatchEvent must not stop it, as it stopped the reports (A-5).
+      expect(await endsOfReset(page)).toBe(1)
       expect(trouble.errors).toEqual([])
     })
   }
@@ -268,6 +292,7 @@ test.describe('markup named after a property of document', () => {
     )
     expect(shadowed).toBe(names.length)
     await expectSentAsWithoutMarkup(page)
+    expect(await endsOfReset(page)).toBe(1)
     expect(trouble.errors).toEqual([])
   })
 
@@ -388,6 +413,71 @@ test.describe('markup named after a property of document', () => {
       expect(trouble.errors).toEqual([])
     })
   }
+
+  // K-19: the Matomo add-on listens for the core's end event, and its ESM
+  // entry, registerMatomo(), listened through the document itself, so a
+  // form named addEventListener made it throw into the site's own code, and
+  // Matomo got nothing. Its listeners go through the prototype, as the
+  // script-tag file's do (A-5).
+  test('K-19: registerMatomo() beside a form named addEventListener neither throws nor keeps Matomo from its reports', async ({
+    page,
+  }) => {
+    const trouble = collect(page)
+    await page.clock.install()
+    await stubMatomo(page)
+    // The ESM builds, with an import map in place of a bundler.
+    await page.route('**/esm/*/index.js', (route) => {
+      const name = new URL(route.request().url()).pathname.split('/')[2]
+      return route.fulfill({ path: join(process.cwd(), `packages/${name}/dist/index.js`) })
+    })
+    const map = JSON.stringify({
+      imports: {
+        '@kntnt/engagement-metrics': '/esm/core/index.js',
+        '@kntnt/engagement-metrics-matomo': '/esm/matomo/index.js',
+      },
+    })
+    const site = `
+      import { createMeasurer } from '@kntnt/engagement-metrics'
+      import { registerMatomo } from '@kntnt/engagement-metrics-matomo'
+      const measurer = createMeasurer()
+      try {
+        registerMatomo(measurer)
+        window.registered = 'registered'
+      } catch (error) {
+        window.registered = String(error)
+      }
+      window.esmMeasurer = measurer
+      measurer.start()`
+    await page.route(
+      (url) => url.pathname === '/article.html',
+      async (route) => {
+        const response = await route.fetch()
+        const body = (await response.text())
+          .replace(
+            /<script src="\/kntnt-engagement-metrics\.min\.js"[^>]*><\/script>/,
+            `<script type="importmap">${map}</script><script type="module">${site}</script>`,
+          )
+          .replace(/<body[^>]*>/, (open) => `${open}<form name="addEventListener"></form>`)
+        await route.fulfill({ response, body })
+      },
+    )
+    // A module script runs before the document's load, which goto() waits for.
+    await page.goto('/article.html')
+    const esm = () =>
+      page.evaluate(() => {
+        const page = window as unknown as { registered: string; esmMeasurer: Measurer }
+        return { registered: page.registered, running: page.esmMeasurer.isRunning }
+      })
+    expect(await esm()).toEqual({ registered: 'registered', running: true })
+    await page.clock.runFor(10_500)
+    expect(await matomoEvents(page)).toContainEqual(['trackEvent', 'Reading', 'read 10s', title])
+    // reset() ends the page view, and the add-on hears the end.
+    await page.evaluate(() => (window as unknown as { esmMeasurer: Measurer }).esmMeasurer.reset())
+    expect(await matomoEvents(page)).toContainEqual(
+      expect.arrayContaining(['trackEvent', 'Reading', 'read time']),
+    )
+    expect(trouble.errors).toEqual([])
+  })
 })
 
 test.describe('markup in the place of the script tag (document.currentScript)', () => {

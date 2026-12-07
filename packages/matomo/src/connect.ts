@@ -50,6 +50,16 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
     ),
     options,
   )
+  // The page view also ends when the core is stopped or reset, as a
+  // single-page app resets it for each view. What waits then must not
+  // reach a Matomo that becomes ready on a later view, with the earlier
+  // view's title. The core tells it with a DOM event, which the ESM entry
+  // hears too. With several measurers on one page, each registration hears
+  // every measurer's end. It then drops what waits only while Matomo is
+  // not ready, so it sends less, never more. Through the prototype, as the
+  // add-on's other listeners on the document, for a name in the page can
+  // take the place of the document's addEventListener.
+  listen('kntnt-engagement-metrics:end', guard(sender.end), options)
   const unsubscribe = subscribe(sender.send)
   return () => {
     unsubscribe()
