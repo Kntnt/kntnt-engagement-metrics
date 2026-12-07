@@ -78,6 +78,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the median of three runs: per scenario, the median of the differences and of each count, and each run's difference, also when a run lacks the scenario, and its table;
   - the scenarios that have no row;
   - the printout fails, and says why below the table, when a scenario has no row or exceeds a limit or a ceiling.
+- **The workflows** (`tests/workflows/caches.test.ts`): no job that holds `id-token: write` or `contents: write`, by its own permissions, the workflow's, or none set at all, has a step that can restore a cache (`docs/security.md`, *CI and release*).
 
 ## Component tests (jsdom)
 

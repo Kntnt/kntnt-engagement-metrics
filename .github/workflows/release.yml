@@ -68,6 +68,12 @@ jobs:
     permissions:
       contents: write # attach the files to the release
       id-token: write # npm trusted publishing and provenance
+    # No cache reaches this job. CI's jobs, also this run's own, run every dev
+    # dependency and can write to the Actions cache, so anything restored here
+    # could come from one of them. GitHub enforces this mode through the job's
+    # cache token, whatever a step asks for. The steps below ask for no cache
+    # either (tests/workflows/caches.test.ts).
+    cache-mode: none
     env:
       VERSION: ${{ needs.version.outputs.version }}
 
@@ -81,6 +87,7 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+          no-cache: true # download Bun, rather than restore it from the cache
 
       # Trusted publishing needs npm 11.5.1 or later, which Node 24 includes.
       - name: Install Node
