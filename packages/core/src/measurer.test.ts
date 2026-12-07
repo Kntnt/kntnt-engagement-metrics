@@ -596,26 +596,97 @@ describe('reports', () => {
       })
     }
 
-    it('ends the page view after its summary has reached every listener, when one of them calls stop()', () => {
-      const measurer = measuring()
-      // A site's listener, added before an add-on's, as an inline script
-      // above the add-on's script tag adds it.
-      const stopping = () => measurer.stop()
-      document.addEventListener('kntnt-engagement-metrics:summary', stopping)
+    for (const call of ['stop', 'reset'] as const) {
+      it(`ends the page view before ${call}() returns to a receiver of a report, once the report has reached the receivers and listeners after it`, () => {
+        const measurer = measuring()
+        // What document had heard when the call returned to the receiver,
+        // where a single-page app goes on to show its next view.
+        let returned: string[] | undefined
+        measurer.subscribe((report) => {
+          if (report.type !== 'milestone' || report.metric !== 'readingTime') return
+          measurer[call]()
+          returned = heardTypes()
+        })
+        // An add-on's receiver, subscribed after the site's.
+        const later: string[] = []
+        measurer.subscribe((report) => later.push(report.type))
+        at(3.5)
+        try {
+          measurer.getMetrics()
+        } finally {
+          measurer.stop()
+        }
+        expect(returned).toEqual(['summary', 'milestone', 'end'])
+        expect(later).toEqual(['summary', 'milestone'])
+      })
+    }
+
+    /**
+     * Runs `act` with a site's listener of `kind` that calls `call()` on the
+     * first report of that kind, added before an add-on's listener, as an
+     * inline script above the add-on's script tag adds it.
+     *
+     * @returns The events the add-on's listener heard by the time the call
+     *   returned to the site's listener, and in all.
+     */
+    const listening = (
+      measurer: Measurer,
+      kind: 'milestone' | 'summary',
+      call: 'stop' | 'reset',
+      act: () => void,
+    ) => {
       const addOn: string[] = []
+      let returned: string[] | undefined
+      const ending = () => {
+        if (returned) return
+        measurer[call]()
+        returned = [...addOn]
+      }
       const later = (event: Event) =>
         addOn.push(event.type.replace('kntnt-engagement-metrics:', ''))
-      const ending = types.slice(1)
-      for (const type of ending) document.addEventListener(type, later)
+      document.addEventListener(`kntnt-engagement-metrics:${kind}`, ending)
+      for (const type of types) document.addEventListener(type, later)
       try {
-        at(3.5)
-        measurer.stop()
+        act()
       } finally {
-        document.removeEventListener('kntnt-engagement-metrics:summary', stopping)
-        for (const type of ending) document.removeEventListener(type, later)
+        measurer.stop()
+        document.removeEventListener(`kntnt-engagement-metrics:${kind}`, ending)
+        for (const type of types) document.removeEventListener(type, later)
       }
-      expect(addOn).toEqual(['summary', 'end'])
-      expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', 'end'])
+      return { returned, addOn }
+    }
+
+    for (const call of ['stop', 'reset'] as const) {
+      it(`ends the page view before ${call}() returns to a listener of its summary, and the listeners after it never hear that summary`, () => {
+        const measurer = measuring()
+        const { returned, addOn } = listening(measurer, 'summary', call, () => {
+          at(3.5)
+          measurer.stop()
+        })
+        // The listener's call ends the page view at once. The add-on's
+        // listener, which comes after it, would otherwise hear the summary
+        // after the end, or the end after the listener had gone on to the
+        // next view. A reset() starts a page view, which the outer stop()
+        // then ends.
+        const ends = call === 'reset' ? ['end', 'end'] : ['end']
+        expect(returned).toEqual(['milestone', 'milestone', 'end'])
+        expect(addOn).toEqual(['milestone', 'milestone', ...ends])
+        expect(heardTypes()).toEqual(['milestone', 'milestone', 'summary', ...ends])
+      })
+    }
+
+    it('ends the page view before reset() returns to a listener of a milestone, after the summary, and the listeners after it never hear that milestone', () => {
+      const measurer = measuring()
+      const { returned, addOn } = listening(measurer, 'milestone', 'reset', () => {
+        at(3.5)
+        measurer.getMetrics()
+      })
+      // The summary that reset() emits is a report of its own, which reaches
+      // every listener. The scroll depth milestone, reached with the reading
+      // time one, belongs to the ended page view and is not emitted.
+      expect(returned).toEqual(['summary', 'end'])
+      expect(addOn).toEqual(['summary', 'end', 'end'])
+      expect(heardTypes()).toEqual(['milestone', 'summary', 'end', 'end'])
     })
 
     it('neither bubbles nor can be cancelled, also with bubbles and cancelable on Object.prototype', () => {

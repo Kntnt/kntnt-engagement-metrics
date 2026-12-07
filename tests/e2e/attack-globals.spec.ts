@@ -312,14 +312,18 @@ for (const { name, tool, globals, overflows, restarts, finding } of hostiles) {
     // threshold: all the test can ask is that it measures on.
     if (restarts) expect(readingTime).toBeGreaterThan(0)
     else expect(readingTime).toBeGreaterThanOrEqual(10)
-    // The other add-on goes on sending, as without the hostile tool.
     const other =
       tool === 'gtag'
         ? (await matomoEvents(page)).map((command) => String(command[2]))
         : (await ga4Events(page)).map((event) => event.name)
-    // Each restart re-arms the reporting threshold, so how many reports
-    // reach the other add-on then depends on when the restarts fall.
-    expect(other.length).toBeGreaterThan(restarts ? 0 : 3)
+    // The other add-on goes on sending, as without the hostile tool. But a
+    // tool that restarts the measurer ends the page view of each report
+    // while the report's event is dispatched, in the Matomo add-on's
+    // listener. The GA4 add-on's listener comes after it, and could hear the
+    // report only after the end of its page view, so the core keeps it from
+    // it (docs/algorithm.md, *The end of a page view*).
+    if (restarts) expect(other).toEqual([])
+    else expect(other.length).toBeGreaterThan(3)
     const errors = overflows
       ? trouble.errors.filter((error) => !error.startsWith('RangeError: Maximum call stack'))
       : trouble.errors
