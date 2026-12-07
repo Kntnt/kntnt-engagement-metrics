@@ -471,10 +471,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       covered: frozen(covered),
       // Text removed from the page is left out, so that a script that comes
       // later cannot read it here. Its credit stays until a rescan, as it
-      // may be attached again, as a tab panel is.
+      // may be attached again, as a tab panel is. Only text in the page's
+      // own document tree is kept: text moved into another document, as an
+      // app may keep a view off the page, or into a shadow root is still
+      // connected, and would hand out the document or the root it is in.
       text: freeze(
         clock.texts
-          .filter(({ node }) => node.isConnected)
+          .filter(({ node }) => document.contains(node))
           .map(({ node, letters, top, height, credited }) =>
             freeze({
               node,

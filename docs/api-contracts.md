@@ -191,9 +191,10 @@ interface Inspection {
   /** Covered strips in window coordinates. */
   readonly covered: ReadonlyArray<readonly [number, number]>
   /**
-   * The text that is still on the page, while a page view runs. Text
-   * removed from the page is left out, though its credit stays until a
-   * rescan, and a stopped measurer lists none.
+   * The text that is still on the page, in its own document tree, while a
+   * page view runs. Text removed from the page, or moved into another
+   * document or into a shadow root, is left out, though its credit stays
+   * until a rescan, and a stopped measurer lists none.
    */
   readonly text: ReadonlyArray<{
     readonly node: Element

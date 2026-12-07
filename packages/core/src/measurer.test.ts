@@ -1547,5 +1547,24 @@ describe('text added later', () => {
       ])
       measurer.stop()
     })
+
+    it('leaves out text moved into another document or into a shadow root', () => {
+      const measurer = measuring()
+      const title = document.getElementById('title') as Element
+      const body = document.getElementById('body') as Element
+      // An app may move text it takes off the page into a document of its
+      // own, where it stays connected, and with it that document.
+      const staging = document.implementation.createHTMLDocument('')
+      staging.body.append(title)
+      expect(title.isConnected).toBe(true)
+      expect(ids(measurer)).toEqual(['body'])
+      // Text moved into a shadow root is not in the page's document tree.
+      const host = document.createElement('div')
+      document.getElementById('story')?.append(host)
+      host.attachShadow({ mode: 'closed' }).append(body)
+      expect(body.isConnected).toBe(true)
+      expect(ids(measurer)).toEqual([])
+      measurer.stop()
+    })
   })
 })
