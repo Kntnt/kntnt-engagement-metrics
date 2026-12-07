@@ -183,6 +183,29 @@ describe('boot', () => {
     expect(gtag.mock.calls).toEqual([['event', 'read_30s', params]])
   })
 
+  it('sends every report also with a once on Object.prototype', () => {
+    // The browser reads the members of a listener's options through the
+    // prototype chain, and a once there would remove the listener after its
+    // first event.
+    const prototype = Object.prototype as Record<string, unknown>
+    prototype.once = true
+    try {
+      run(script())
+      dispatch({ type: 'milestone', metric: 'readingTime', value: 10, metrics })
+      dispatch({ type: 'milestone', metric: 'readingTime', value: 30, metrics })
+      dispatch({ type: 'summary', addedReadingTime: 30, metrics })
+      dispatch({ type: 'summary', addedReadingTime: 5, metrics })
+    } finally {
+      delete prototype.once
+    }
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual([
+      'read_10s',
+      'read_30s',
+      'read_time',
+      'read_time',
+    ])
+  })
+
   it('raises nothing in the page for an event that carries no report', () => {
     const errors: unknown[] = []
     const caught = (event: ErrorEvent) => errors.push(event.error)

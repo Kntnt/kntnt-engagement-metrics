@@ -186,10 +186,8 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
   // the core stopped following the scroll after the first scroll event, the
   // add-ons' script-tag files sent only the first milestone and the first
   // summary, and the overlay's hotkey never worked, since the first key of
-  // Ctrl+Shift+D removed its listener. The core, the Matomo add-on and the
-  // overlay now say `once: false`; the GA4 add-on's boot.ts does not yet.
+  // Ctrl+Shift+D removed its listener. All four files now say `once: false`.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
-    test.fail(true, "A-9: a polluted once removes the GA4 add-on's listeners after one event")
     await pollute(page, { once: true })
     await expectVisitCounted(page, await openAttacked(page))
   })
