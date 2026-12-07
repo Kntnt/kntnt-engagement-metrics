@@ -109,7 +109,7 @@ export interface Limits {
  * CI's runners, which they were set from. Its timers, frames and processor
  * differ, and with them the times and the counts that timers and frames
  * decide: on the maintainer's Mac, reading made up to 229 hit tests against
- * 126 to 152 on CI, idle took 9.9 ms against 5.3, and the carousel's page
+ * 126 to 152 on CI, idle took up to 10.8 ms against 5.3, and the carousel's page
  * recalculated style up to 79 times against 62 to 66. Twice the bounds
  * holds an unchanged core there, and still fails a core that does many
  * times the work, as a regression of the kind #46 and #53 removed does.
