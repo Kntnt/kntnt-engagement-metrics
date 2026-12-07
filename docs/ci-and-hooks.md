@@ -133,7 +133,7 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 2. runs `check`, `e2e`, the budget jobs and the security jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
 3. compares each package whose version is already on npm, as this run packs it with `npm pack`, with npm's tarball, every file of it, the IIFE file, the ESM entry, the declarations and the manifest, and fails on any difference (`.github/scripts/compare-with-npm.sh`). It takes a version to be missing from npm only when npm answers so (`E404`), and fails when npm cannot answer, as in an outage;
 4. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
-5. attests the four IIFE files, and `SRI.txt` with their SRI hashes, with `actions/attest-build-provenance`, so that `gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics` can check where each was built;
+5. writes the four IIFE files' SRI hashes to `SRI.txt` with `.github/scripts/sri.sh`, which fails the run rather than write a hash that is not a SHA-384, since a browser ignores such a hash, and attests the four files and `SRI.txt` with `actions/attest-build-provenance`, so that `gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics` can check where each was built;
 6. attaches them to the release.
 
 A version already on npm is skipped, so a run that failed halfway can be re-run. Step 3 has then found npm's package to be the one this run would have published, and the files attached to the release, which this run built, to be npm's.

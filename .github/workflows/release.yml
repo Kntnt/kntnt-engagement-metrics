@@ -163,9 +163,7 @@ jobs:
              packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js \
              release-files/
           cd release-files
-          for file in *.min.js; do
-            echo "$file sha384-$(openssl dgst -sha384 -binary "$file" | openssl base64 -A)"
-          done > SRI.txt
+          ../.github/scripts/sri.sh *.min.js > SRI.txt
           cat SRI.txt
 
   # Publishes for real: on a published release, or by hand with the dry run
@@ -262,9 +260,7 @@ jobs:
              packages/overlay/dist/kntnt-engagement-metrics-overlay.min.js \
              release-files/
           cd release-files
-          for file in *.min.js; do
-            echo "$file sha384-$(openssl dgst -sha384 -binary "$file" | openssl base64 -A)"
-          done > SRI.txt
+          ../.github/scripts/sri.sh *.min.js > SRI.txt
           cat SRI.txt
 
       # Signs which workflow run built each file attached below, and from
