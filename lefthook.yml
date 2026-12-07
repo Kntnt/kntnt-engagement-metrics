@@ -12,9 +12,10 @@ pre-commit:
       run: bun run typecheck
     # Looks for secrets in the staged changes, and stops the commit on any,
     # without printing them (#49). Without gitleaks the commit goes through
-    # with a warning: GitHub's push protection, not this hook, is the gate
-    # that cannot be skipped. To make a missing gitleaks stop the commit,
-    # change the exit 0 below to exit 1.
+    # with a warning. GitHub's push protection checks each push whether or
+    # not this hook ran, though whoever pushes can bypass it, which leaves an
+    # alert (docs/ci-and-hooks.md). To make a missing gitleaks stop the
+    # commit, change the exit 0 below to exit 1.
     secrets:
       run: |
         if ! command -v gitleaks > /dev/null 2>&1; then

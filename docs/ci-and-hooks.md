@@ -28,7 +28,7 @@ This writes thin wrapper scripts into `.git/hooks/` that delegate to `lefthook.y
 The `secrets` command runs [gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes, as `gitleaks git --pre-commit --staged --redact`, so that a token or a key is caught before it is in a commit (#49). It stops the commit on any finding, and says where it is without printing the secret.
 
 - **Without gitleaks,** the hook prints one warning and lets the commit through, so that nobody is stopped from committing by a missing tool. `CONTRIBUTING.md` says how to install it. To make a missing gitleaks stop the commit instead, change the `exit 0` in `lefthook.yml`.
-- **The gate that cannot be skipped** is GitHub's push protection, a setting of the repository, which refuses a push that holds a known kind of secret. The hook runs only where it is installed, and `--no-verify` skips it.
+- **The hook runs only where it is installed,** and `--no-verify` skips it. GitHub's push protection refuses a push that holds a known kind of secret whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert. Every account's own push protection, on by default, does this for the secrets of GitHub's partners, such as GitHub's and npm's tokens. The repository's own push protection, which also covers the repository's other pushers and raises alerts, is a setting still to turn on (see *Security settings*, below).
 - **A false alarm,** such as a test's fake token, is let through with a `gitleaks:allow` comment on its line.
 
 ### Skipping hooks (escape hatch)
@@ -161,6 +161,16 @@ Every release then waits for the maintainer to approve the `publish` job, under 
 ### Branch protection (manual setup on GitHub)
 
 Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. The security jobs only warn for now. Once #51 lets them fail, require them too.
+
+### Security settings (manual setup on GitHub)
+
+Three settings that the repository's files rely on are off, and are still to be turned on by the maintainer. All three are free for a public repository, under the repository's **Settings → Advanced Security**:
+
+- **Private vulnerability reporting.** `SECURITY.md` asks for reports through it, and without it a reporter has no private way to send one. Click **Enable** next to it.
+- **Secret scanning.** It raises an alert for a known kind of secret anywhere in the repository and its history, with the commit it came in.
+- **Push protection.** It refuses a push that holds a known kind of secret, from anyone who pushes, whether or not the pre-commit hook ran. A pusher can bypass it by giving a reason, and the bypass leaves an alert.
+
+The organisation attaches its "Legacy" configuration to the repository, which keeps secret scanning and push protection off. Enable both on the page above, or attach GitHub's recommended configuration instead, under the organisation's **Settings → Advanced Security → Configurations**.
 
 ### `--frozen-lockfile`
 
