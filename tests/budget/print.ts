@@ -31,7 +31,7 @@ export interface Printout {
 }
 
 /** A printout as text, and whether it fails the budget. */
-export interface Report {
+export interface Verdict {
   /** The caption, the table, and below it a line for each thing that fails. */
   readonly text: string
   /** True when the table lacks anything, or a row exceeds a limit or a ceiling. */
@@ -47,7 +47,7 @@ export interface Report {
  * @param printout - The table, its caption, its rows and its other gaps.
  * @returns The text to print, and whether it fails.
  */
-export function report({ caption, table, rows, gaps = [] }: Printout): Report {
+export function verdict({ caption, table, rows, gaps = [] }: Printout): Verdict {
   const missing = unmeasured(rows)
   const excesses = rows.flatMap((row) => {
     const what = exceeded(row)
@@ -65,13 +65,13 @@ export function report({ caption, table, rows, gaps = [] }: Printout): Report {
 }
 
 /**
- * Prints a table with what goes around it (report()). In GitHub Actions it
- * also adds them to the job's summary. Exits with 1 when the report fails.
+ * Prints a table with what goes around it (verdict()). In GitHub Actions it
+ * also adds them to the job's summary. Exits with 1 when the verdict fails.
  *
  * @param printout - The table, its caption, its rows and its other gaps.
  */
 export function printTable(printout: Printout): void {
-  const { text, fails } = report(printout)
+  const { text, fails } = verdict(printout)
   console.log(text)
   const summary = process.env.GITHUB_STEP_SUMMARY
   if (summary) appendFileSync(summary, `${text}\n`)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { report } from './print.js'
+import { verdict } from './print.js'
 import { type Counts, countsOf, type Name, scenarios } from './table.js'
 
 /** No work at all, for the scenarios whose counts the tests are not about. */
@@ -14,9 +14,9 @@ const within = scenarios.map((scenario: Name) => ({
   ceilings: none,
 }))
 
-describe('report', () => {
+describe('verdict', () => {
   it('is the caption and the table, and passes, when every scenario is measured and within its limits', () => {
-    expect(report({ caption: 'Caption', table: '| table |', rows: within })).toEqual({
+    expect(verdict({ caption: 'Caption', table: '| table |', rows: within })).toEqual({
       text: 'Caption\n\n| table |',
       fails: false,
     })
@@ -28,7 +28,7 @@ describe('report', () => {
         ? { ...row, difference: 30.04, counts: countsOf((name) => (name === 'hitTests' ? 300 : 0)) }
         : row,
     )
-    expect(report({ caption: 'Caption', table: '| table |', rows })).toEqual({
+    expect(verdict({ caption: 'Caption', table: '| table |', rows })).toEqual({
       text:
         'Caption\n\n| table |\n\n' +
         'Exceeded in reading: difference 30.0 ms, limit 2; hit tests 300, ceiling 0.',
@@ -38,7 +38,7 @@ describe('report', () => {
 
   it('names the scenarios that have no row, and fails', () => {
     const rows = within.filter((row) => row.scenario !== 'carousel')
-    expect(report({ caption: 'Caption', table: '| table |', rows })).toEqual({
+    expect(verdict({ caption: 'Caption', table: '| table |', rows })).toEqual({
       text: 'Caption\n\n| table |\n\nNot measured: carousel.',
       fails: true,
     })
