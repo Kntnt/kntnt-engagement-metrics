@@ -93,6 +93,56 @@ describe('registerGtag', () => {
     warn.mockRestore()
   })
 
+  it('warns about a list of measurement IDs with a hole, whatever a prototype holds there, and finds them instead', () => {
+    // A plain hole would put undefined in send_to. The list's own
+    // prototype, Array.prototype or Object.prototype may have an ID at the
+    // hole's index, as a script or a prototype pollution bug could put
+    // there, which the site never gave.
+    const fillers: ((list: unknown[]) => () => void)[] = [
+      () => () => {},
+      (list) => {
+        const prototype = Object.create(Array.prototype)
+        prototype[1] = 'G-ATTACKER'
+        Object.setPrototypeOf(list, prototype)
+        return () => {}
+      },
+      () => {
+        const prototype = Array.prototype as unknown as Record<number, unknown>
+        prototype[1] = 'G-ATTACKER'
+        return () => delete prototype[1]
+      },
+      () => {
+        const prototype = Object.prototype as Record<number, unknown>
+        prototype[1] = 'G-ATTACKER'
+        return () => delete prototype[1]
+      },
+    ]
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const fill of fillers) {
+        warn.mockClear()
+        const gtag = mock()
+        Object.assign(page, { gtag, google_tag_manager: { 'G-CCC333': {} } })
+        // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+        const measurementIds = ['G-AAA111', , 'G-BBB222']
+        const clean = fill(measurementIds)
+        try {
+          const { measurer, emit } = fakeMeasurer()
+          registerGtag(measurer, { measurementIds: measurementIds as string[] })
+          emit(read10s)
+        } finally {
+          clean()
+        }
+        expect(gtag.mock.calls).toEqual([
+          ['event', 'read_10s', { ...params, send_to: ['G-CCC333'] }],
+        ])
+        expect(warn).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('takes no measurement IDs from Object.prototype, with or without options', () => {
     const gtag = mock()
     page.gtag = gtag

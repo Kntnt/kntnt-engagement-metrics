@@ -466,11 +466,20 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (controller !== running) return
     const { root, texts } = findText(settings)
     // Text still on the page keeps its credit, also credit waiting for a
-    // part to be shown again (ADR-0016).
+    // part to be shown again (ADR-0016). New text keeps what findText()
+    // gave it, no credit: copied from an empty object, its credit would be
+    // read from Object.prototype, where a script or a prototype pollution
+    // bug could have put some.
     const old = new Map(clock.texts.map((text) => [text.node, text]))
     for (const text of texts) {
-      const { letters = 0, credited = [], waiting = 0 } = old.get(text.node) ?? {}
-      Object.assign(text, { letters, credited, waiting })
+      const kept = old.get(text.node)
+      if (kept) {
+        Object.assign(text, {
+          letters: kept.letters,
+          credited: kept.credited,
+          waiting: kept.waiting,
+        })
+      }
     }
     // Measured at once, also while the page is hidden, as at start: until
     // then, the new text would count as above the lowest point seen. It is

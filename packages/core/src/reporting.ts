@@ -54,6 +54,16 @@ export function createEmitter(): Emitter {
   }
   return {
     subscribe(receiver) {
+      // A receiver that is not a function, as when a site's script passes an
+      // option it left out, is ignored. It could never take a report, and
+      // the catch below could not record its failure: a WeakSet holds only
+      // objects, so the add would throw there, and every report would miss
+      // the receivers after it and the DOM event, and stop() its clean-up.
+      // Only functions get past this, so the catch cannot throw.
+      if (typeof receiver !== 'function') {
+        warn('a receiver of reports must be a function; ignored')
+        return () => {}
+      }
       receivers.add(receiver)
       return () => {
         receivers.delete(receiver)

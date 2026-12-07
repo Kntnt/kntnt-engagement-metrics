@@ -8,7 +8,9 @@ export interface GtagOptions {
    * G- measurement IDs to send to, used as given. Give only IDs the page
    * already loads: an ID that is not on the page makes Google load GA
    * itself, past a site that holds GA back until the visitor consents.
-   * Default: the IDs loaded on the page.
+   * Only the list's own items are read, once, when the add-on is
+   * registered. A list with a hole, or with an item that is not a string,
+   * is ignored with one warning. Default: the IDs loaded on the page.
    */
   measurementIds?: string[]
 }

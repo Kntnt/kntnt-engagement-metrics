@@ -36,7 +36,7 @@ export function command(report: Report, title: string): Command {
 export interface Sender {
   /** Sends a report, after any that wait, or holds it until Matomo is ready. */
   send(report: Report): void
-  /** Sends the reports that wait, if Matomo is ready. */
+  /** Sends the reports that wait, each only if Matomo is ready when it is sent. */
   flush(): void
   /**
    * The page view ends: sends the reports that wait, or, if Matomo is not
@@ -55,12 +55,17 @@ export function createSender(matomo: Matomo): Sender {
   let waiting: Command[] = []
   let warned = false
   const flush = () => {
-    if (!matomo.ready()) return
-    // Emptied first, so that nothing is sent twice even if a push leads
-    // back here.
-    const commands = waiting
-    waiting = []
-    for (const command of commands) matomo.push(command)
+    // Matomo is asked before each push, not once for all that wait: a push
+    // runs the tracker's code, which may leave Matomo not ready, and the
+    // rest then wait as the first did. Each command leaves the queue before
+    // it is pushed, so that nothing is sent twice even if a push leads back
+    // here. A flush pushes at most as many as waited when it began: a push
+    // that sends a report back, and leaves Matomo ready again, would
+    // otherwise push for ever, and the report it sent back waits for the
+    // next flush.
+    for (let left = waiting.length; left && waiting.length && matomo.ready(); left--) {
+      matomo.push(waiting.shift() as Command)
+    }
   }
   return {
     send(report) {
