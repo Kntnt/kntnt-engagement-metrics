@@ -2,6 +2,7 @@ import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { coveredStrips, sameStrips } from './coverage.js'
 import { type Measured, measure } from './geometry.js'
+import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
 import { createEmitter, createReporting, milestones, nextMilestone, summary } from './reporting.js'
 import {
@@ -150,8 +151,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       nextMilestone(reporting, current, clock.letters, settings),
       checked + settings.coverageInterval - now,
     )
-    const shownOnly = visible ? Math.min(releaseCheckAt(scroll), rescanAt) : Infinity
-    return Math.min(now + next, scroll.ends, shownOnly)
+    const whileShown = visible ? Math.min(releaseCheckAt(scroll), rescanAt) : Infinity
+    return Math.min(now + next, scroll.ends, whileShown)
   }
 
   /**
@@ -404,14 +405,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     const freeze = Object.freeze
     // Frozen copies of the strips and intervals the measurer keeps, so that
     // the page can change neither.
-    const pairs = (list: readonly [number, number][]) =>
+    const frozen = (list: readonly (Strip | Interval)[]) =>
       freeze(list.map(([start, end]) => freeze([start, end] as const)))
     return freeze({
       metrics: metrics(clock),
       clock: controller && !clock.stoppedBy ? 'running' : 'stopped',
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
-      covered: pairs(covered),
+      covered: frozen(covered),
       text: freeze(
         clock.texts.map(({ node, letters, top, height, credited }) =>
           freeze({
@@ -420,7 +421,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
             // Cached in document coordinates, given in window coordinates
             // like the zone and the covered strips.
             box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
-            credited: pairs(credited),
+            credited: frozen(credited),
           }),
         ),
       ),

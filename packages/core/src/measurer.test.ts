@@ -22,7 +22,7 @@ class FakeResizeObserver {
 
 /**
  * Counts the intersection observers created. The core needs none: whether
- * text is in sight is decided only when the geometry is measured (#44).
+ * text is in sight is decided only when the geometry is measured (ADR-0016).
  */
 class FakeIntersectionObserver {
   static created = 0
@@ -1039,7 +1039,7 @@ describe('text out of sight', () => {
     const letters = () => measurer.inspect().text.map((text) => text.letters)
     expect(letters()).toEqual([5, 0])
     // The body slides into the window, which changes no size, and nothing
-    // measures it (#44).
+    // measures it (ADR-0016).
     boxes.body = rect(160, 100, 200, 600)
     expect(letters()).toEqual([5, 0])
     // The next measurement counts it, such as when the window is resized.

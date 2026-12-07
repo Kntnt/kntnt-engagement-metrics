@@ -100,7 +100,8 @@ export interface Inspection {
     readonly node: Element
     /**
      * The letters of the element's rendered parts that are in sight and that
-     * no clip cuts away, in whole letters (ADR-0016).
+     * no clip cuts away, in whole letters, as of the latest measurement
+     * (ADR-0016).
      */
     readonly letters: number
     /**
@@ -115,7 +116,7 @@ export interface Inspection {
   readonly letters: {
     /**
      * The rendered letters of all the text, those that are in sight and that
-     * no clip cuts away.
+     * no clip cuts away, as of the latest measurement.
      */
     readonly total: number
     /**

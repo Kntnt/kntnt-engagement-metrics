@@ -6,7 +6,7 @@ export const defaults: Config = Object.freeze({
   root: null,
   text: 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption',
   // A reader looks things up in a table rather than reading every cell, skims
-  // a table of contents, and fills in a form (#44). A site's own exclude
+  // a table of contents, and fills in a form (ADR-0016). A site's own exclude
   // replaces this, so it repeats them if it wants them left out.
   exclude: 'table, nav, form',
   readingSpeed: 1100,

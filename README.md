@@ -77,7 +77,7 @@ Settings are `data-` attributes on the core's script tag. All are optional, and 
         defer></script>
 ```
 
-A setting replaces its default, so `data-exclude` above repeats its default, `table, nav, form`, to keep tables, navigation and forms out of the text.
+A setting replaces its default, so `data-exclude` above repeats its default, `table, nav, form`, to keep tables, navigation and forms out of the text. A page whose whole content lies inside a form, as ASP.NET Web Forms pages do, or inside a table used for layout, needs its own `data-exclude` without `form` or `table`, or none of its text is measured.
 
 Load the files as classic scripts, with or without `defer` or `async`, not with `type="module"`: each file reads its settings from its own script tag while it runs.
 

@@ -15,7 +15,7 @@ interface Box {
  * Whether a box is in sight (ADR-0016), as the geometry batch finds it at
  * each measurement. Text that comes into sight or leaves it without any
  * change in size, as a slide or a panel moved by a transform does, is
- * noticed only at the next measurement (#44).
+ * noticed only at the next measurement.
  *
  * A box is out of sight sideways when no more than half of its width lies
  * inside the window and inside every box around it that clips it sideways,

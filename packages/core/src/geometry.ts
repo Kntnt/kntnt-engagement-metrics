@@ -41,7 +41,7 @@ interface Batch {
  * size. One that is shown or hidden without a change in size, such as one of
  * two tab panels of the same height, is noticed only at the next measurement,
  * and so is text that comes into sight sideways or leaves it, as a slide of
- * a carousel does (#44).
+ * a carousel does (ADR-0016).
  *
  * @param texts - The text, whose geometry is cached on it in place.
  * @returns The window's place on the page and the page's frame, as of this
@@ -199,7 +199,7 @@ function findFrame(texts: Text[], windowHeight: number): Element | undefined {
  * elements around it cut away from top to bottom, counts as not rendered,
  * and letters are spread evenly over the text's height. A line that does
  * not wrap and is cut short sideways, as by an ellipsis, counts all its
- * letters (#44).
+ * letters (ADR-0016).
  *
  * @param part - An element that holds some of a text element's text directly.
  * @param batch - The measurement, whose bands this adds to.
@@ -286,13 +286,13 @@ function shownDown(
  *
  * @param shown - The height of the text that the clip shows, 0 if it is
  *   too short to be read.
- * @param length - The height of the text.
+ * @param height - The height of the text.
  * @param style - The computed style of the element that holds the text.
  * @returns The share shown, 1 if the clip cuts too little.
  */
-const share = (shown: number, length: number, style: CSSStyleDeclaration): number =>
-  shown < length && (!shown || length - shown >= Number.parseFloat(style.fontSize) / 2)
-    ? shown / length
+const share = (shown: number, height: number, style: CSSStyleDeclaration): number =>
+  shown < height && (!shown || height - shown >= Number.parseFloat(style.fontSize) / 2)
+    ? shown / height
     : 1
 
 /**

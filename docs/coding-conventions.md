@@ -19,6 +19,7 @@ Biome enforces most style rules automatically. These are the project-specific co
 - Classes: `PascalCase` (e.g., `Measurer`, `Timer`).
 - Interfaces and types: `PascalCase` (e.g., `EngagementMetrics`, `MeasurerConfig`).
 - Functions and variables: `camelCase` (e.g., `createMeasurer`, `readingRatio`).
+- Infinity and NaN: write the globals `Infinity` and `NaN`, not `Number.POSITIVE_INFINITY` and `Number.NaN`. The minifier writes `Infinity` as `1/0`, but keeps `Number.POSITIVE_INFINITY` as it is.
 - Constants: `camelCase` for exported constants (not SCREAMING_SNAKE_CASE), unless the value is truly a compile-time constant like `DEFAULT_READING_SPEED`.
 - Private fields: use the `#` private syntax (not the `private` keyword).
 
