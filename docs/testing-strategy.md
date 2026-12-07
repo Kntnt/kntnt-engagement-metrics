@@ -75,6 +75,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
+  - the limits loosened for a machine other than CI's runners: the time limit and the ceilings of hit tests and style recalculations multiplied by the factor, and the other ceilings as they are;
   - the rows in the scenarios' order, whatever order they come in, with each count and its ceiling, and a limit or a ceiling that is exceeded marked;
   - each count is the median of the counting runs, and the table prints it, whole unless it is the median of an even number of runs;
   - what a row exceeds: nothing when each figure is at most its bound, and otherwise each limit and ceiling exceeded, with its figure;
