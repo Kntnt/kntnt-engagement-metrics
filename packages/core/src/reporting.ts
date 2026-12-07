@@ -22,8 +22,11 @@ export interface Emitter {
 /** A report being delivered, as far as it has come. */
 interface Delivery {
   readonly report: Report
-  /** The receivers it has yet to reach, as the receivers change. */
-  readonly rest: SetIterator<Receiver>
+  /**
+   * The receivers it has yet to reach, of those registered when it was
+   * emitted. One unregistered since is skipped.
+   */
+  readonly rest: ArrayIterator<Receiver>
   /** Its DOM event, once it is dispatched. */
   event?: CustomEvent<Report>
 }
@@ -45,10 +48,12 @@ export function createEmitter(): Emitter {
    * Sends a report to the receivers it has yet to reach, then dispatches it
    * on `document`, once. The receivers come from the delivery's own
    * iterator, so that end() can finish a delivery that a receiver of it
-   * interrupted, and the interrupted delivery then finds nothing left.
+   * interrupted, and the interrupted delivery then finds nothing left. A
+   * receiver unregistered during the report is skipped.
    */
   const deliver = (delivery: Delivery) => {
     for (const receiver of delivery.rest) {
+      if (!receivers.has(receiver)) continue
       try {
         receiver(delivery.report)
       } catch (error) {
@@ -74,13 +79,28 @@ export function createEmitter(): Emitter {
   }
   return {
     subscribe(receiver) {
+      // A receiver that is not a function, as when a site's script passes an
+      // option it left out, is ignored. It could never take a report, and
+      // the catch below could not record its failure: a WeakSet holds only
+      // objects, so the add would throw there, and every report would miss
+      // the receivers after it and the DOM event, and stop() its clean-up.
+      // Only functions get past this, so the catch cannot throw.
+      if (typeof receiver !== 'function') {
+        warn('a receiver of reports must be a function; ignored')
+        return () => {}
+      }
       receivers.add(receiver)
       return () => {
         receivers.delete(receiver)
       }
     },
     emit(report) {
-      const delivery: Delivery = { report, rest: receivers.values() }
+      // The receivers registered when the report is emitted, each once. A
+      // receiver that subscribes during the report, or unsubscribes and
+      // subscribes again, would otherwise be reached again by a loop over
+      // the set: one that renews itself on every report would get the same
+      // report without end, and hold the page.
+      const delivery: Delivery = { report, rest: [...receivers].values() }
       deliveries.push(delivery)
       try {
         deliver(delivery)
