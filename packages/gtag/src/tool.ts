@@ -90,7 +90,16 @@ function loadedIds(page: Page): string[] {
   if (isObject(containers)) {
     for (const container of Object.values(containers)) {
       const destinations = own(container, 'destinations')
-      if (Array.isArray(destinations)) ids.push(...destinations.filter(isMeasurementId))
+      // Only the list's own items: filter() reads a hole's index through
+      // the prototype chain, where a prototype pollution bug could have put
+      // an ID.
+      if (Array.isArray(destinations)) {
+        ids.push(
+          ...destinations.filter(
+            (id, index) => Object.hasOwn?.(destinations, index) && isMeasurementId(id),
+          ),
+        )
+      }
     }
   }
   const manager = own(page, 'google_tag_manager')
