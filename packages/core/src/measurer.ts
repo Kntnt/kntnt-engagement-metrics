@@ -402,12 +402,16 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const inspect = (): Inspection => {
     update()
     const freeze = Object.freeze
+    // Frozen copies of the strips and intervals the measurer keeps, so that
+    // the page can change neither.
+    const pairs = (list: readonly [number, number][]) =>
+      freeze(list.map(([start, end]) => freeze([start, end] as const)))
     return freeze({
       metrics: metrics(clock),
       clock: controller && !clock.stoppedBy ? 'running' : 'stopped',
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
-      covered: freeze(covered.map(([top, bottom]) => freeze([top, bottom] as const))),
+      covered: pairs(covered),
       text: freeze(
         clock.texts.map(({ node, letters, top, height, credited }) =>
           freeze({
@@ -416,7 +420,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
             // Cached in document coordinates, given in window coordinates
             // like the zone and the covered strips.
             box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
-            credited: freeze(credited.map(([s, e]) => freeze([s, e] as const))),
+            credited: pairs(credited),
           }),
         ),
       ),
