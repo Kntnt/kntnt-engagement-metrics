@@ -172,8 +172,8 @@ test.describe('markup in the place of the globals on window', () => {
 /**
  * The properties of document that the library reads, other than
  * currentScript, which has tests of its own below. Each that the markup
- * broke names its finding. Every other property of the document has a test
- * of its own further down, all in one page.
+ * broke names its finding. Every property of the document is tested
+ * below as well, all in one page.
  *
  * - **A-4:** the Matomo add-on sent `document.title` as the event name
  *   (`createSender()` in packages/matomo/src/send.ts), and a form named
@@ -192,8 +192,8 @@ test.describe('markup in the place of the globals on window', () => {
  *     script-tag files got none (`createEmitter()` in
  *     packages/core/src/reporting.ts);
  *   - `addEventListener` threw in all four files, and `createElement` in
- *     the overlay. Every other script on the page that calls them throws
- *     still;
+ *     the overlay, as they still do in any other script on the page that
+ *     calls them;
  *   - `visibilityState` kept the core from ever measuring, as if the page
  *     were hidden, and `querySelector` and `createTreeWalker` made it
  *     measure nothing, with a warning (packages/core/src/text.ts).
