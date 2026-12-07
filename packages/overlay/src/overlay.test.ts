@@ -239,57 +239,9 @@ describe('check mode', () => {
     } finally {
       window.history.replaceState(null, '', '/')
     }
+    // check.test.ts covers what address() keeps of other addresses.
     expect(JSON.parse(copied[0] ?? '{}').url).toBe('https://localhost/story.html')
   })
-
-  /**
-   * The `url` that check mode copies on a page at `address`. jsdom's history
-   * cannot leave the test page's origin, so the page's address is set where
-   * the overlay reads it, as the document's own `URL`.
-   */
-  async function copiedUrl(address: string): Promise<unknown> {
-    const { measurer } = fakeMeasurer()
-    const copied: string[] = []
-    clipboard({ writeText: async (text: string) => void copied.push(text) })
-    Object.defineProperty(document, 'URL', { configurable: true, value: address })
-    try {
-      destroy = registerOverlay(measurer, { mode: 'check' }).destroy
-      press('Start')
-      press('Stop')
-      press('Copy JSON')
-      await settled()
-    } finally {
-      delete (document as { URL?: string }).URL
-    }
-    return JSON.parse(copied[0] ?? '{}').url
-  }
-
-  // The path of a page opened from a file names the reader's own folders,
-  // on a Mac with their login name, and the rough check asks readers to
-  // paste the JSON in public. The rough check's log keeps the file's name
-  // too.
-  for (const address of [
-    'file:///Users/reader/private-project/rough-check/en/story.html?invite=4711#top',
-    'file:///C:/Users/reader/Documents/story.html',
-    'file://fileserver/home/reader/story.html',
-  ]) {
-    it(`copies only the file's name of ${address}`, async () => {
-      expect(await copiedUrl(address)).toBe('story.html')
-    })
-  }
-
-  // A data: address holds the whole page, and a blob: address the origin
-  // that made it and a key of its own. Neither names the page in a way a
-  // reader of the JSON can open.
-  for (const [address, scheme] of [
-    ['data:text/html,<title>Draft</title><p>The whole private story', 'data:'],
-    ['blob:https://localhost/1f0e3c2a-8b4d-4c6e-9a7f-2d5b8c1e4f60', 'blob:'],
-    ['about:srcdoc', 'about:'],
-  ]) {
-    it(`copies only the scheme of ${scheme} pages`, async () => {
-      expect(await copiedUrl(address)).toBe(scheme)
-    })
-  }
 
   // The clipboard API exists only on secure pages, and a phone reading a
   // development server over the local network is not one.
