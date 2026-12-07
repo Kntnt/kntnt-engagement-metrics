@@ -115,6 +115,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let mutations: MutationObserver | undefined
   let rescanAt = Number.POSITIVE_INFINITY
 
+  /** Whether the page is visible. While it is hidden, the core does no work. */
+  const shown = () => document.visibilityState === 'visible'
+
   /**
    * Settles the clock to now, sets the timer for its next event and emits the
    * milestones now reached. Every event handler calls it, so there is no loop.
@@ -123,7 +126,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const update = (flags = 0) => {
     if (!controller) return
-    const visible = document.visibilityState === 'visible'
+    const visible = shown()
     const now = performance.now()
     const { readingSpeed, readingZone } = settings
     const present = presence?.present ?? true
@@ -284,6 +287,21 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
+   * Asks the pause about what happened now, disconnects the sight observer
+   * if it pauses sight, and sets the timer for when sight is to be observed
+   * again (ADR-0016). Without a settle: what happens to sight changes the
+   * timer only.
+   *
+   * @param pauses - Asks the pause, given `performance.now()`. True if sight
+   *   is to be paused now.
+   */
+  const pauseSight = (pauses: (now: number) => boolean) => {
+    const now = performance.now()
+    if (pauses(now)) sight?.disconnect()
+    reschedule(now, shown())
+  }
+
+  /**
    * While a transition moves a box by a transform, nothing is observed for
    * sight (ADR-0016). Chromium runs the main thread on every frame of such a
    * transition while anything is observed, which it otherwise runs on the
@@ -297,11 +315,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * @param event - A `transitionrun`, `transitionend` or `transitioncancel`
    *   on the document or any element in it.
    */
-  const transition = (event: Event) => {
-    const now = performance.now()
-    if (transitioned(pause, event as TransitionEvent, now)) sight?.disconnect()
-    reschedule(now, document.visibilityState === 'visible')
-  }
+  const transition = (event: Event) =>
+    pauseSight((now) => transitioned(pause, event as TransitionEvent, now))
 
   /**
    * Observes the size of the page's frame as of the latest measurement too,
@@ -408,11 +423,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       (entries) => {
         // Having reported, the observer has observed for real since the
         // latest pause, and a transition that started meanwhile pauses it.
-        const now = performance.now()
-        if (reported(pause, now)) {
-          sight?.disconnect()
-          reschedule(now, document.visibilityState === 'visible')
-        }
+        pauseSight((now) => reported(pause, now))
         if (entries.some((entry) => sightChanged(entry, view.sights.get(entry.target), view))) {
           update(remeasure)
         }
