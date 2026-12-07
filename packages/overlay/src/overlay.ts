@@ -58,6 +58,19 @@ button {
 `
 
 /**
+ * An object's own value for `key`, never one it inherits. The options and a
+ * script tag's dataset inherit from Object.prototype, where a script could
+ * have put a mode or a hotkey. A browser without Object.hasOwn, which the
+ * core never measures in, gets nothing and raises nothing (ADR-0005).
+ *
+ * @param object - The options or the dataset.
+ * @param key - The name to read.
+ * @returns The value, or undefined if the object has none of its own.
+ */
+export const own = <T extends object, K extends keyof T>(object: T, key: K): T[K] | undefined =>
+  Object.hasOwn?.(object, key) ? object[key] : undefined
+
+/**
  * The options of the overlay's listeners, which `signal` removes. They have
  * no prototype, because the browser reads a member that is left out from
  * Object.prototype, where a once: true would remove a listener after its
@@ -83,14 +96,8 @@ export const listening = (signal: AbortSignal) =>
  * measurer.start()
  */
 export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}): Overlay {
-  // Only the options' own values: a plain object inherits from
-  // Object.prototype, where a script could have put a mode or a hotkey. A
-  // browser without Object.hasOwn, which the core never measures in, gets
-  // the defaults and raises nothing (ADR-0005).
-  const own = <K extends keyof OverlayOptions>(key: K) =>
-    Object.hasOwn?.(options, key) ? options[key] : undefined
-  const mode = modeOf(own('mode'))
-  const hotkey = own('hotkey') || 'KeyD'
+  const mode = modeOf(own(options, 'mode'))
+  const hotkey = own(options, 'hotkey') || 'KeyD'
   const controller = new AbortController()
   const host = document.createElement(tag)
   // Closed, so that the page's scripts cannot reach into the overlay, and

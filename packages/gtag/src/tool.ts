@@ -16,19 +16,24 @@ interface Page {
   readonly [layer: string]: unknown
 }
 
-/** Whether `value` is an object, which Google's globals may or may not be. */
-const isObject = (value: unknown): value is Record<string, unknown> =>
+/**
+ * Whether `value` is an object whose properties can be read, which Google's
+ * globals, the options and a report's detail may or may not be.
+ */
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
 /**
- * The property `key` of `value`, if it is the object's own. Every global and
- * every step into Google's state is read so. `window` and every object
- * inherit from Object.prototype what they lack, and a prototype pollution
- * bug elsewhere on the page can put plain values there, from a URL or from
- * JSON: Google's globals where its tag has not set them, or a step inside
- * them, either of which would choose where the events go.
+ * The property `key` of `value`, if it is the object's own. The options,
+ * every global and every step into Google's state are read so. `window` and
+ * every object inherit from Object.prototype what they lack, and a
+ * prototype pollution bug elsewhere on the page can put plain values there,
+ * from a URL or from JSON: measurement IDs, Google's globals where its tag
+ * has not set them, or a step inside them, any of which would choose where
+ * the events go. A browser without Object.hasOwn, which the core never
+ * measures in, gets nothing and raises nothing (ADR-0005).
  */
-const own = (value: unknown, key: string): unknown =>
+export const own = (value: unknown, key: string): unknown =>
   isObject(value) && Object.hasOwn?.(value, key) ? value[key] : undefined
 
 /** Whether `value` is an array that can be pushed to, as a data layer is. */

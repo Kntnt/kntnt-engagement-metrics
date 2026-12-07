@@ -1,5 +1,5 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
-import { listening, type Overlay, type OverlayOptions, registerOverlay } from './overlay.js'
+import { listening, type Overlay, type OverlayOptions, own, registerOverlay } from './overlay.js'
 import { warn } from './warn.js'
 
 const brand = Symbol.for('kntnt-engagement-metrics')
@@ -31,12 +31,10 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   // The attributes are read now: document.currentScript is null once the
   // file has run. Only the tag's own: for a name the tag does not have, the
   // dataset gives the property of its prototype chain, which ends in
-  // Object.prototype. A browser without Object.hasOwn, which the core never
-  // measures in, gets the defaults and raises nothing (ADR-0005).
-  const dataset = script?.dataset ?? {}
-  const [mode, hotkey] = ['mode', 'hotkey'].map((key) =>
-    Object.hasOwn?.(dataset, key) ? dataset[key] : undefined,
-  )
+  // Object.prototype.
+  const dataset: DOMStringMap = script?.dataset ?? {}
+  const mode = own(dataset, 'mode')
+  const hotkey = own(dataset, 'hotkey')
   const controller = new AbortController()
   let overlay: Overlay | undefined
   const attach = () => {

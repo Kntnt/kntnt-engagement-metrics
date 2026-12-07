@@ -1,4 +1,5 @@
 import type { Metrics, MilestoneReport, Report } from '@kntnt/engagement-metrics'
+import { isObject } from './tool.js'
 
 // The Matomo add-on has the same check in its own report.ts. The add-ons
 // share no code at run time: each imports only the core's types.
@@ -9,10 +10,6 @@ const metricNames: readonly string[] = [
   'readingRatio',
   'scrollDepth',
 ] satisfies MilestoneReport['metric'][]
-
-/** Whether `value` is an object whose properties can be read. */
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /**
  * Whether `value` is a number from 0 to `max`, which leaves out NaN, and
