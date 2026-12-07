@@ -29,17 +29,15 @@ interface Measured {
 }
 
 /**
- * Letters of the element `selector` matches whose box overlaps the box of
- * the element `clip` matches, from the page's own layout: from top to
- * bottom, for the lines that a clip from top to bottom shows, or sideways,
- * for the share of a line that a clip sideways shows. Each letter's box is
- * measured on its own, so this does not assume that letters are spread
- * evenly over the lines or over a line, as the library does.
+ * Letters of `selector` on the lines that start above the bottom of `clip`,
+ * from the page's own layout: the lines that a clip from top to bottom
+ * shows. Each letter's box is measured on its own, so this does not assume
+ * that letters are spread evenly over the lines, as the library does.
  */
-const lettersInside = (page: Page, selector: string, clip: string, axis: 'y' | 'x') =>
+const lettersAbove = (page: Page, selector: string, clip: string) =>
   page.$eval(
     selector,
-    (node, [clip, start, end]) => {
+    (node, clip) => {
       const box = document.querySelector(clip)?.getBoundingClientRect() ?? new DOMRect()
       const range = document.createRange()
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
@@ -51,21 +49,13 @@ const lettersInside = (page: Page, selector: string, clip: string, axis: 'y' | '
           range.setStart(text, i)
           range.setEnd(text, i + 1)
           const letter = range.getBoundingClientRect()
-          if (letter[start] < box[end] && letter[end] > box[start]) letters++
+          if (letter.top < box.bottom && letter.bottom > box.top) letters++
         }
       }
       return letters
     },
-    axis === 'y' ? ([clip, 'top', 'bottom'] as const) : ([clip, 'left', 'right'] as const),
+    clip,
   )
-
-/** Letters of `selector` on the lines that start above the bottom of `clip`. */
-const lettersAbove = (page: Page, selector: string, clip: string) =>
-  lettersInside(page, selector, clip, 'y')
-
-/** Letters of `selector` whose boxes lie at least in part inside `clip` sideways. */
-const lettersAcross = (page: Page, selector: string, clip: string) =>
-  lettersInside(page, selector, clip, 'x')
 
 /** Letters of the article's text whose box starts inside the window. */
 const lettersInWindow = (page: Page) =>
@@ -198,109 +188,6 @@ for (const { name, how, clip } of [
   })
 }
 
-// A line that does not wrap counts the share of its width that the clips
-// show, with its letters spread evenly over its width (ADR-0016).
-for (const { name, how, clip } of [
-  { name: 'ellipsis', how: 'its own clip, with an ellipsis', clip: '#clipped' },
-  { name: 'truncate', how: 'a heading around its link, with an ellipsis', clip: '#clipped' },
-  { name: 'clip', how: 'its own clip, without an ellipsis', clip: '#clipped' },
-  { name: 'sideways', how: 'a box around it', clip: ':has(> #clipped)' },
-]) {
-  test(`a line that does not wrap, cut by ${how}, counts the letters that show`, async ({
-    page,
-  }) => {
-    await openCase(page, 'clipped', name)
-    await record(page)
-    const shown = await shownText(page)
-    const all = await letters(page, '#clipped')
-    // The letters on the part of the line that the clip shows.
-    const line = await lettersAcross(page, '#clipped', clip)
-    expect(line).toBeGreaterThan(0)
-    expect(line).toBeLessThan(all / 2)
-
-    // About those letters count, and they are credited. The rest of the
-    // line earns no reading time.
-    await page.clock.runFor(minutes(1))
-    const credited = await inspect(page)
-    const cut = item(credited, 'clipped')?.letters ?? 0
-    expect(Math.abs(cut - line)).toBeLessThan(line * 0.15)
-    expect(credited.stoppedBy).toBe('zone-empty')
-    expect(credited.covered).toEqual([])
-    expect(item(credited, 'clipped')?.credited).toEqual([[0, 1]])
-    expect(credited.letters.total).toBe(shown + cut)
-    expect(credited.metrics.readingRatio).toBe(1)
-    expect(credited.metrics.readingTime).toBeCloseTo(seconds(shown + cut), 6)
-    expect(await ratioReports(page)).toEqual(ratioMilestones)
-  })
-}
-
-test('a line in a box that scrolls on its own sideways counts the letters in view as it is scrolled', async ({
-  page,
-}) => {
-  await openCase(page, 'clipped', 'scroll-sideways')
-  const all = await letters(page, '#clipped')
-  const atStart = await lettersAcross(page, '#clipped', '#clipped')
-  expect(Math.abs((item(await inspect(page), 'clipped')?.letters ?? 0) - atStart)).toBeLessThan(
-    atStart * 0.15,
-  )
-
-  // Scrolled sideways by more than its width, and measured again: about as
-  // many letters as are now in view count.
-  await page.$eval('#clipped', (node) => {
-    node.scrollLeft = 400
-  })
-  await page.evaluate(() =>
-    (window as unknown as Measured).KntntEngagementMetrics.measurer.rescan(),
-  )
-  const inView = await lettersAcross(page, '#clipped', '#clipped')
-  expect(inView).toBeGreaterThan(0)
-  expect(inView).toBeLessThan(all / 2)
-  const scrolled = item(await inspect(page), 'clipped')?.letters ?? 0
-  expect(Math.abs(scrolled - inView)).toBeLessThan(inView * 0.15)
-})
-
-test('a cut line widened until it fits counts all its letters, and its credit stays', async ({
-  page,
-}) => {
-  await openCase(page, 'clipped', 'widen')
-  await record(page)
-  const shown = await shownText(page)
-  const all = await letters(page, '#clipped')
-  const line = await lettersAcross(page, '#clipped', '#clipped')
-  expect(line).toBeGreaterThan(0)
-  expect(line).toBeLessThan(all / 2)
-
-  await page.clock.runFor(minutes(1))
-  const credited = await inspect(page)
-  const cut = item(credited, 'clipped')?.letters ?? 0
-  expect(Math.abs(cut - line)).toBeLessThan(line * 0.15)
-  expect(credited.metrics.readingRatio).toBe(1)
-
-  // Widened, the whole line shows. Its credit stays at its start, the rest
-  // starts uncredited, and the reading ratio falls below its last milestone.
-  await pause(page)
-  await fold(page, true)
-  await rendered(page, shown + all)
-  const widened = await inspect(page)
-  expect(widened.letters.credited).toBeCloseTo(shown + cut, 6)
-  const [[start, end] = [Number.NaN, Number.NaN]] = item(widened, 'clipped')?.credited ?? []
-  expect(start).toBe(0)
-  expect(end).toBeCloseTo(cut / all, 6)
-  expect(widened.metrics.readingRatio).toBeLessThan(0.9)
-
-  // The rest is credited, and the ratio is back at 1 without any milestone
-  // emitted twice.
-  await page.clock.runFor(minutes(1))
-  const read = await inspect(page)
-  expect(read.stoppedBy).toBe('zone-empty')
-  expect(read.covered).toEqual([])
-  expect(item(read, 'clipped')?.credited).toEqual([[0, 1]])
-  expect(read.letters.credited).toBeCloseTo(shown + all, 6)
-  expect(read.metrics.readingRatio).toBe(1)
-  expect(read.metrics.readingTime).toBeCloseTo(seconds(shown + all), 6)
-  expect(await ratioReports(page)).toEqual(ratioMilestones)
-})
-
 for (const { name, how } of folded) {
   test(`text folded by ${how} is credited once opened, and once only`, async ({ page }) => {
     await openCase(page, 'clipped', name)
@@ -361,6 +248,14 @@ for (const { name, how, wider } of [
     wider: true,
   },
   { name: 'fits', how: 'a line in italics that does not wrap but fits its box', wider: false },
+  // A line that does not wrap, cut short sideways, counts all its letters
+  // too (#44): what a clip cuts sideways is left out only of text out of
+  // sight, with no more than half of its box showing.
+  { name: 'ellipsis', how: 'a line cut short by its own clip with an ellipsis', wider: true },
+  { name: 'clip', how: 'a line cut short by its own clip without an ellipsis', wider: true },
+  { name: 'truncate', how: 'a link in a heading cut short with an ellipsis', wider: true },
+  { name: 'sideways', how: 'a line cut short by a box around it', wider: true },
+  { name: 'scroll-sideways', how: 'a line in a box that scrolls on its own sideways', wider: true },
 ]) {
   test(`${how} counts all its letters`, async ({ page }) => {
     await openCase(page, 'clipped', name)

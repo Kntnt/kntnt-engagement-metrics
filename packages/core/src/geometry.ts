@@ -196,9 +196,10 @@ function findFrame(texts: Text[], windowHeight: number): Element | undefined {
  * Text that has no box, or is in content that is skipped, is not rendered.
  * Text under `visibility: hidden` or `opacity: 0` is. Of rendered text, what
  * is out of sight sideways or above the page, and what the clips of the
- * elements around it cut away, counts as not rendered, and letters are
- * spread evenly over the text's height, and over the width of a line that
- * does not wrap.
+ * elements around it cut away from top to bottom, counts as not rendered,
+ * and letters are spread evenly over the text's height. A line that does
+ * not wrap and is cut short sideways, as by an ellipsis, counts all its
+ * letters (#44).
  *
  * @param part - An element that holds some of a text element's text directly.
  * @param batch - The measurement, whose bands this adds to.
@@ -225,9 +226,7 @@ function renderedShare(part: Element, batch: Batch): number {
   // Kept here, it saves clipAround() from reading the holder's style again
   // for the parts inside the holder.
   if (!down && !across) batch.bands.set(holder, band)
-  return (
-    shownAcross(holder, style, rect, band.x, across) * shownDown(holder, style, rect, band.y, down)
-  )
+  return shownDown(holder, style, rect, band.y, down)
 }
 
 /**
@@ -276,62 +275,18 @@ function shownDown(
 }
 
 /**
- * The share of a line of text that does not wrap that the clips show
- * sideways (ADR-0016), as when `white-space: nowrap; overflow: hidden;
- * text-overflow: ellipsis` cuts it short, or when it lies in an element
- * that does, as a link does in a heading cut so. Letters are spread evenly
- * over the line's width, as over a column's height. Text that wraps keeps
- * all its letters, also when a long word or address runs past the edge,
- * for the width of its content would then leave out the letters of every
- * line, though only that word runs past. So the style is read first, and
- * the layout only for text that does not wrap.
+ * The share of text that a clip shows from top to bottom. A clip that cuts
+ * away less than half the font size cuts nothing, unless it cuts away all
+ * of it. With a tight line height the glyphs run past the line box, and
+ * Chromium counts them in the scroll height and makes an inline box taller
+ * than its line, so a heading that clips its own text would lose letters to
+ * its own glyphs. A hidden line is about a font size high, and that
+ * overhang is less than half of it. The font size is read only when a clip
+ * cuts, for a clip that cuts nothing, such as a clearfix's, is common.
  *
- * @param holder - The element in whose box the text is laid out.
- * @param style - Its computed style.
- * @param rect - Its box, in window coordinates.
- * @param clip - What the clips of the elements around it leave sideways.
- * @param own - Whether it clips its own content sideways.
- * @returns From 0 to 1, which is also what text that wraps gives.
- */
-function shownAcross(
-  holder: Element,
-  style: CSSStyleDeclaration,
-  { left, width }: DOMRect,
-  clip: Strip,
-  own: boolean,
-): number {
-  // Nothing clips most text sideways, and then nothing more is read.
-  if ((clip === unclipped.x && !own) || style.textWrapMode !== 'nowrap') return 1
-  // A box lays its line out over the width of its content, which runs past
-  // the box when the line does not fit, and cuts it to its padding box if it
-  // clips. An inline box, as a link is, has no scroll width, and is as wide
-  // as its line. The line is taken to start at the left of the padding box.
-  // Where it is scrolled, or runs past the left edge, as right-to-left text
-  // does, it still covers the padding box, so the share shown is the same.
-  // A box that scrolls on its own sideways therefore shows the share it
-  // shows wherever it is scrolled, and its scroll position is not read.
-  left += holder.clientLeft
-  const line = holder.scrollWidth || width
-  if (own) clip = intersect(clip, [left, left + holder.clientWidth])
-  const [start, end] = cut([left, left + line], clip)
-  return share(end - start, line, style)
-}
-
-/**
- * The share of text that a clip shows, from top to bottom or sideways. A
- * clip that cuts away less than half the font size cuts nothing, unless it
- * cuts away all of it. With a tight line height the glyphs run past the
- * line box, and Chromium counts them in the scroll height and makes an
- * inline box taller than its line, so a heading that clips its own text
- * would lose letters to its own glyphs. A hidden line is about a font size
- * high, and that overhang is less than half of it. Sideways, a box's width
- * rounded to whole pixels, or glyphs that lean out of it, as in italics,
- * cut nothing either. The font size is read only when a clip cuts, for a
- * clip that cuts nothing, such as a clearfix's, is common.
- *
- * @param shown - The length of the text that the clip shows, 0 if it is
+ * @param shown - The height of the text that the clip shows, 0 if it is
  *   too short to be read.
- * @param length - The length of the text.
+ * @param length - The height of the text.
  * @param style - The computed style of the element that holds the text.
  * @returns The share shown, 1 if the clip cuts too little.
  */
