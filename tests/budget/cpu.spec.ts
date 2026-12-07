@@ -50,11 +50,8 @@ import {
  * ceiling. Outside CI, the limits and ceilings are loosened (localFactor).
  */
 
-/**
- * A scenario, with its limit on time and its ceiling on each count
- * (docs/testing-strategy.md, Budgets).
- */
-interface Scenario extends Limits {
+/** A scenario (docs/testing-strategy.md, Budgets). */
+interface Scenario {
   readonly name: Name
   /** The page, with any data- settings for the core's script tag (`tests/e2e/server.ts`). */
   readonly url: string
@@ -68,6 +65,8 @@ interface Scenario extends Limits {
   readonly during: (page: Page) => Promise<void>
   /** Checks, after the span of a run with the library, that the scenario did what it says. */
   readonly after?: (page: Page) => Promise<void>
+  /** Its limit on time and its ceiling on each count, on CI's runners. */
+  readonly limits: Limits
 }
 
 /** The window the tests use everywhere. */
@@ -167,8 +166,10 @@ const budgetScenarios: readonly Scenario[] = [
     fromNavigation: true,
     during: wait(2000),
     // 7.05 ms; 5, 23, 130, 1 and 1.
-    limit: 15,
-    ceilings: { measurements: 6, hitTests: 53, styleReads: 160, layouts: 2, styleRecalcs: 2 },
+    limits: {
+      limit: 15,
+      ceilings: { measurements: 6, hitTests: 53, styleReads: 160, layouts: 2, styleRecalcs: 2 },
+    },
   },
   {
     name: 'idle',
@@ -176,8 +177,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 3,
     during: wait(30_000),
     // 5.29 ms; 0, 230, 0, 0 and 0.
-    limit: 11,
-    ceilings: { measurements: 1, hitTests: 260, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    limits: {
+      limit: 11,
+      ceilings: { measurements: 1, hitTests: 260, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    },
   },
   {
     name: 'reading',
@@ -186,8 +189,10 @@ const budgetScenarios: readonly Scenario[] = [
     during: read,
     after: async (page) => expect(await stoppedBy(page), 'why the clock stopped').toBeNull(),
     // 6.80 ms; 0, 126, 0, 0 and 0.
-    limit: 14,
-    ceilings: { measurements: 1, hitTests: 156, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    limits: {
+      limit: 14,
+      ceilings: { measurements: 1, hitTests: 156, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    },
   },
   {
     name: 'fast scrolling',
@@ -195,8 +200,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 5,
     during: fling,
     // 22.53 ms; 0, 352, 0, 0 and 0.
-    limit: 46,
-    ceilings: { measurements: 1, hitTests: 388, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    limits: {
+      limit: 46,
+      ceilings: { measurements: 1, hitTests: 388, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    },
   },
   {
     // The slides change by themselves every 3 s.
@@ -205,8 +212,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 3,
     during: wait(30_000),
     // 13.15 ms; 9, 130, 154, 1 and 64.
-    limit: 27,
-    ceilings: { measurements: 10, hitTests: 160, styleReads: 184, layouts: 2, styleRecalcs: 71 },
+    limits: {
+      limit: 27,
+      ceilings: { measurements: 10, hitTests: 160, styleReads: 184, layouts: 2, styleRecalcs: 71 },
+    },
   },
   {
     // A reading speed at which the text in the window is credited in about
@@ -221,8 +230,10 @@ const budgetScenarios: readonly Scenario[] = [
     },
     during: wait(30_000),
     // 0.55 ms; 0, 0, 0, 0 and 0.
-    limit: 2,
-    ceilings: { measurements: 1, hitTests: 30, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    limits: {
+      limit: 2,
+      ceilings: { measurements: 1, hitTests: 30, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+    },
   },
 ]
 
@@ -501,7 +512,7 @@ const listRuns = (values: readonly number[]) => values.map((value) => value.toFi
 const timesInWords = (figures: Row) =>
   `CPU, ${figures.scenario}: ${figures.withLibrary.toFixed(2)} ms with the library, ` +
   `${figures.withoutLibrary.toFixed(2)} ms without, difference ${figures.difference.toFixed(2)} ms` +
-  `${figures.limit === null ? '' : ` (limit ${figures.limit})`}, ` +
+  ` (limit ${figures.limits.limit}), ` +
   `median of ${figures.runs} runs each.`
 
 /**
@@ -520,10 +531,8 @@ const countsInWords = (figures: Row) =>
  * @param name - The count's name.
  * @returns The count, what it counts and its ceiling, such as "126 hit tests (ceiling 156)".
  */
-const countInWords = (figures: Row, name: CountName) => {
-  const ceiling = figures.ceilings ? ` (ceiling ${figures.ceilings[name]})` : ''
-  return `${figures.counts[name]} ${countKinds[name].words}${ceiling}`
-}
+const countInWords = (figures: Row, name: CountName) =>
+  `${figures.counts[name]} ${countKinds[name].words} (ceiling ${figures.limits.ceilings[name]})`
 
 /**
  * The limits a scenario is judged by here: its own on CI's runners, which
@@ -532,8 +541,8 @@ const countInWords = (figures: Row, name: CountName) => {
  * @param scenario - The scenario.
  * @returns Its limit and ceilings, as they apply on this machine.
  */
-const applied = (scenario: Scenario): Limits =>
-  onRunner(process.env) ? scenario : loosened(scenario, localFactor)
+const applied = ({ limits }: Scenario): Limits =>
+  onRunner(process.env) ? limits : loosened(limits, localFactor)
 
 for (const scenario of budgetScenarios) {
   test(scenario.name, async ({ browser, baseURL }) => {

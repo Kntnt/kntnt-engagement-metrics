@@ -4,7 +4,7 @@
  * its caption, what it lacks and what it exceeds.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
-import { exceeded, type Row, unmeasured } from './table.js'
+import { exceeded, type PrintedRow, type Row, unmeasured } from './table.js'
 
 /**
  * The rows in rows files.
@@ -25,7 +25,7 @@ export interface Printout {
    * The table's rows, which tell the scenarios that have none, and the limits
    * and ceilings that their figures exceed.
    */
-  readonly rows: readonly Pick<Row, 'scenario' | 'difference' | 'limit' | 'counts' | 'ceilings'>[]
+  readonly rows: readonly PrintedRow[]
   /** Anything else the table lacks, a line each. */
   readonly gaps?: readonly string[]
 }

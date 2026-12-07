@@ -148,17 +148,12 @@ export interface Row {
   readonly withoutLibrary: number
   /** The first median less the second: what the library costs. */
   readonly difference: number
-  /** Milliseconds the difference may reach, or null in a row without limits. */
-  readonly limit: number | null
   /** Runs with the library, each matched by one without. */
   readonly runs: number
   /** The median of each count over the counting runs. */
   readonly counts: Counts
-  /**
-   * The most each count may reach, or null in a row without limits, such as
-   * one that a run from before #47 wrote.
-   */
-  readonly ceilings: Counts | null
+  /** What the difference and each count may reach. */
+  readonly limits: Limits
 }
 
 /**
@@ -167,10 +162,10 @@ export interface Row {
  *
  * @param scenario - The scenario's name.
  * @param runs - Milliseconds of task time in each run, with and without the library.
- * @param limits - What the scenario may reach, if it has limits.
+ * @param limits - What the scenario may reach.
  * @returns The scenario's row in the table.
  */
-export function row(scenario: Name, runs: Runs, limits?: Limits): Row {
+export function row(scenario: Name, runs: Runs, limits: Limits): Row {
   const withLibrary = median(runs.withLibrary)
   const withoutLibrary = median(runs.withoutLibrary)
   return {
@@ -178,10 +173,9 @@ export function row(scenario: Name, runs: Runs, limits?: Limits): Row {
     withLibrary,
     withoutLibrary,
     difference: withLibrary - withoutLibrary,
-    limit: limits?.limit ?? null,
     runs: runs.withLibrary.length,
     counts: medianCounts(runs.counts),
-    ceilings: limits?.ceilings ?? null,
+    limits,
   }
 }
 
@@ -233,12 +227,10 @@ export interface MedianRow {
   readonly difference: number
   /** Each run's difference, in the order of the runs. */
   readonly differences: readonly number[]
-  /** Milliseconds the difference may reach, or null in a row without limits. */
-  readonly limit: number | null
   /** The median of each count over the runs. */
   readonly counts: Counts
-  /** The most each count may reach, or null in a row without limits. */
-  readonly ceilings: Counts | null
+  /** What the difference and each count may reach, as the first run's row gives them. */
+  readonly limits: Limits
 }
 
 /**
@@ -257,31 +249,30 @@ export function medians(
 ): MedianRow[] {
   return order.flatMap((scenario) => {
     const rows = runs.flatMap((run) => run.filter((row) => row.scenario === scenario))
-    if (!rows.length) return []
+    const [first] = rows
+    if (!first) return []
     const differences = rows.map((row) => row.difference)
     return {
       scenario,
       difference: median(differences),
       differences,
-      limit: rows[0]?.limit ?? null,
       counts: medianCounts(rows.map((row) => row.counts)),
-      // A row from before #47 has no ceilings.
-      ceilings: rows[0]?.ceilings ?? null,
+      limits: first.limits,
     }
   })
 }
 
 /** What a row is checked by: its figures, and its limit and ceilings. */
-type Checked = Pick<Row, 'difference' | 'limit' | 'counts' | 'ceilings'>
+type Checked = Pick<Row, 'difference' | 'counts' | 'limits'>
 
 /**
  * Whether a figure is over its bound. A figure may reach its bound.
  *
  * @param value - The figure.
- * @param bound - Its limit or ceiling, or null where there is none.
- * @returns True when there is a bound and the figure is over it.
+ * @param bound - Its limit or ceiling.
+ * @returns True when the figure is over its bound.
  */
-const over = (value: number, bound: number | null) => bound !== null && value > bound
+const over = (value: number, bound: number) => value > bound
 
 /**
  * A count as printed: whole, unless it is the median of an even number of
@@ -298,23 +289,26 @@ const countText = (value: number) => (Number.isInteger(value) ? String(value) : 
  *
  * @param row - A run's row, or the row of several runs' medians.
  * @returns For each limit or ceiling exceeded, in the table's order, the
- *   figure and its bound in words. None for a row without limits.
+ *   figure and its bound in words.
  */
-export function exceeded(row: Checked): string[] {
-  const time = over(row.difference, row.limit)
-    ? [`difference ${row.difference.toFixed(1)} ms, limit ${row.limit}`]
+export function exceeded({ difference, counts, limits }: Checked): string[] {
+  const time = over(difference, limits.limit)
+    ? [`difference ${difference.toFixed(1)} ms, limit ${limits.limit}`]
     : []
-  const counts = countNames.flatMap((name) => {
-    const ceiling = row.ceilings?.[name] ?? null
-    return over(row.counts[name], ceiling)
-      ? [`${countKinds[name].words} ${countText(row.counts[name])}, ceiling ${ceiling}`]
+  const excesses = countNames.flatMap((name) => {
+    const ceiling = limits.ceilings[name]
+    return over(counts[name], ceiling)
+      ? [`${countKinds[name].words} ${countText(counts[name])}, ceiling ${ceiling}`]
       : []
   })
-  return [...time, ...counts]
+  return [...time, ...excesses]
 }
 
-/** What both tables print of a scenario. */
-type PrintedRow = Pick<Row, 'scenario'> & Checked
+/**
+ * What both tables print of a scenario, and what the printout of either
+ * checks it by.
+ */
+export type PrintedRow = Pick<Row, 'scenario'> & Checked
 
 /** A column of a table. */
 interface Column<T> {
@@ -349,22 +343,19 @@ const boundText = (value: number, bound: number) =>
 
 const limitColumn: Column<PrintedRow> = {
   heading: 'Limit (ms)',
-  cell: (row) => (row.limit === null ? '' : boundText(row.difference, row.limit)),
+  cell: (row) => boundText(row.difference, row.limits.limit),
   figure: true,
 }
 
 /**
  * The columns of the counts, which both tables print after the times: each
- * count, and after a slash its ceiling, where the row has ceilings.
+ * count, and after a slash its ceiling.
  */
 const countColumns: readonly Column<PrintedRow>[] = countNames.map((name) => ({
   heading: countKinds[name].heading,
   cell: (row: PrintedRow) => {
     const count = row.counts[name]
-    const ceiling = row.ceilings?.[name]
-    return ceiling === undefined
-      ? countText(count)
-      : `${countText(count)} / ${boundText(count, ceiling)}`
+    return `${countText(count)} / ${boundText(count, row.limits.ceilings[name])}`
   },
   figure: true,
 }))

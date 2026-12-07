@@ -9,9 +9,8 @@ const none: Counts = countsOf(() => 0)
 const within = scenarios.map((scenario: Name) => ({
   scenario,
   difference: 1,
-  limit: 2,
   counts: none,
-  ceilings: none,
+  limits: { limit: 2, ceilings: none },
 }))
 
 describe('verdict', () => {
