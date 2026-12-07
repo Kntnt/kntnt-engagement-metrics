@@ -74,7 +74,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; nothing found; a throwing `gtag`.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
-  - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings, or none in a row without them;
+  - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
   - the rows in the scenarios' order, whatever order they come in, with each count and its ceiling, and a limit or a ceiling that is exceeded marked;
   - each count is the median of the counting runs, and the table prints it, whole unless it is the median of an even number of runs;
   - what a row exceeds: nothing when each figure is at most its bound, and otherwise each limit and ceiling exceeded, with its figure;
