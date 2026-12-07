@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A very long page</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    body { margin: 0; font: 18px/1.6 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <article id="article">
+      <h1>A very long page</h1>
+    </article>
+  </main>
+  <script>
+    // Builds the article as it is parsed, so that its text is in place
+    // before the deferred script-tag files run. ?n= sets the number of
+    // paragraphs, 1000 by default. ?spans= splits each paragraph into that
+    // many spans, each a part of its text. ?depth= wraps each paragraph in
+    // that many divs, each an element around its text.
+    const query = new URLSearchParams(location.search)
+    const n = Number(query.get('n') ?? 1000)
+    const spans = Number(query.get('spans') ?? 0)
+    const depth = Number(query.get('depth') ?? 0)
+    const sentence = 'A sentence of plain English that a visitor might read on a very long page. '
+    const text = spans
+      ? Array.from({ length: spans }, () => `<span>${sentence}</span>`).join('')
+      : sentence.repeat(4)
+    const paragraph = `${'<div>'.repeat(depth)}<p>${text}</p>${'</div>'.repeat(depth)}`
+    document.getElementById('article').insertAdjacentHTML('beforeend', paragraph.repeat(n))
+  </script>
+</body>
+</html>
