@@ -115,7 +115,7 @@ Only what needs a DOM but no layout:
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
-- the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share above 100, or a getter that throws, and throw nothing into the page;
+- the add-ons' script-tag files send only a `detail` with the shape of a report of its event's kind, and the values they checked, each read once; they ignore any other `detail` with one warning, such as a string, a fraction, a symbol or a number that is not finite where a report has whole numbers, an unknown metric, a share's milestone above 100, a share outside 0–1 or a negative reading time, or a getter that throws, and throw nothing into the page;
 
 ## End-to-end tests (Playwright)
 
@@ -133,6 +133,8 @@ Fixtures in `tests/e2e/fixtures/`:
 - **`carousel.html`:** a short article with a carousel of four slides between its lead and its last paragraph, each slide a picture with a caption. It fits in the window. `?case=` picks the carousel: slides moved by a transform inside `overflow: hidden` (the default), a carousel that scrolls sideways with scroll snapping, one as wide as the window with padded slides, or one whose slides are three quarters of its width, so that a third of the next slide shows. The slides change by themselves every `?autoplay=` ms, 3000 by default, 0 for never, and each change takes `?transition=` ms, 500 by default, 0 for at once. `window.show(index)` moves to a slide, and where a transform moves the slides, a fraction moves that share of the way.
 - **`app-shell.html`:** a long article, several screens high, in an app shell: the window does not scroll, and the article scrolls in the page's frame, a box between a header 60 px high and a bottom bar 56 px high, both inside the window. `?case=no-bar` leaves out the bottom bar, `?case=scrolling-window` lets the window scroll, with the frame 80 % of its height and a footer below it, and `?case=above` puts a heading at `top: -9999px` before the title, above the top of the frame's content. `window.bar(show)` collapses the bottom bar or shows it again, which resizes the frame but not the text.
 - **`pointer-events.html`:** a short article with a title, a lead and a last paragraph of 80 letters each, and between them a paragraph of 160 letters. `?case=` picks what the hit test skips: `pointer-events: none` on the paragraph (`text`) or on the article (`article`), `visibility: hidden` on the paragraph (`hidden`), or `pointer-events: none` on the paragraph below a fixed header, with room below the article to scroll it under the header (`header`). It fits in the window, except with the header.
+- **`huge.html`:** an article built while the page is parsed, so that its text is in place before the script tags with `defer` run: `?n=` paragraphs, 1000 by default, each split into `?spans=` spans, each a part of its text, and wrapped in `?depth=` divs, each an element around it.
+- **`strict.html`:** `article.html` with its styles in `strict.css`, a file of their own, so that the page keeps a strict Content Security Policy itself, without `'unsafe-inline'`.
 
 Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes milliseconds. Assertions use ranges where real timing varies.
 
@@ -200,6 +202,27 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
 | GA4 stub: `gtag`, data layer, GTM-like globals with G- IDs | `send_to` only with IDs on the page or configured; names and parameters per ADR-0010 |
 | Overlay in check mode | Only the button is visible; start and stop give the expected values |
+| A `data-scroll-release` or `data-coverage-interval` of 3e9 ms, longer than a browser's timer waits | No timer after a fast scroll, nor while covered text waits |
+| A release and an interval of a day | Few timers are set |
+| A list of 200,000 reading time milestones | Nothing is thrown into the page |
+| Every attribute of every file a megabyte long | Each of the core's is invalid, with one warning each; the defaults hold, and every file works |
+| An invalid value in each of the core's attributes, such as a word, `NaN`, `1e400` or a selector that does not parse | Each warns once and keeps its default |
+| Markup and script in every attribute of every file | Nothing runs and nothing is added; the defaults hold, and every file works |
+| Nested `:has()` in each selector | Invalid, with one warning each |
+| `gtag`, the data layer, Google's globals, `_paq` or `Matomo` that throw an error, a symbol or an object whose `toString` throws, proxies that throw on every trap, a tool that calls itself or sends a report back without end, and one that calls back into the measurer | Nothing is thrown into the page; the core measures on and the other add-on sends on; at most one warning |
+| A receiver that throws a symbol | The other reports, the DOM events and the measurement go on |
+| `huge.html`, four times larger: more paragraphs, more parts in each, more elements around each | The start, a settle and a re-measurement each take at most six times as long |
+| `huge.html` with 10,000 paragraphs | The start and a re-measurement each take at most six of the page's own layouts, and a settle at most 2 ms |
+| A slow `exclude` selector with `:has()`, on `huge.html` four times larger | The start takes at most six times as long |
+| A page view that reads, scrolls, opens the overlay, rescans, resets and leaves for another page | No network request; nothing stored |
+| `strict.html` under a strict Content Security Policy with Trusted Types, with the overlay in inspect mode and in check mode | No violation and no error; every file does all it does |
+| Settings, measurement IDs and the overlay's mode on `Object.prototype` | Each is taken from the script tags and the analytics tools only |
+| The members of the browser's options dictionaries on `Object.prototype`, with text that only `Intl.Segmenter` counts | The library reads, reports and listens as without them; the core's DOM events neither bubble nor can be cancelled; the overlay's closed shadow root is neither serialized nor cloned with its host |
+| The members of `MutationObserverInit` on `Object.prototype`, with `data-observe` | A changed attribute or text finds no text again |
+| `once: true` on `Object.prototype` | Every listener stays |
+| Enumerable methods on the prototypes, a `then` on `Object.prototype`, and methods and setters wrapped as instrumentation wraps them | Nothing changes; the `then` is never read by the library |
+
+The attack scenarios (`attack-*.spec.ts`) load all four script-tag files on the fixture, `article.html` unless they say otherwise, in place of its own tag, with Matomo and GA4 stubbed, as `tests/e2e/attack.ts` sets them up. They check what `docs/security.md` requires: the library throws nothing into the page, holds no timer or main thread for long, and keeps its promises to the host page.
 
 **Analytics stubs.** Matomo's tracker is GPL-licensed, so it is not copied into this repository. The stubs reproduce only what the add-ons depend on:
 

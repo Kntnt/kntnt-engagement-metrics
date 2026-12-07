@@ -29,7 +29,7 @@ Three rules carry the model:
 
 1. **Find the text root.** It is `config.root` if set. Otherwise it is the first `article`, else the first `main`, else `body`. A `root` selector that matches nothing falls back to `body` and logs a warning.
 2. **Find the text:** `root.querySelectorAll(config.text)`, then:
-   - drop elements that match `config.exclude` or lie inside an element that does, inside the text root: the element that `el.closest(exclude)` gives lies inside the root and is not the root itself. Like `text`, `exclude` is matched inside the root, so a form or a table around it, as when ASP.NET Web Forms puts the whole page in a form, leaves nothing out, and neither does the root itself, which a site may have pointed at a form (ADR-0016);
+   - drop elements that match `config.exclude` or lie inside an element that does, inside the text root: the element, or one between it and the root, is among the matches of `root.querySelectorAll(exclude)`, which hold neither the root nor what lies around it. `exclude` is matched once each time the text is found, not for each element and part, so that a slow selector, as with `:has()`, costs no more on a long page than once. Like `text`, `exclude` is matched inside the root, so a form or a table around it, as when ASP.NET Web Forms puts the whole page in a form, leaves nothing out, and neither does the root itself, which a site may have pointed at a form (ADR-0016);
    - **drop nested matches:** keep only the outermost of elements that contain one another, so that no letter counts twice. A `<p>` inside a matched `<li>` is dropped, and the `<li>` counts its letters.
    - **find each element's parts:** the elements inside it, itself included, that hold some of its text directly. Drop parts that match `config.exclude` or lie inside an element that does, as for whole elements, so that an advert inside a paragraph is not measured (ADR-0016).
    - keep elements whose height is 0, or whose letters are none of them rendered, such as closed accordions or slides out of sight (see *Geometry*). They simply never overlap the zone until they open or come into sight. The size observer (below) notices when they open, and the next measurement when they come into sight.
@@ -45,7 +45,7 @@ Three rules carry the model:
 8. **Set the state.** The page is visible if `document.visibilityState === 'visible'`. The window has focus if `document.hasFocus()`. A page opened in a background tab therefore starts hidden.
 9. **Check for covered text** (see *Covered text*), then **settle and schedule** (see *The clock*).
 
-`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. `reset()` is `stop()` followed by `start()` with all state cleared.
+`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. Last, after any receiver of the summary has run, it lets go of the text elements and the page's frame, so that the page can free them once it removes them, as a single-page app removes a view. The metrics stay as of the last settle. `reset()` is `stop()` followed by `start()` with all state cleared.
 
 ## Counting letters
 
@@ -279,7 +279,7 @@ Because only unreported seconds are sent, several summaries in one page view nev
 ## Text added later
 
 - **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both sides of the reading ratio, with their credit. Reading time keeps the seconds already accumulated.
-- **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. It is off by default, because ads and other scripts change some pages constantly.
+- **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. A change while the page is hidden does no work: the rescan waits until the page is shown. It is off by default, because ads and other scripts change some pages constantly.
 - **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 
 ## Edge cases

@@ -8,7 +8,7 @@ import {
   type Trouble,
 } from './attack.js'
 import { ga4Events } from './ga4.js'
-import { recordShadowRoots, shadowRoots } from './helpers.js'
+import { countMeasurements, measurements, recordShadowRoots, shadowRoots } from './helpers.js'
 
 // Polluted prototypes: properties added to Object.prototype and
 // Array.prototype before the library loads, as a script on the page can add
@@ -120,13 +120,13 @@ test.describe('settings added to Object.prototype', () => {
 })
 
 /**
- * A visit that leans on what the browser's option dictionaries decide, whose
- * members the browser reads through the prototype chain, and checks that
- * the library did all it should: every scroll event counts, so that scroll
- * depth reaches 1, the add-ons get every report, not just the first, and
- * the overlay's hotkey hides and shows it again and again.
+ * A page view that leans on what the browser's option dictionaries
+ * decide, whose members the browser reads through the prototype chain, and
+ * checks that the library did all it should: every scroll event counts, so
+ * that scroll depth reaches 1, the add-ons get every report, not just the
+ * first, and the overlay's hotkey hides and shows it again and again.
  */
-async function expectVisitCounted(page: Page, trouble: Trouble): Promise<void> {
+async function expectPageViewCounted(page: Page, trouble: Trouble): Promise<void> {
   await expectAllWorking(page)
   // Down the page a third of a window at a time, each step a scroll event.
   const steps = await page.evaluate(() =>
@@ -156,26 +156,155 @@ async function expectVisitCounted(page: Page, trouble: Trouble): Promise<void> {
   expect(trouble.errors).toEqual([])
 }
 
+/**
+ * Adds text off the letter count's fast path to the article's first
+ * paragraph: a euro sign and an emoji, whose letters only Intl.Segmenter
+ * counts (packages/core/src/letters.ts). It is added once the page has been
+ * parsed, before the script tags with defer run and the core finds the text.
+ */
+const addTextOffTheFastPath = (page: Page) =>
+  page.addInitScript(() => {
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState !== 'interactive') return
+      document.querySelector('article p')?.append(' It cost 3 € a month ☕.')
+    })
+  })
+
+/** How one of the core's DOM events was dispatched, as heard on `document`. */
+interface Heard {
+  readonly bubbles: boolean
+  readonly cancelable: boolean
+  readonly composed: boolean
+  /** Whether preventDefault() by a listener cancelled it. */
+  readonly cancelled: boolean
+}
+
+/** Where recordEvents() keeps what it heard. */
+const heardKey = 'kntnt-engagement-metrics e2e events'
+
+/**
+ * Records each of the core's DOM events from the start: how it was
+ * dispatched, as heard on `document`, after a listener there has tried to
+ * cancel it, and the type of each that reached `window`, as only an event
+ * that bubbles does. The listeners are added without options, so that they
+ * read nothing from Object.prototype.
+ */
+const recordEvents = (page: Page) =>
+  page.addInitScript((key) => {
+    const heard: Heard[] = []
+    const escaped: string[] = []
+    Object.defineProperty(window, Symbol.for(key), { value: { heard, escaped } })
+    for (const kind of ['milestone', 'summary']) {
+      const type = `kntnt-engagement-metrics:${kind}`
+      document.addEventListener(type, (event) => {
+        event.preventDefault()
+        const { bubbles, cancelable, composed, defaultPrevented: cancelled } = event
+        heard.push({ bubbles, cancelable, composed, cancelled })
+      })
+      window.addEventListener(type, () => escaped.push(type))
+    }
+  }, heardKey)
+
+/** The core's DOM events that recordEvents() heard, none if it has not run. */
+const recordedEvents = (page: Page) =>
+  page.evaluate(
+    (key) =>
+      (window as unknown as Record<symbol, { heard: Heard[]; escaped: string[] }>)[
+        Symbol.for(key)
+      ] ?? { heard: [], escaped: [] },
+    heardKey,
+  )
+
+/**
+ * Whether the overlay's closed shadow root shows outside it: in the host's
+ * HTML, serialized as a declarative shadow root, or in a copy of the host,
+ * which then has a shadow root already and cannot be given another.
+ */
+const overlayShadowShown = (page: Page) =>
+  page.$eval('kntnt-engagement-metrics-overlay', (host) => {
+    const serialized = host.getHTML({ serializableShadowRoots: true }).includes('shadowroot')
+    try {
+      ;(host.cloneNode(true) as Element).attachShadow({ mode: 'open' })
+      return { serialized, cloned: false }
+    } catch {
+      return { serialized, cloned: true }
+    }
+  })
+
 test.describe('members of option dictionaries added to Object.prototype', () => {
+  // The browser reads every member of an options dictionary that is left
+  // out through the prototype chain, which ends in Object.prototype.
   test('the library reads, reports and listens as without them', async ({ page }) => {
     await pollute(page, {
       // AddEventListenerOptions, for every listener of all four files,
       // other than once, which A-9 below covers.
       capture: true,
       passive: false,
-      // CustomEventInit, for the core's DOM events.
+      // CustomEventInit, for the core's DOM events, which neither bubble
+      // nor can be cancelled (docs/api-contracts.md, *DOM events*).
       bubbles: true,
       cancelable: true,
       composed: true,
-      // MutationObserverInit, ShadowRootInit and CheckVisibilityOptions.
+      // Intl.Segmenter's options, which count the letters of text off the
+      // fast path. A localeMatcher that is none made the segmenter throw a
+      // RangeError, and the core measured nothing.
+      localeMatcher: 'x',
+      // MutationObserverInit, which the next test covers.
       attributes: true,
       characterData: true,
+      // ShadowRootInit, for the overlay's closed shadow root, which a
+      // serializable or clonable member would show outside it.
       serializable: true,
+      clonable: true,
       delegatesFocus: true,
+      slotAssignment: 'manual',
+      // CheckVisibilityOptions.
       checkOpacity: true,
       checkVisibilityCSS: true,
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await addTextOffTheFastPath(page)
+    await recordEvents(page)
+    await expectPageViewCounted(page, await openAttacked(page))
+    const { heard, escaped } = await recordedEvents(page)
+    expect(heard.length).toBeGreaterThan(0)
+    for (const event of heard) {
+      expect(event).toEqual({
+        bubbles: false,
+        cancelable: false,
+        composed: false,
+        cancelled: false,
+      })
+    }
+    expect(escaped).toEqual([])
+    expect(await overlayShadowShown(page)).toEqual({ serialized: false, cloned: false })
+  })
+
+  // With observe, the core finds the text again when elements are added to
+  // the text root or removed from it (`childList` and `subtree`), and for
+  // no other change. Each time, it measures the geometry.
+  test('with observe, the core finds the text again only when elements are added or removed', async ({
+    page,
+  }) => {
+    await pollute(page, {
+      attributes: true,
+      attributeOldValue: true,
+      characterData: true,
+      characterDataOldValue: true,
+    })
+    const trouble = await openAttacked(page, { attributes: { core: { 'data-observe': '' } } })
+    await expectAllWorking(page)
+    await countMeasurements(page)
+    // Changes that move nothing: an attribute that no style reads, and a
+    // text set to what it was.
+    await page.evaluate(() => {
+      const paragraph = document.querySelector('article p')
+      paragraph?.setAttribute('data-read', '')
+      const text = paragraph?.firstChild as Text
+      text.data = `${text.data}`
+    })
+    await page.clock.runFor(2_000)
+    expect(await measurements(page)).toBe(0)
+    expect(trouble.errors).toEqual([])
   })
 
   // A-9: every listener of all four files took `once` from Object.prototype.
@@ -189,7 +318,7 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
   // Ctrl+Shift+D removed its listener. All four files now say `once: false`.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
     await pollute(page, { once: true })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 })
 
@@ -210,7 +339,7 @@ test.describe('methods and accessors on the prototypes', () => {
         throw new Error('Array.prototype.last was called')
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 
   test('a then on Object.prototype never reaches the library', async ({ page }) => {
@@ -232,7 +361,7 @@ test.describe('methods and accessors on the prototypes', () => {
         },
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
     const reads = await page.evaluate(
       () => (window as unknown as Record<symbol, string[]>)[Symbol.for('then reads')],
     )
@@ -286,6 +415,6 @@ test.describe('methods and accessors on the prototypes', () => {
         },
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 })

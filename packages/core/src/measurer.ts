@@ -58,6 +58,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const emitter = createEmitter()
   // Set while a page view runs. Every listener is tied to its signal.
   let controller: AbortController | undefined
+  // The options of every listener of the page view, with its signal.
+  let options: AddEventListenerOptions | undefined
   // Set while start() waits for the document to be parsed, so that stop()
   // can cancel the wait.
   let waiting: AbortController | undefined
@@ -251,18 +253,25 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (!settings.observe) return
     // Debounced, so that a burst of changes, such as a list rendered item by
     // item, finds the text once. The single timer waits for the last change.
+    // While the page is hidden, the core does no work: showing it sets the
+    // timer for the rescan.
     mutations ??= new MutationObserver(() => {
       rescanAt = performance.now() + rescanDelay
-      update()
+      if (shown()) update()
     })
-    mutations.observe(root, { childList: true, subtree: true })
+    // Only elements added or removed, and no other change: the options have
+    // no prototype, from which the browser would read attributes or
+    // characterData, left out, where a script could have set them.
+    mutations.observe(root, {
+      __proto__: null,
+      childList: true,
+      subtree: true,
+    } as MutationObserverInit)
   }
 
   /**
-   * Listens for each of `types` on `target` while the page view runs. Every
-   * listener is passive and tied to the page view's signal, so that stop()
-   * removes it with the rest. once: false is said, not left out, because the
-   * browser reads a member that is left out from Object.prototype.
+   * Listens for each of `types` on `target` while the page view runs, with
+   * the page view's options.
    *
    * @param target - The window or the document.
    * @param types - The types of the events.
@@ -270,11 +279,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const listen = (target: EventTarget, types: string[], handler: () => void) => {
     for (const type of types) {
-      target.addEventListener(type, handler, {
-        passive: true,
-        once: false,
-        signal: controller?.signal,
-      })
+      target.addEventListener(type, handler, options)
     }
   }
 
@@ -324,7 +329,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     waiting?.abort()
     if (document.readyState !== 'loading') return false
     waiting = new AbortController()
-    document.addEventListener('DOMContentLoaded', start, { once: true, signal: waiting.signal })
+    document.addEventListener('DOMContentLoaded', start, {
+      __proto__: null,
+      once: true,
+      signal: waiting.signal,
+    } as AddEventListenerOptions)
     return true
   }
 
@@ -338,7 +347,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Without text, nothing is registered and nothing is reported.
     if (!texts.length) return
     controller = new AbortController()
-    presence = watchPresence(controller.signal, update)
+    // Every listener of the page view is passive and tied to its signal, so
+    // that stop() removes it with the rest. The options have no prototype,
+    // because the browser reads a member that is left out from
+    // Object.prototype, where a once: true would remove each listener after
+    // its first event.
+    options = {
+      __proto__: null,
+      passive: true,
+      signal: controller.signal,
+    } as AddEventListenerOptions
+    presence = watchPresence(options, update)
     scroll = createScroll(!('onscrollend' in window))
     listenToPage()
     observer = new ResizeObserver(() => update(remeasure))
@@ -361,6 +380,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     clearTimeout(timer)
     controller = undefined
     due = Infinity
+    // Last, so that a receiver of the summary still finds the text. The
+    // measurer then lets go of the text and the frame, which a page may
+    // remove, as a single-page app removes a view: kept here, they could not
+    // be freed, and a script that comes later could read them. The figures
+    // stay, as summed at the last settle, until start() finds the text
+    // again.
+    clock.texts.length = 0
+    view.frame = watchedFrame = undefined
   }
 
   /**
@@ -370,10 +397,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * with it. Reading time and what has been reported stay.
    */
   const rescan = () => {
-    if (!controller) return
+    const running = controller
+    if (!running) return
     rescanAt = Infinity
-    // Credit the time so far to the text as it was.
+    // Credit the time so far to the text as it was. It may emit milestones,
+    // and a receiver that stops the page view, or resets it, leaves nothing
+    // here to find or watch: stop() has removed every observer.
     update()
+    if (controller !== running) return
     const { root, texts } = findText(settings)
     // Text still on the page keeps its credit, also credit waiting for a
     // part to be shown again (ADR-0016).
@@ -422,17 +453,22 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       stoppedBy: clock.stoppedBy,
       zone: freeze({ top: clock.zone[0], bottom: clock.zone[1] }),
       covered: frozen(covered),
+      // Text removed from the page is left out, so that a script that comes
+      // later cannot read it here. Its credit stays until a rescan, as it
+      // may be attached again, as a tab panel is.
       text: freeze(
-        clock.texts.map(({ node, letters, top, height, credited }) =>
-          freeze({
-            node,
-            letters,
-            // Cached in document coordinates, given in window coordinates
-            // like the zone and the covered strips.
-            box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
-            credited: frozen(credited),
-          }),
-        ),
+        clock.texts
+          .filter(({ node }) => node.isConnected)
+          .map(({ node, letters, top, height, credited }) =>
+            freeze({
+              node,
+              letters,
+              // Cached in document coordinates, given in window coordinates
+              // like the zone and the covered strips.
+              box: freeze({ top: top - view.scrollY, bottom: top - view.scrollY + height }),
+              credited: frozen(credited),
+            }),
+          ),
       ),
       letters: freeze({ total: clock.letters, credited: clock.credited }),
       config: settings,

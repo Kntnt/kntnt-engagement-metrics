@@ -95,6 +95,30 @@ afterEach(() => {
   delete (document as unknown as Page).visibilityState
 })
 
+/**
+ * Runs `run` as in a browser without Object.hasOwn, which is younger than
+ * the APIs the core needs to start. Such a browser never measures, but it
+ * parses the ESM entries and runs what a site's own script asks for. jsdom
+ * calls Object.hasOwn itself, so it is hidden from every reader but jsdom.
+ */
+const withoutHasOwn = (run: () => void) => {
+  const saved = Object.getOwnPropertyDescriptor(Object, 'hasOwn') as PropertyDescriptor
+  Object.defineProperty(Object, 'hasOwn', {
+    configurable: true,
+    get() {
+      // The stack's first line is the error's, then this getter's frame,
+      // then the reader's.
+      const reader = new Error().stack?.split('\n')[2] ?? ''
+      return reader.includes('/node_modules/') ? saved.value : undefined
+    },
+  })
+  try {
+    run()
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', saved)
+  }
+}
+
 describe('registerMatomo', () => {
   it('pushes each report to a ready Matomo as it arrives', () => {
     matomoReady()
@@ -259,6 +283,12 @@ describe('registerMatomo', () => {
     register(measurer)
     pagehide()
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('registers, raising nothing, without Object.hasOwn', () => {
+    withoutHasOwn(() => {
+      expect(() => registerMatomo(fakeMeasurer().measurer)()).not.toThrow()
+    })
   })
 
   it('returns a function that stops it, sending or dropping what waits', () => {
