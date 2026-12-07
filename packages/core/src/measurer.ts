@@ -370,10 +370,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * with it. Reading time and what has been reported stay.
    */
   const rescan = () => {
-    if (!controller) return
+    const running = controller
+    if (!running) return
     rescanAt = Infinity
-    // Credit the time so far to the text as it was.
+    // Credit the time so far to the text as it was. It may emit milestones,
+    // and a receiver that stops the page view, or resets it, leaves nothing
+    // here to find or watch: stop() has removed every observer.
     update()
+    if (controller !== running) return
     const { root, texts } = findText(settings)
     // Text still on the page keeps its credit, also credit waiting for a
     // part to be shown again (ADR-0016).

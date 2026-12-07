@@ -5,6 +5,7 @@ import type { Config, Measurer } from './types.js'
 // jsdom has no layout, so these tests cover only the wiring. Everything that
 // depends on positions is tested in Playwright (docs/testing-strategy.md).
 
+/** Observes as a browser's observer does: until it is disconnected, which forgets every target. */
 class FakeResizeObserver {
   static latest: FakeResizeObserver | undefined
   readonly observed: Element[] = []
@@ -17,6 +18,7 @@ class FakeResizeObserver {
   }
   disconnect() {
     this.disconnected = true
+    this.observed.length = 0
   }
 }
 
@@ -1291,6 +1293,38 @@ describe('text added later', () => {
       measurer.rescan()
       expect(FakeResizeObserver.latest?.observed.map((node) => node.id)).toContain('more')
       measurer.stop()
+    })
+
+    it('does nothing more once a receiver stops the measurer during it', () => {
+      // The text root's watcher, as the size observer's fake: what it
+      // observes until it is disconnected.
+      const watched: Node[] = []
+      const real = globalThis.MutationObserver
+      globalThis.MutationObserver = class {
+        observe(target: Node) {
+          watched.push(target)
+        }
+        disconnect() {
+          watched.length = 0
+        }
+      } as unknown as typeof MutationObserver
+      try {
+        const measurer = createMeasurer({ ...config, observe: true })
+        // A site's receiver that ends the page view at a milestone.
+        measurer.subscribe(() => measurer.stop())
+        measurer.start()
+        // The milestone of 2 s fell due before the rescan, whose first
+        // settle reaches it.
+        at(3)
+        append('more', 'More words.')
+        measurer.rescan()
+        expect(measurer.isRunning).toBe(false)
+        const names = (nodes: Node[] = []) => nodes.map((node) => node.nodeName)
+        expect(names(FakeResizeObserver.latest?.observed)).toEqual([])
+        expect(names(watched)).toEqual([])
+      } finally {
+        globalThis.MutationObserver = real
+      }
     })
 
     it('does nothing without a page view running', () => {
