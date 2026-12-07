@@ -4,6 +4,8 @@ Matomo add-on for [`@kntnt/engagement-metrics`](https://www.npmjs.com/package/@k
 
 ## Installation
 
+The add-on needs the core at version 2.1.0 or later, which tells it when `stop()` or `reset()` ends a page view (see *When the events are sent*). npm holds the packages to this through the add-on's peer dependency, but nothing checks the script-tag files: update the core's file and the add-on's file together, to the same release. With an older core's file, the add-on never hears that a single-page app's view has ended, and the reports of a view where Matomo was not ready can reach a Matomo that becomes ready on a later view, with the earlier view's title.
+
 ### Script tags
 
 Load the core's file and the add-on's file. Their order does not matter, because the add-on listens for the core's DOM events. The add-on's file takes no attributes.

@@ -61,6 +61,7 @@ packages/<name>/
 - **The ESM entry** subscribes with `measurer.subscribe(handler)` and returns the unsubscribe function.
 - **The IIFE entry** adds listeners for `kntnt-engagement-metrics:milestone` and `kntnt-engagement-metrics:summary` on `document`, and, if it holds reports, for `kntnt-engagement-metrics:end`. It needs nothing from the core's namespace, so script order does not matter. It guards against loading twice with `Symbol.for('kntnt-engagement-metrics-<name>')` on `window`.
 - **Options** come from `data-` attributes on the add-on's own script tag, read once while the script executes (`document.currentScript` is `null` later).
+- **The peer dependency** on the core starts at the first core version with all that the add-on relies on: `^2.1.0` for an add-on that listens for `kntnt-engagement-metrics:end`, as the Matomo add-on does. A peer dependency does not reach the script-tag files, so such an add-on's README says that its file and the core's are updated together.
 
 ## Testing an add-on
 
