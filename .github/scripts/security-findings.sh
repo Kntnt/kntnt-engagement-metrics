@@ -49,7 +49,9 @@ findings=$(jq -r --arg root "${GITHUB_WORKSPACE:-$PWD}" '
   # otherwise add a link, emphasis, a code span, HTML or a cell. CommonMark
   # shows an ASCII punctuation character with a backslash before it as the
   # character itself, and GitHub ends no cell at such a |. A tab or a line
-  # break, which would end the row, becomes a space.
+  # break, which would end the row, becomes a space. The filters that
+  # GitHub runs after Markdown still link an email address, a mailto: or
+  # xmpp: address and an @ mention, which no escape stops.
   def markdown: gsub("[\t\n\r]"; " ") | gsub("(?<c>[!-/:-@\\[-`{-~])"; "\\\(.c)");
   .runs[]
   | ([.tool.driver.rules[]?] + [.tool.extensions[]?.rules[]?]) as $rules
