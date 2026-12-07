@@ -78,11 +78,12 @@ jobs:
       - name: Run E2E tests
         run: bun run test:e2e
 
-  # The size and CPU budgets are goals until the core has been made faster and
-  # smaller (#41, ADR-0015). Until then a failing budget only warns: every
-  # budget step runs with continue-on-error, so it stops neither main nor a
-  # release. Report the figures on #41, and neither optimise on the side nor
-  # raise the limit.
+  # The CPU budget is a requirement (ADR-0015): a scenario over its time limit
+  # or a count over its ceiling fails its job and the table, which stops main
+  # and a release. The size budget is a goal until the core's code has been
+  # simplified (#44): its step runs with continue-on-error, so it only warns.
+  # Report its figures on #44, and neither optimise on the side nor raise the
+  # limit.
   budget-size:
     name: Size budget
     runs-on: ubuntu-latest
@@ -104,7 +105,7 @@ jobs:
 
       - name: Size budget
         run: bun run budget:size
-        # A goal until #41 is done: warn only.
+        # A goal until #44 is done: warn only.
         continue-on-error: true
 
   # The CPU budget's six scenarios take some 16 minutes one after another,
@@ -159,8 +160,6 @@ jobs:
           SCENARIOS: ${{ matrix.scenarios }}
           # Where tests/budget/cpu-reporter.ts writes this machine's rows.
           CPU_RESULTS: cpu-results/${{ strategy.job-index }}.json
-        # A goal until #41 is done: warn only.
-        continue-on-error: true
 
       - name: Keep the rows for the table
         if: ${{ !cancelled() }}
@@ -177,7 +176,8 @@ jobs:
     name: CPU budget table
     runs-on: ubuntu-latest
     needs: [budget-size, budget-cpu]
-    # Also when a machine failed, to show what the others measured.
+    # Also when a machine failed, to show what the others measured. The table
+    # fails when a machine did, so requiring this job requires them all.
     if: ${{ !cancelled() && needs.budget-cpu.result != 'skipped' }}
 
     steps:
@@ -200,9 +200,9 @@ jobs:
         # The next step names any scenario that is missing.
         continue-on-error: true
 
-      # Needs no dependencies: the script and the module it imports use only
+      # Needs no dependencies: the script and the modules it imports use only
       # Bun and Node's built-ins. It also adds the table to the job summary.
+      # It fails when a scenario is missing, because its machine failed before
+      # it measured it, or when a scenario exceeds its limit or a ceiling.
       - name: CPU budget table
         run: bun tests/budget/cpu-table.ts cpu-results/*.json
-        # A goal until #41 is done: a missing scenario only warns.
-        continue-on-error: true
