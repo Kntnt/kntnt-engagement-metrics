@@ -7,7 +7,8 @@
  * Usage: bun tests/budget/cpu-table.ts <rows.json>...
  *
  * Exits with 1 when a scenario has no row, because a job failed before it
- * measured it.
+ * measured it, and when a figure exceeds its limit or ceiling: either fails
+ * the CPU budget (ADR-0015).
  */
 import { existsSync } from 'node:fs'
 import { printTable, readRows } from './print.js'

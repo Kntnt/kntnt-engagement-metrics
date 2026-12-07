@@ -236,7 +236,7 @@ export interface MedianRow {
 /**
  * Sums up several runs of the budget, such as three on CI, per scenario.
  * One run's difference can vary by several milliseconds between two runs of
- * the same core, and #41 judges its targets by this median instead.
+ * the same core, so a change is judged by this median instead.
  *
  * @param runs - The rows of each run, in any order within a run.
  * @param order - The scenarios, in the order of the rows returned.
