@@ -48,7 +48,7 @@ export function findText({ root, text, exclude }: Config): FoundText {
     // Every selector is user-supplied, and an invalid one must not throw
     // into the page, although config validation should have caught it.
     scope = root
-      ? (document.querySelector(root) ?? missing(root, body))
+      ? (document.querySelector(root) ?? missing(body))
       : (document.querySelector('article') ?? document.querySelector('main') ?? body)
     const leftOut = excludedIn(scope, exclude)
     let outer: Element | undefined
@@ -148,8 +148,12 @@ function excludedIn(root: Element, exclude: string): (element: Element) => boole
   }
 }
 
-/** The body, with a warning that the configured root matched nothing. */
-function missing(root: string, body: HTMLElement): HTMLElement {
-  warn(`root ${root} not found; using the body`)
+/**
+ * The body, with a warning that the configured root matched nothing. The
+ * warning names the setting, not its value: a value from a CMS setting could
+ * otherwise print lines of its own in the console, under the library's name.
+ */
+function missing(body: HTMLElement): HTMLElement {
+  warn('root not found; using the body')
   return body
 }

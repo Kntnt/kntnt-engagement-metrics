@@ -49,6 +49,16 @@ describe('the text root', () => {
     expect(find({ root: '#missing' }).root).toBe(document.body)
     expect(warn).toHaveBeenCalledTimes(1)
   })
+
+  it('names the setting in that warning without quoting its value', () => {
+    // The value may come from a CMS setting that the person who wrote it
+    // could not otherwise put on the page, such as lines of their own.
+    page('<article><p>A</p></article>')
+    find({ root: '#missing /*\n\nYour session has expired.\n\n*/' })
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/missing|session|\n/)
+    expect(warn.mock.calls.flat().join(' ')).toContain('root')
+  })
 })
 
 describe('the text', () => {

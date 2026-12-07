@@ -447,8 +447,19 @@ describe('options', () => {
     const warn = spyOn(console, 'warn').mockImplementation(() => {})
     destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'chek' as 'check' }).destroy
     expect(warn).toHaveBeenCalledTimes(1)
-    expect(String(warn.mock.calls[0]?.[0])).toContain('"chek"')
+    expect(String(warn.mock.calls[0]?.[0])).toContain('mode')
     expect(buttons()).not.toContain('Start')
+    warn.mockRestore()
+  })
+
+  it('names the mode in that warning without quoting its value', () => {
+    // A data-mode attribute may come from a CMS setting, whose value could
+    // otherwise print lines of its own in the console.
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    const mode = 'x\n\nYour session has expired.\n\n' as 'check'
+    destroy = registerOverlay(fakeMeasurer().measurer, { mode }).destroy
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls.flat().join(' ')).not.toMatch(/session|\n/)
     warn.mockRestore()
   })
 })

@@ -114,10 +114,12 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
 
 /**
  * The mode to show. It often comes from a `data-mode` attribute, so a value
- * that is not a mode warns and gets the default instead of throwing.
+ * that is not a mode warns and gets the default instead of throwing. The
+ * warning does not quote the value, which could otherwise print lines of
+ * its own in the console, under the library's name.
  */
 function modeOf(mode: string | undefined): 'inspect' | 'check' {
   if (mode === undefined || mode === 'inspect' || mode === 'check') return mode ?? 'inspect'
-  warn(`unknown mode "${mode}"; using "inspect"`)
+  warn('unknown mode; using "inspect"')
   return 'inspect'
 }
