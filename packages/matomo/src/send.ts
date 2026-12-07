@@ -58,8 +58,13 @@ export function createSender(matomo: Matomo): Sender {
     // runs the tracker's code, which may leave Matomo not ready, and the
     // rest then wait as the first did. Each command leaves the queue before
     // it is pushed, so that nothing is sent twice even if a push leads back
-    // here.
-    while (waiting.length && matomo.ready()) matomo.push(waiting.shift() as Command)
+    // here. A flush pushes at most as many as waited when it began: a push
+    // that sends a report back, and leaves Matomo ready again, would
+    // otherwise push for ever, and the report it sent back waits for the
+    // next flush.
+    for (let left = waiting.length; left && waiting.length && matomo.ready(); left--) {
+      matomo.push(waiting.shift() as Command)
+    }
   }
   return {
     send(report) {
