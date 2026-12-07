@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
+- `SECURITY.md`, on how to report a vulnerability privately and which versions get security fixes, and the threat model in `docs/security.md`.
 
 ### Fixed
 

@@ -19,4 +19,5 @@ IMPORTANT: Before implementing any feature, read the relevant specification:
 @docs/addon-development.md
 @docs/testing-strategy.md
 @docs/ci-and-hooks.md
+@docs/security.md
 

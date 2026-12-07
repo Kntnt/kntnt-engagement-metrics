@@ -24,10 +24,12 @@ kntnt-engagement-metrics/
 │   ├── coding-conventions.md → Style guide and project conventions
 │   ├── addon-development.md  → How to build analytics add-ons
 │   ├── testing-strategy.md   → Test levels, scenarios, and CI setup
-│   └── ci-and-hooks.md       → Git hooks (lefthook) and GitHub Actions CI
+│   ├── ci-and-hooks.md       → Git hooks (lefthook) and GitHub Actions CI
+│   └── security.md           → Threat model and severity scale for security reviews
 ├── CLAUDE.md       → Claude Code config (imports this file + docs refs)
 ├── AGENTS.md       → This file
 ├── CONTRIBUTING.md → How humans contribute: setup, gates, pull requests
+├── SECURITY.md     → How to report a vulnerability; supported versions
 └── README.md       → Human-facing documentation
 ```
 
@@ -43,6 +45,7 @@ All other agents: read the relevant files in `docs/` before writing any code:
 4. **For all code:** `docs/coding-conventions.md`.
 5. **For testing:** `docs/testing-strategy.md`.
 6. **For CI/hooks:** `docs/ci-and-hooks.md`.
+7. **For security work:** `docs/security.md`.
 
 ## Technology stack
 
