@@ -184,6 +184,69 @@ describe('an invalid value', () => {
     }
   })
 
+  it('keeps the default for a list with a hole that a prototype fills, with one warning', () => {
+    // The list's own prototype, Array.prototype or Object.prototype may have
+    // an item at the hole's index, as a script or a prototype pollution bug
+    // could put there. The hole is still no item of the list.
+    const fillers: [string, (list: unknown[], index: number, value: number) => () => void][] = [
+      [
+        'its own prototype',
+        (list, index, value) => {
+          const prototype = Object.create(Array.prototype)
+          prototype[index] = value
+          Object.setPrototypeOf(list, prototype)
+          return () => {}
+        },
+      ],
+      [
+        'Array.prototype',
+        (_, index, value) => {
+          const prototype = Array.prototype as unknown as Record<number, unknown>
+          prototype[index] = value
+          return () => delete prototype[index]
+        },
+      ],
+      [
+        'Object.prototype',
+        (_, index, value) => {
+          const prototype = Object.prototype as Record<number, unknown>
+          prototype[index] = value
+          return () => delete prototype[index]
+        },
+      ],
+    ]
+    for (const [, fill] of fillers) {
+      for (const key of [
+        'readingTimeMilestones',
+        'readingRatioMilestones',
+        'scrollDepthMilestones',
+      ] as const) {
+        warn.mockClear()
+        // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+        const list = [10, , 30]
+        const clean = fill(list, 1, 20)
+        try {
+          expect(resolveConfig({ [key]: list })[key]).toEqual(defaults[key])
+        } finally {
+          clean()
+        }
+        expect(warn).toHaveBeenCalledTimes(1)
+      }
+      warn.mockClear()
+      // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+      const zone = [0.2, ,]
+      const clean = fill(zone, 1, 0.9)
+      try {
+        expect(resolveConfig({ readingZone: zone as never }).readingZone).toEqual(
+          defaults.readingZone,
+        )
+      } finally {
+        clean()
+      }
+      expect(warn).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('in configure() keeps the current milestones when the new list has a hole', () => {
     const current = resolveConfig({ readingTimeMilestones: [20, 40] })
     // A hole left by setting an item past the end of the list.
