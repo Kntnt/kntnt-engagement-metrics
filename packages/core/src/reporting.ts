@@ -36,7 +36,10 @@ export function createEmitter(): Emitter {
         } catch (error) {
           if (failed.has(receiver)) continue
           failed.add(receiver)
-          warn(`a receiver of reports failed: ${error}`)
+          // Logged as it is: a receiver can throw anything, and quoting
+          // something that is not a string, such as a Symbol, would throw
+          // here and skip the other receivers and the DOM event.
+          warn('a receiver of reports failed:', error)
         }
       }
       // After the receivers, as docs/api-contracts.md promises. It neither

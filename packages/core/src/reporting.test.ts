@@ -249,4 +249,35 @@ describe('createEmitter', () => {
     expect(events.map((event) => event.type)).toEqual(types)
     expect(warn).toHaveBeenCalledTimes(1)
   })
+
+  it('isolates a receiver that throws something that cannot be turned into a string', () => {
+    const unquotable = [
+      Symbol('broken'),
+      Object.create(null),
+      {
+        toString() {
+          throw new Error('cannot say')
+        },
+      },
+    ]
+    for (const thrown of unquotable) {
+      warn.mockClear()
+      events = []
+      const emitter = createEmitter()
+      const received: Report[] = []
+      emitter.subscribe(() => {
+        throw thrown
+      })
+      emitter.subscribe((report) => received.push(report))
+      expect(() => {
+        emitter.emit(milestone)
+        emitter.emit(summarised)
+      }).not.toThrow()
+      expect(received).toEqual([milestone, summarised])
+      expect(events.map((event) => event.type)).toEqual(types)
+      expect(warn).toHaveBeenCalledTimes(1)
+      // Logged as it is, for the console to show.
+      expect(warn.mock.calls[0]).toContain(thrown)
+    }
+  })
 })

@@ -60,7 +60,10 @@ export function findMatomo(): Matomo {
         // The same tracker fails the same way every time.
         if (failed) return
         failed = true
-        warn(`Matomo failed to take an event: ${error}`)
+        // Logged as it is: quoting something that is not a string, such as
+        // a Symbol, would throw here, and lose the rest of a batch that
+        // waited for Matomo.
+        warn('Matomo failed to take an event:', error)
       }
     },
   }
