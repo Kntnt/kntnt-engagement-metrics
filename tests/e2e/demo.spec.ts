@@ -118,8 +118,11 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
   // Opened, the answer starts uncredited below its question, and the
   // reading ratio falls, because the text has grown by letters not yet
   // credited. It rises again as the answer is credited. The clock is
-  // paused, so that nothing is credited while the test looks.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+  // paused, so that nothing is credited while the test looks. It is paused
+  // a second ahead, because the page's time runs on while the test reads
+  // it, and the clock cannot be paused in the past. Nothing is left to
+  // credit, so that second credits nothing.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
   await summary.click()
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
   const opened = await firstAnswer(page)

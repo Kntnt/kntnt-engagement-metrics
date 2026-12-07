@@ -35,8 +35,14 @@ const unfold = (page: Page, open: boolean) =>
 const rendered = (page: Page, total: number) =>
   expect.poll(async () => (await inspect(page)).letters.total).toBe(total)
 
-/** Stops the page's clock, so that nothing is credited while the test looks. */
-const pause = async (page: Page) => page.clock.pauseAt(await page.evaluate(() => Date.now()))
+/**
+ * Stops the page's clock, so that nothing is credited while the test looks.
+ * It stops a second ahead, because the page's time runs on while the test
+ * reads it, and the clock cannot be paused in the past. Each test pauses
+ * only once nothing is left to credit, so that second credits nothing.
+ */
+const pause = async (page: Page) =>
+  page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
 
 /** The reading ratio milestones reported so far. */
 const ratioReports = async (page: Page) =>
