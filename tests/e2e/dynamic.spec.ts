@@ -1,5 +1,16 @@
 import { expect, type Page, test } from '@playwright/test'
-import { box, inspect, metrics, open, record, reports, scrollTo, viewport } from './helpers.js'
+import {
+  box,
+  countMeasurements,
+  inspect,
+  measurements,
+  metrics,
+  open,
+  record,
+  reports,
+  scrollTo,
+  viewport,
+} from './helpers.js'
 
 /**
  * dynamic.html's own script, as a site's would be: it adds text after load,
@@ -9,7 +20,7 @@ import { box, inspect, metrics, open, record, reports, scrollTo, viewport } from
 interface Fixture {
   addText(count: number): void
   changeView(): void
-  KntntEngagementMetrics: { measurer: { rescan(): void } }
+  KntntEngagementMetrics: { measurer: { rescan(): void; reset(): void } }
 }
 
 const minutes = (n: number) => n * 60_000
@@ -161,6 +172,47 @@ test('reset(): a summary for the old view, and every milestone re-armed', async 
   const view = (await reports(page)).slice(old.length + 1)
   expect(view).toContain('readingTime 10')
   expect(view).toContain('scrollDepth 100')
+})
+
+test('reset() while fonts load: only the page view running measures when they have loaded', async ({
+  page,
+}) => {
+  // The article's font is held back, so that the page's fonts are loading
+  // while a single-page app changes its view several times. When they have
+  // loaded, the text may have moved, and the page view running measures it
+  // again. The views that have ended measure nothing.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/held.woff2', async (route) => {
+    await held
+    // Not found, so that the text keeps the fallback font and no size
+    // changes: only the end of the loading measures.
+    await route.fulfill({ status: 404, body: '' })
+  })
+  await open(page, 'dynamic')
+  await page.evaluate(() => {
+    const style = document.createElement('style')
+    style.textContent =
+      '@font-face { font-family: Held; src: url(/held.woff2) } article { font-family: Held, serif }'
+    document.head.append(style)
+    void document.fonts.load('1em Held')
+  })
+  expect(await page.evaluate(() => document.fonts.status)).toBe('loading')
+  await page.evaluate(() => {
+    const { measurer } = (window as unknown as Fixture).KntntEngagementMetrics
+    for (const _ of [1, 2, 3, 4, 5]) measurer.reset()
+  })
+  // The size observer of the page view running measures once the page has
+  // rendered, before the count starts.
+  await page.waitForTimeout(250)
+  await countMeasurements(page)
+
+  release()
+  await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded')
+  await page.waitForTimeout(250)
+  expect(await measurements(page)).toBe(1)
 })
 
 test('rescan(): credited text stays credited, and added text starts uncredited', async ({

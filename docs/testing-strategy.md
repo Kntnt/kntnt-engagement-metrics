@@ -199,6 +199,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | App shell with that heading, its frame scrolled 2000 px down and measured again | The text scrolled up above the window's top still counts all its letters; the heading still has none |
 | Text added with `data-observe` | New text is found and can be credited; without the attribute it is not |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
+| `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |

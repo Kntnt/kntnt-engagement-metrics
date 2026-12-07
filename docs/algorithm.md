@@ -104,7 +104,7 @@ The batch runs:
 - when the `ResizeObserver` reports a change on the document, the root, any text element or the page's frame. A bar that appears or collapses resizes the frame but not the text;
 - on the window's `resize`;
 - on `load`;
-- when `document.fonts.ready` resolves;
+- when `document.fonts.ready` resolves, in the page view that asked for it only. While fonts load it is one promise, so each page view that a `reset()` ended meanwhile would otherwise measure the one running once more;
 - when the page is shown again after it was hidden;
 - on `pageshow`: when the page is restored from the back/forward cache, and on a first load, where it comes after every `load` listener, the page's own included, which may clip or move text without changing any size.
 

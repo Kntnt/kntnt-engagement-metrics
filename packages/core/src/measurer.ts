@@ -364,7 +364,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Measured before watching, which watches the frame it finds.
     view = measure(texts)
     watch(root)
-    document.fonts?.ready.then(() => update(remeasure))
+    // Fonts that load may move the text, so it is measured again when they
+    // have loaded, by this page view only. While fonts load, fonts.ready is
+    // one promise, and each page view that a reset() ends meanwhile would
+    // otherwise measure the one running then once more.
+    const running = controller
+    document.fonts?.ready.then(() => controller === running && update(remeasure))
     covered = []
     checked = -Infinity
     rescanAt = Infinity
