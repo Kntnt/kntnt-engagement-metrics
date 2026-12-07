@@ -1,0 +1,54 @@
+name: OpenSSF Scorecard
+
+# Scores the repository's supply chain once a week (#49): branch rules,
+# pinned actions, token permissions, signed releases, known vulnerabilities
+# and more. Each check below 10 is a finding under Security → Code scanning.
+# The results are not published to OpenSSF's API, which only a badge needs,
+# and which would need id-token: write.
+
+on:
+  schedule:
+    # Mondays at 05:17 UTC, off the hour when GitHub's schedules crowd.
+    - cron: "17 5 * * 1"
+  # By hand, as with `gh workflow run scorecard.yml`.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One score at a time is enough: a newer run replaces an older one.
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scorecard:
+    name: Scorecard
+    runs-on: ubuntu-latest
+    permissions:
+      # Scorecard reads all of these through the GitHub API.
+      actions: read # the workflows' runs
+      checks: read # the checks on commits, which tell CI and SAST tools
+      contents: read # the code, the workflows and the releases
+      issues: read # recent activity, for the Maintained check
+      pull-requests: read # reviews, for the Code-Review check
+      security-events: write # upload the findings to code scanning
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Score the repository
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: scorecard.sarif
+          results_format: sarif
+          publish_results: false
+
+      - name: Upload the findings to code scanning
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: scorecard.sarif
+          category: scorecard
