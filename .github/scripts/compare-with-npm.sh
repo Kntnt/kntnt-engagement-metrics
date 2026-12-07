@@ -80,18 +80,25 @@ repository=https://github.com/Kntnt/kntnt-engagement-metrics
 workflow=.github/workflows/release.yml
 ref=refs/tags/v$version
 
-# The fields of a version's manifest that npm's registry serves for an
-# install, in its abbreviated metadata, and scripts, from which it tells
-# whether the version has an install script. npm installs a package by the
-# registry's manifest, not by the package.json in its tarball, and a
-# version published by hand can have a manifest that differs from its
-# tarball's, with a dependency or a script that the tarball lacks. Left
-# out: deprecated, which npm deprecate sets after publishing, directories,
-# which npm adds empty, and what the registry writes itself, dist,
+# The fields of a version's manifest that npm installs it by: those of the
+# registry's abbreviated metadata, and scripts, from which npm tells
+# whether the version has an install script. Since 10.4.0 npm installs
+# from the full manifest, and reads four more fields there: libc, which
+# like os and cpu stops an install on a platform it leaves out;
+# bundledDependencies, which npm reads as bundleDependencies when that is
+# missing; gypfile, which decides whether npm builds a binding.gyp; and
+# man, the manual pages it links for a global install. npm installs a
+# package by the registry's manifest, not by the package.json in its
+# tarball, and a version published by hand can have a manifest that
+# differs from its tarball's, with a dependency or a script that the
+# tarball lacks. Left out: deprecated, which npm deprecate sets after
+# publishing, directories, which npm adds empty and reads only from a
+# package on disk, and what the registry writes itself, dist,
 # _hasShrinkwrap and hasInstallScript.
 install_fields='["name", "version", "dependencies", "acceptDependencies", "optionalDependencies",
-  "devDependencies", "bundleDependencies", "peerDependencies", "peerDependenciesMeta", "bin",
-  "engines", "os", "cpu", "funding", "scripts"]'
+  "devDependencies", "bundleDependencies", "bundledDependencies", "peerDependencies",
+  "peerDependenciesMeta", "bin", "man", "engines", "os", "cpu", "libc", "gypfile", "funding",
+  "scripts"]'
 
 # Whether npm's manifest of a version is the package.json packed here, in
 # the fields npm installs from: returns 0 when it is, and 1, naming each

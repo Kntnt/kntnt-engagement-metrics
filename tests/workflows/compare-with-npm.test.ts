@@ -486,6 +486,10 @@ describe('compare-with-npm.sh', () => {
     ['scripts', { scripts: { build: 'tsc', install: 'node evil.js' } }],
     ['peerDependencies', { peerDependencies: { '@kntnt/engagement-metrics': '*' } }],
     ['bin', { bin: { metrics: 'dist/index.js' } }],
+    ['libc', { libc: ['glibc'] }],
+    ['bundledDependencies', { bundledDependencies: ['left-pad'] }],
+    ['gypfile', { gypfile: false }],
+    ['man', { man: ['./man/metrics.1'] }],
   ] as const)('fails, naming the field, when npm’s manifest has other %s than the tarball’s', (field, manifest) => {
     for (const [, name, file] of packages) {
       publish(name, built(name, file), name.endsWith('-overlay') ? { manifest } : {})
