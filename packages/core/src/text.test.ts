@@ -106,6 +106,45 @@ describe('the text', () => {
     ])
   })
 
+  it('matches config.exclude only inside the root, so a form or a table around it leaves nothing out', () => {
+    // As ASP.NET Web Forms puts the whole page in a form, and old sites lay
+    // it out in a table.
+    page(`
+      <form>
+        <table><tr><td>
+          <article>
+            <p id="keep">Kept</p>
+            <table><tr><td><p id="cell">Cell</p></td></tr></table>
+          </article>
+        </td></tr></table>
+      </form>`)
+    expect(found()).toEqual([['keep', 4]])
+  })
+
+  it('never leaves out the root itself, as when config.root selects a form', () => {
+    page(`
+      <form id="content">
+        <p id="keep">Kept</p>
+        <nav><ul><li id="toc">Contents</li></ul></nav>
+      </form>`)
+    expect(found({ root: '#content' })).toEqual([['keep', 4]])
+  })
+
+  it('matches config.exclude for parts only inside the root too', () => {
+    page(`
+      <div class="ad">
+        <article><p id="item">Kept <span class="ad">Advert</span></p></article>
+      </div>`)
+    expect(found({ exclude: '.ad' })).toEqual([['item', 4]])
+  })
+
+  it('leaves out a form inside the body as root, even one around all the text', () => {
+    // A page without an article or a main has the body as its root, so a
+    // site whose whole page is a form sets config.root.
+    page('<form><p id="field">Your name</p></form>')
+    expect(found()).toEqual([])
+  })
+
   it('leaves out the letters of parts that match config.exclude', () => {
     page(`
       <article>

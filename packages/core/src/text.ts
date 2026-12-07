@@ -50,14 +50,15 @@ export function findText({ root, text, exclude }: Config): FoundText {
     scope = root
       ? (document.querySelector(root) ?? missing(root, body))
       : (document.querySelector('article') ?? document.querySelector('main') ?? body)
+    const leftOut = excludedIn(scope, exclude)
     let outer: Element | undefined
     for (const node of scope.querySelectorAll(text)) {
-      if (exclude && node.closest(exclude)) continue
+      if (leftOut(node)) continue
       // In document order, an element nested in a kept one comes right after
       // it or after its other descendants, so only the last kept element
       // needs checking. The outer element counts the inner one's letters.
       if (outer?.contains(node)) continue
-      const found = textOf(node, exclude)
+      const found = textOf(node, leftOut)
       if (!found) continue
       outer = node
       texts.push(found)
@@ -75,8 +76,8 @@ export function findText({ root, text, exclude }: Config): FoundText {
  * yet measured, or nothing if it has no letters, as when `exclude` takes
  * out all its parts.
  */
-function textOf(node: Element, exclude: string): Text | undefined {
-  const parts = partsOf(node, exclude)
+function textOf(node: Element, leftOut: (element: Element) => boolean): Text | undefined {
+  const parts = partsOf(node, leftOut)
   let allLetters = 0
   for (const letters of parts.values()) allLetters += letters
   if (!allLetters) return
@@ -97,20 +98,41 @@ function textOf(node: Element, exclude: string): Text | undefined {
 /**
  * The parts of a text element: each element that holds some of its text
  * directly, with the letters of that text. A part that matches `exclude`, or
- * lies inside an element that does, is left out (ADR-0016), as a text
- * element would be. Parts are kept by the element that holds the text
- * rather than by the text node, because rendering is decided by elements.
+ * lies inside an element in the text root that does, is left out
+ * (ADR-0016), as a text element would be. Parts are kept by the element
+ * that holds the text rather than by the text node, because rendering is
+ * decided by elements.
  */
-function partsOf(node: Element, exclude: string): Map<Element, number> {
+function partsOf(node: Element, leftOut: (element: Element) => boolean): Map<Element, number> {
   const parts = new Map<Element, number>()
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const { parentElement: part, nodeValue } = walker.currentNode
-    if (!part || (exclude && part.closest(exclude))) continue
+    if (!part || leftOut(part)) continue
     const letters = countLetters(nodeValue ?? '')
     if (letters) parts.set(part, (parts.get(part) ?? 0) + letters)
   }
   return parts
+}
+
+/**
+ * Whether `exclude` leaves out an element: when the element, or one between
+ * it and the text root, matches it. Like `text`, it is matched inside the
+ * root (ADR-0016). A form or a table around the root, as when ASP.NET Web
+ * Forms puts the whole page in a form or an old site lays it out in a table,
+ * would otherwise leave out all the text, and so would the root itself,
+ * which a site may have pointed at a form. closest() gives the nearest
+ * match, so a match inside the root is always found before one around it.
+ *
+ * @param root - The text root.
+ * @param exclude - The selector, of which the empty string leaves out nothing.
+ * @returns The test, for text elements and their parts alike.
+ */
+function excludedIn(root: Element, exclude: string): (element: Element) => boolean {
+  return (element) => {
+    const match = exclude ? element.closest(exclude) : null
+    return !!match && match !== root && root.contains(match)
+  }
 }
 
 /** The body, with a warning that the configured root matched nothing. */

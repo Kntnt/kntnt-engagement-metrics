@@ -89,7 +89,7 @@ Only what needs a DOM but no layout:
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
-- finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, dropping nested matches, an invalid selector giving a warning and no text;
+- finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;

@@ -77,7 +77,7 @@ Settings are `data-` attributes on the core's script tag. All are optional, and 
         defer></script>
 ```
 
-A setting replaces its default, so `data-exclude` above repeats its default, `table, nav, form`, to keep tables, navigation and forms out of the text. A page whose whole content lies inside a form, as ASP.NET Web Forms pages do, or inside a table used for layout, needs its own `data-exclude` without `form` or `table`, or none of its text is measured.
+A setting replaces its default, so `data-exclude` above repeats its default, `table, nav, form`, to keep tables, navigation and forms out of the text. `data-exclude` is matched inside the text root, so a form or a table around the whole article, as on ASP.NET Web Forms pages or pages laid out in tables, leaves nothing out. A page without an `article` or a `main` element needs `data-root`, or such a form or table leaves out all its text.
 
 Load the files as classic scripts, with or without `defer` or `async`, not with `type="module"`: each file reads its settings from its own script tag while it runs.
 
@@ -184,7 +184,7 @@ Text under something else on the page cannot be read, so it earns nothing. Examp
 |---|---|---|---|
 | `root` | `data-root` | `null` | CSS selector for the text root, the part of the page that holds the text. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
-| `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
+| `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector, matched inside the text root as `text` is. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. The text root and what lies around it leave nothing out, so a form around the whole page does not. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom. The zone must be at least 0.1 high. |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |

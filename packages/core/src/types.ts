@@ -10,7 +10,9 @@ export interface Config {
   readonly text: string
   /**
    * CSS selector for text that is not measured, together with everything
-   * inside it, whether it is a text element or a part of one (ADR-0016).
+   * inside it, whether it is a text element or a part of one. Like `text`, it
+   * is matched inside the text root, so neither the root nor what lies
+   * around it leaves anything out (ADR-0016).
    */
   readonly exclude: string
   /** Letters per minute (ADR-0004). */
