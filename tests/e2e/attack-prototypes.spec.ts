@@ -205,11 +205,13 @@ const recordEvents = (page: Page) =>
     }
   }, heardKey)
 
-/** The core's DOM events that recordEvents() heard. */
+/** The core's DOM events that recordEvents() heard, none if it has not run. */
 const recordedEvents = (page: Page) =>
   page.evaluate(
     (key) =>
-      (window as unknown as Record<symbol, { heard: Heard[]; escaped: string[] }>)[Symbol.for(key)],
+      (window as unknown as Record<symbol, { heard: Heard[]; escaped: string[] }>)[
+        Symbol.for(key)
+      ] ?? { heard: [], escaped: [] },
     heardKey,
   )
 
