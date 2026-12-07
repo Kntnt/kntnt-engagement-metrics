@@ -1,0 +1,72 @@
+/*
+ * The styles of article.html, in a file of their own, so that strict.html
+ * keeps a strict Content Security Policy itself, without 'unsafe-inline'.
+ */
+body {
+  margin: 0;
+  font:
+    18px / 1.6 Georgia,
+    "Times New Roman",
+    serif;
+  color: #222;
+}
+.site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 24px;
+  background: #1d3557;
+  color: #fff;
+  font:
+    16px / 1 system-ui,
+    sans-serif;
+}
+.site-header a {
+  color: #fff;
+  text-decoration: none;
+}
+main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 88px 24px 48px;
+}
+h1 {
+  font-size: 2.2em;
+  line-height: 1.2;
+}
+blockquote {
+  margin: 1.5em 0;
+  padding-left: 1em;
+  border-left: 4px solid #a8dadc;
+  font-style: italic;
+}
+figure {
+  margin: 1.5em 0;
+}
+.chart {
+  height: 220px;
+  background: linear-gradient(90deg, #457b9d, #a8dadc);
+}
+figcaption {
+  font-size: 0.85em;
+  color: #555;
+}
+.related {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 24px 48px;
+  font-family: system-ui, sans-serif;
+}
+.site-footer {
+  padding: 48px 24px 160px;
+  background: #f1faee;
+  font:
+    15px / 1.5 system-ui,
+    sans-serif;
+}
