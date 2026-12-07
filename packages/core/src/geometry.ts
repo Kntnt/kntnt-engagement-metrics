@@ -1,6 +1,6 @@
 import { type Band, clipAround, clipsOwn, cut, unclipped } from './clip.js'
 import { setLetters } from './clock.js'
-import { pageTop, type Sight, sightOf } from './sight.js'
+import { inSight, pageTop } from './sight.js'
 import type { Text } from './text.js'
 import { type Frame, intersect, type Strip, type View } from './zone.js'
 
@@ -15,19 +15,12 @@ export interface MeasuredFrame extends Frame {
  */
 export interface Measured extends View {
   frame?: MeasuredFrame | undefined
-  /**
-   * Each text element and part looked at, and whether it was in sight
-   * (ADR-0016), which the intersection observer's reports are compared with.
-   */
-  readonly sights: ReadonlyMap<Element, Sight>
 }
 
 /** What one measurement shares between the boxes it looks at. */
 interface Batch {
   /** The band inside each element looked at so far, shared by the text inside it. */
   readonly bands: Map<Element, Band>
-  /** Whether each box looked at is in sight, and the space it is shown in. */
-  readonly sights: Map<Element, Sight>
   /** `innerWidth`. */
   readonly width: number
   /** The top of the page, in window coordinates. */
@@ -46,14 +39,13 @@ interface Batch {
  *
  * A part that is shown or hidden is noticed here, when its element changes
  * size. One that is shown or hidden without a change in size, such as one of
- * two tab panels of the same height, is noticed only at the next measurement.
- * Text that comes into sight sideways or leaves it is noticed by the
- * intersection observer, whose reports are compared with the sights noted
- * here.
+ * two tab panels of the same height, is noticed only at the next measurement,
+ * and so is text that comes into sight sideways or leaves it, as a slide of
+ * a carousel does (#44).
  *
  * @param texts - The text, whose geometry is cached on it in place.
- * @returns The window's place on the page, the page's frame, and whether
- *   each box looked at was in sight, as of this measurement.
+ * @returns The window's place on the page and the page's frame, as of this
+ *   measurement.
  */
 export function measure(texts: Text[]): Measured {
   const scrollY = window.scrollY
@@ -64,7 +56,6 @@ export function measure(texts: Text[]): Measured {
   const frame = node && measureFrame(node, scrollY)
   const batch: Batch = {
     bands: new Map(),
-    sights: new Map(),
     width: window.innerWidth,
     top: pageTop({ scrollY, frame }),
   }
@@ -78,7 +69,6 @@ export function measure(texts: Text[]): Measured {
     windowHeight,
     maxScroll: Math.max(0, document.documentElement.scrollHeight - windowHeight),
     frame,
-    sights: batch.sights,
   }
 }
 
@@ -88,7 +78,7 @@ export function measure(texts: Text[]): Measured {
  *
  * @param text - The text element.
  * @param scrollY - The scroll position the geometry is read at.
- * @param batch - The measurement, whose bands and sights this adds to.
+ * @param batch - The measurement, whose bands this adds to.
  */
 function measureText(text: Text, scrollY: number, batch: Batch): void {
   const rect = text.node.getBoundingClientRect()
@@ -109,7 +99,7 @@ function measureText(text: Text, scrollY: number, batch: Batch): void {
   // it could earn credit unseen, and the covered-text check would find the
   // visible text there and mark that strip covered for all text. At height
   // 0 it is out of the zone until it opens, which the size observer sees,
-  // or until it comes into sight, which the intersection observer sees.
+  // or until a measurement finds it in sight.
   text.height = letters ? bottom - top : 0
   // The covered-text check finds the part of the box that shows inside
   // these, when it runs.
@@ -126,34 +116,17 @@ function measureText(text: Text, scrollY: number, batch: Batch): void {
  * @param text - The text element.
  * @param rect - Its box, in window coordinates.
  * @param band - What the clips of the elements around it leave.
- * @param batch - The measurement, whose bands and sights this adds to.
+ * @param batch - The measurement, whose bands this adds to.
  * @returns Whole letters, as the parts were counted in. A share that layout
  *   leaves a hair off 1, or that moves by a fraction of a pixel between
  *   measurements, then changes neither the element's letters nor where
  *   setLetters() places its credit.
  */
 function renderedLetters(text: Text, rect: DOMRect, band: Band, batch: Batch): number {
-  if (!recordSight(text.node, rect, band, batch)) return 0
+  if (!inSight(rect, band.x, batch.width, batch.top)) return 0
   let letters = 0
   for (const [part, count] of text.parts) letters += count * renderedShare(part, batch)
   return Math.round(letters)
-}
-
-/**
- * Whether a box is in sight (ADR-0016), recorded in the batch for the
- * intersection observer, which tells when it comes into sight or leaves it
- * without any change in size.
- *
- * @param node - The element the box is recorded for: a text element or a part.
- * @param rect - The box, in window coordinates.
- * @param band - The band that the clips around the box leave.
- * @param batch - The measurement, whose sights this adds to.
- * @returns Whether the box is in sight.
- */
-function recordSight(node: Element, rect: DOMRect, band: Band, batch: Batch): boolean {
-  const sight = sightOf(rect, band.x, batch.width, batch.top)
-  batch.sights.set(node, sight)
-  return sight.shows
 }
 
 /**
@@ -228,7 +201,7 @@ function findFrame(texts: Text[], windowHeight: number): Element | undefined {
  * does not wrap.
  *
  * @param part - An element that holds some of a text element's text directly.
- * @param batch - The measurement, whose bands and sights this adds to.
+ * @param batch - The measurement, whose bands this adds to.
  * @returns From 0, for text that is not rendered, out of sight, clipped away
  *   or, where anything clips, shown over at most 1 px, to 1, for text that
  *   no clip cuts or that a clip cuts by less than half a font size.
@@ -245,9 +218,8 @@ function renderedShare(part: Element, batch: Batch): number {
   const band = clipAround(holder, batch.bands)
   const rect = holder.getBoundingClientRect()
   // Text out of sight, such as a span moved off the window inside a
-  // paragraph that is in sight, is not rendered (ADR-0016). It is recorded
-  // for the part, which the intersection observer watches.
-  if (!recordSight(part, rect, band, batch)) return 0
+  // paragraph that is in sight, is not rendered (ADR-0016).
+  if (!inSight(rect, band.x, batch.width, batch.top)) return 0
   const [down, across] = clipsOwn(style)
   // The band inside a holder that does not clip is the band around it.
   // Kept here, it saves clipAround() from reading the holder's style again

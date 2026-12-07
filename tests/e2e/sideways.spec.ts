@@ -19,9 +19,11 @@ import {
 
 // Text out of sight sideways, beside the window or beside a box around it
 // that clips it sideways, is not rendered until more than half of it shows,
-// and neither is text above the top of the page (ADR-0016). clipped.html
-// and carousel.html fit in the window, so their zone is the whole window and
-// all the text in sight is credited within a minute.
+// and neither is text above the top of the page (ADR-0016). Whether it shows
+// is decided when the geometry is measured, so text that comes into sight
+// without any change in size counts from the next measurement (#44).
+// clipped.html and carousel.html fit in the window, so their zone is the
+// whole window and all the text in sight is credited within a minute.
 
 /** The text that clipped.html shows in every case: the title, the lead and the paragraph after the case. */
 const shownText = (page: Page) => letters(page, '#title, #lead, #after')
@@ -120,12 +122,19 @@ const slide = (page: Page, share: number) =>
   )
 
 /**
- * Lets the browser render and deliver what its observers saw. Waited for in
- * real time, because the page's clock, timers and animation frames are fake.
+ * Lets the browser render, and deliver what its size observer saw, if
+ * anything. Waited for in real time, because the page's clock, timers and
+ * animation frames are fake.
  */
 const rendered = (page: Page) => page.waitForTimeout(250)
 
-test('a fixed panel that slides in counts once more than half of it is in, and is credited', async ({
+/**
+ * Measures the geometry again, as the core does when the window is resized.
+ * Nothing else here changes any size.
+ */
+const measureAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('resize')))
+
+test('a fixed panel that slides in counts from the next measurement once more than half of it is in', async ({
   page,
 }) => {
   await openCase(page, 'clipped', 'panel')
@@ -135,13 +144,16 @@ test('a fixed panel that slides in counts once more than half of it is in, and i
   await page.clock.runFor(minutes(1))
   expect(item(await inspect(page), 'clipped')?.letters).toBe(0)
 
-  // 40 % of it in, which changes no size.
+  // 40 % of it in, which changes no size, and measured again.
   await slide(page, 0.6)
+  await measureAgain(page)
+  expect(item(await inspect(page), 'clipped')?.letters).toBe(0)
+  // 60 % in. It counts only once the geometry is measured again.
+  await slide(page, 0.4)
   await rendered(page)
   expect(item(await inspect(page), 'clipped')?.letters).toBe(0)
-  // 60 % in.
-  await slide(page, 0.4)
-  await expect.poll(async () => item(await inspect(page), 'clipped')?.letters).toBe(panel)
+  await measureAgain(page)
+  expect(item(await inspect(page), 'clipped')?.letters).toBe(panel)
 
   // The covered-text check samples it where it shows now, on top, so its own
   // text is not taken to be covered.
@@ -192,7 +204,7 @@ for (const { name, how, partly } of [
     expect(await hitTests(page)).toBe(0)
   })
 
-  test(`${how}: the next slide counts once more than half of it is in, and the shown one stops`, async ({
+  test(`${how}: the next slide counts from the next measurement, and the shown one stops`, async ({
     page,
   }) => {
     await openCarousel(page, name)
@@ -200,24 +212,30 @@ for (const { name, how, partly } of [
     await page.clock.runFor(minutes(1))
     const before = (await inspect(page)).metrics.readingTime
 
-    // 40 % of the next slide in, which changes no size. A scroll-snap
-    // carousel snaps to whole slides.
+    // 40 % of the next slide in, which changes no size, and measured again.
+    // A scroll-snap carousel snaps to whole slides.
     if (partly) {
       await show(page, 0.4)
-      await rendered(page)
+      await measureAgain(page)
       expect(await captions(page)).toEqual([first, 0, 0, 0])
     }
+    // More than half of it in. Nothing measures it until the geometry is
+    // measured again, such as when the window is resized.
     await show(page, partly ? 0.6 : 1)
-    await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
+    await rendered(page)
+    expect(await captions(page)).toEqual([first, 0, 0, 0])
+    await measureAgain(page)
+    expect(await captions(page)).toEqual([0, second, 0, 0])
     await page.clock.runFor(minutes(1))
     const read = await inspect(page)
     expect(item(read, 'caption-2')?.credited).toEqual([[0, 1]])
     expect(read.metrics.readingTime).toBeCloseTo(before + seconds(second), 6)
 
-    // Moved back, the first slide keeps its credit, and the clock does not
-    // run for it.
+    // Moved back and measured again, the first slide keeps its credit, and
+    // the clock does not run for it.
     await show(page, 0)
-    await expect.poll(() => captions(page)).toEqual([first, 0, 0, 0])
+    await measureAgain(page)
+    expect(await captions(page)).toEqual([first, 0, 0, 0])
     const back = await inspect(page)
     expect(item(back, 'caption-1')?.credited).toEqual([[0, 1]])
     expect(back.stoppedBy).toBe('zone-empty')
@@ -238,131 +256,23 @@ test('a carousel that shows less than half of the next slide does not count it',
   expect(credited.metrics.readingRatio).toBe(1)
 })
 
-test('a carousel moved by a transition counts the slide it moves to', async ({ page }) => {
-  // The transition runs in real time. When it ends, the observer reports the
-  // slides where they are.
-  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
-  const second = await letters(page, '#caption-2')
-  await show(page, 1)
-  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
-})
-
-/**
- * Opens carousel.html with a transition of 500 ms, moves it to the second
- * slide and holds the transition three quarters of the way, where more than
- * half of that slide is in, as if it never ended. Nothing is observed for
- * sight while it runs, so the first slide still counts.
- *
- * @returns The letters of the second slide's caption.
- */
-const holdTransition = async (page: Page) => {
-  await open(page, 'carousel', { query: { autoplay: '0', transition: '500' } })
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await show(page, 1)
-  await page.evaluate(() => {
-    const [transition] = document.getAnimations()
-    transition?.pause()
-    if (transition) transition.currentTime = 375
-  })
+test('an autoplaying carousel measures nothing as its slides change', async ({ page }) => {
+  // Nobody reads a carousel, which holds little text, so a slide that comes
+  // into sight is not followed (#44). Each change is a transition of 500 ms.
+  await open(page, 'carousel')
+  const first = await letters(page, '#caption-1')
   await rendered(page)
+  await countMeasurements(page)
+  for (const _ of [1, 2, 3]) {
+    await page.clock.runFor(3000)
+    await page.waitForTimeout(600)
+  }
+  expect(await measurements(page)).toBe(0)
   expect(await captions(page)).toEqual([first, 0, 0, 0])
-  return second
-}
-
-test('a carousel moved by a transition counts the slide it moves to only when the transition ends', async ({
-  page,
-}) => {
-  // Nothing is observed for sight while a transform transition runs, because
-  // Chromium would then run the main thread on every frame of it (ADR-0016).
-  const second = await holdTransition(page)
-
-  await page.evaluate(() => document.getAnimations()[0]?.finish())
-  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
-})
-
-test('a transition that never ends leaves sight unobserved for 2 s at most', async ({ page }) => {
-  const second = await holdTransition(page)
-
-  // The guard observes again, and the first reports find the slide in.
-  await page.clock.runFor(2000)
-  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
-})
-
-/**
- * Opens carousel.html, starts a transform transition elsewhere on the page
- * with `elsewhere`, and then moves the carousel to the second slide at once,
- * with no transition of its own. Nothing is observed for sight while the
- * other transition runs, so the first slide still counts.
- *
- * @param elsewhere - Starts a transform transition elsewhere on the page,
- *   whose end never reaches the core.
- * @returns The letters of the second slide's caption.
- */
-const moveWhileTransitionRuns = async (page: Page, elsewhere: () => Promise<void>) => {
-  await openCarousel(page, 'transform')
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await elsewhere()
-  await show(page, 1)
-  await rendered(page)
-  expect(await captions(page)).toEqual([first, 0, 0, 0])
-  return second
-}
-
-test('a transition removed with its element leaves sight unobserved for 2 s at most', async ({
-  page,
-}) => {
-  // Its cancel cannot reach the document once the element is gone.
-  const second = await moveWhileTransitionRuns(page, async () => {
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          const toast = document.body.appendChild(document.createElement('div'))
-          toast.id = 'toast'
-          toast.style.transition = 'transform 10s'
-          // Its style before the change, which the transition starts from.
-          toast.style.transform = getComputedStyle(toast).transform
-          toast.addEventListener('transitionrun', () => resolve(), { once: true })
-          toast.style.transform = 'translateX(100px)'
-        }),
-    )
-    await page.$eval('#toast', (toast) => toast.remove())
-  })
-
-  await page.clock.runFor(2000)
-  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
-})
-
-test('a transition restarted on every frame leaves sight unobserved for 2 s at most', async ({
-  page,
-}) => {
-  // As on an element that follows the pointer: its transition is cancelled
-  // and runs again on every frame, so it never ends.
-  const second = await moveWhileTransitionRuns(page, async () => {
-    await page.evaluate(() => {
-      const follower = document.body.appendChild(document.createElement('div'))
-      follower.style.cssText =
-        'position: fixed; top: 0; left: 0; width: 8px; height: 8px; transition: transform 300ms linear'
-      let x = 0
-      const step = () => {
-        x = (x + 7) % 300
-        follower.style.transform = `translateX(${x}px)`
-        requestAnimationFrame(step)
-      }
-      requestAnimationFrame(step)
-    })
-    await rendered(page)
-  })
-
-  // The guard observes again, and the restarts that come before the first
-  // reports do not pause the observer before it has found the slide in.
-  await page.clock.runFor(2000)
-  await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 
 test('scrolling a long article to the bottom and back measures nothing', async ({ page }) => {
-  // Most reports would come from text that keeps its place sideways while
-  // the window scrolls, and must not lead to a measurement. Before text out
-  // of sight was left out, scrolling measured nothing either.
+  // Scrolling the window changes no size, and must not lead to a measurement.
   await open(page, 'article')
   const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
   await rendered(page)

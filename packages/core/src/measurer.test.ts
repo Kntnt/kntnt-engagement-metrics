@@ -21,42 +21,16 @@ class FakeResizeObserver {
 }
 
 /**
- * jsdom has no IntersectionObserver. This one records what it observes, and
- * a test delivers reports to the measurer with report().
+ * Counts the intersection observers created. The core needs none: whether
+ * text is in sight is decided only when the geometry is measured (#44).
  */
 class FakeIntersectionObserver {
-  static latest: FakeIntersectionObserver | undefined
-  observed: Element[] = []
-  disconnected = false
-  /** The calls to observe() and disconnect(), for what they cost. */
-  calls = 0
-  constructor(
-    readonly callback: (entries: IntersectionObserverEntry[]) => void,
-    readonly options: IntersectionObserverInit,
-  ) {
-    FakeIntersectionObserver.latest = this
+  static created = 0
+  constructor() {
+    FakeIntersectionObserver.created++
   }
-  /** Observing an element again does nothing, as in a browser. */
-  observe(target: Element) {
-    this.calls++
-    if (!this.observed.includes(target)) this.observed.push(target)
-  }
-  /** Stops observing every element, as in a browser. */
-  disconnect() {
-    this.calls++
-    this.disconnected = true
-    this.observed = []
-  }
-  /**
-   * Reports `target` with its box and the part of it that shows, as the
-   * browser would, but only while it is observed.
-   */
-  report(target: Element, box: DOMRect, seen: DOMRect) {
-    if (!this.observed.includes(target)) return
-    this.callback([
-      { target, boundingClientRect: box, intersectionRect: seen } as IntersectionObserverEntry,
-    ])
-  }
+  observe() {}
+  disconnect() {}
 }
 
 type AddListener = (type: string, listener: unknown, options?: AddEventListenerOptions) => void
@@ -74,7 +48,7 @@ beforeEach(() => {
     IntersectionObserver: FakeIntersectionObserver,
   })
   FakeResizeObserver.latest = undefined
-  FakeIntersectionObserver.latest = undefined
+  FakeIntersectionObserver.created = 0
   warn = spyOn(console, 'warn').mockImplementation(() => {})
   // jsdom's selector engine adds listeners of its own to the window on the
   // first query. Run one before spying, so that only the measurer's count.
@@ -189,23 +163,13 @@ describe('start', () => {
     measurer.stop()
   })
 
-  it('observes the text and its parts coming into sight or leaving it', () => {
-    document.body.innerHTML =
-      '<article id="story"><h1 id="title">Title</h1><p id="body">Some <a id="link">text</a>.</p></article>'
+  it('watches neither sight nor transitions, for only a measurement decides what is in sight', () => {
     const measurer = createMeasurer()
     measurer.start()
-    const io = FakeIntersectionObserver.latest
-    expect(io?.observed.map((node) => node.id)).toEqual(['title', 'body', 'link'])
-    // A threshold just above 0, because a box that only touches an edge
-    // counts as intersecting, and thresholds at half and just above it,
-    // because a box shows when more than half of it does (ADR-0016).
-    const thresholds = io?.options.threshold as number[]
-    expect(thresholds[0]).toBeGreaterThan(0)
-    expect(thresholds[0]).toBeLessThan(0.01)
-    expect(thresholds.slice(1)).toContain(0.5)
-    expect(thresholds.some((value) => value > 0.5 && value < 0.51)).toBe(true)
+    expect(FakeIntersectionObserver.created).toBe(0)
+    const types = listeners.flatMap((spy) => spy.mock.calls.map((call) => call[0]))
+    expect(types.filter((type) => type.startsWith('transition'))).toEqual([])
     measurer.stop()
-    expect(io?.disconnected).toBe(true)
   })
 
   it('does nothing when a page view is already running', () => {
@@ -1043,7 +1007,7 @@ describe('covered text', () => {
   })
 })
 
-describe('text coming into sight', () => {
+describe('text out of sight', () => {
   // jsdom has no layout. The title is put at 100–140 in the window, and the
   // body at 160–260 but at first 9999 px left of the window, where it is out
   // of sight (ADR-0016). The page cannot scroll.
@@ -1069,27 +1033,17 @@ describe('text coming into sight', () => {
     delete (document as Partial<Document>).elementFromPoint
   })
 
-  /** No rect: what the observer gives where nothing of a box shows. */
-  const none = rect(0, 0, 0, 0)
-  const node = (id: string) => document.getElementById(id) as Element
-
-  it('measures again when a report disagrees with the latest measurement, and only then', () => {
+  it('is decided at each measurement, so text moved into sight counts from the next one', () => {
     const measurer = createMeasurer()
     measurer.start()
-    const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
     const letters = () => measurer.inspect().text.map((text) => text.letters)
     expect(letters()).toEqual([5, 0])
-    rects.mockClear()
-    // Reports of boxes that keep their place sideways, as when the window
-    // scrolls, read no layout.
-    io.report(node('title'), rect(900, 40, 200, 600), none)
-    io.report(node('body'), rect(960, 100, -9999, 600), none)
-    io.report(node('title'), boxes.title as DOMRect, boxes.title as DOMRect)
-    expect(rects).not.toHaveBeenCalled()
-    // The body slides into the window, which changes no size.
+    // The body slides into the window, which changes no size, and nothing
+    // measures it (#44).
     boxes.body = rect(160, 100, 200, 600)
-    io.report(node('body'), boxes.body, boxes.body)
-    expect(rects).toHaveBeenCalled()
+    expect(letters()).toEqual([5, 0])
+    // The next measurement counts it, such as when the window is resized.
+    window.dispatchEvent(new Event('resize'))
     expect(letters()).toEqual([5, 8])
     measurer.stop()
   })
@@ -1099,9 +1053,7 @@ describe('text coming into sight', () => {
     measurer.start()
     const letters = () => measurer.inspect().text.map((text) => text.letters)
     // The page's own load listener, added after the core started, runs after
-    // the core's and moves the body into the window. No observer reports it
-    // here, as none reports a fold clipped by overflow: hidden or a box
-    // scrolled on its own.
+    // the core's and moves the body into the window, which changes no size.
     window.addEventListener(
       'load',
       () => {
@@ -1115,224 +1067,6 @@ describe('text coming into sight', () => {
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
     expect(letters()).toEqual([5, 8])
     measurer.stop()
-  })
-
-  describe('while a transition moves a box by a transform', () => {
-    // Chromium runs the main thread on every frame of such a transition
-    // while anything is observed for sight, so nothing is (ADR-0016). The
-    // timer is captured, so that a test fires it when due.
-    const time = mockTime()
-    const { runUntil } = time
-
-    /** Dispatches a transition event of `propertyName` on `target`, as the browser does. */
-    const transition = (type: string, target: EventTarget, propertyName = 'transform') =>
-      target.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { propertyName }))
-
-    /**
-     * A transition restarted while it runs, as on an element that follows the
-     * pointer: the browser cancels it and runs it again in the same frame,
-     * with the cancel first or last.
-     */
-    const restart = (target: EventTarget, cancelFirst = true) => {
-      const order = ['transitioncancel', 'transitionrun']
-      for (const type of cancelFirst ? order : order.reverse()) transition(type, target)
-    }
-
-    const element = () => document.body.appendChild(document.createElement('div'))
-
-    const starting = () => {
-      const measurer = createMeasurer()
-      measurer.start()
-      const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
-      /**
-       * The observer's first reports after it observes, one for every box,
-       * as the browser delivers them once it has computed.
-       */
-      const deliver = () => {
-        for (const target of io.observed) {
-          const box = boxes[target.id] ?? none
-          io.report(target, box, box)
-        }
-      }
-      return { measurer, io, deliver, observed: () => io.observed.map((node) => node.id) }
-    }
-
-    it('observes nothing while one runs, and the text and its parts again once the last ends', () => {
-      const { measurer, observed } = starting()
-      expect(observed()).toEqual(['title', 'body'])
-      const [track, button] = [element(), element()]
-      transition('transitionrun', track)
-      expect(observed()).toEqual([])
-      transition('transitionrun', button, 'scale')
-      transition('transitionend', track)
-      expect(observed()).toEqual([])
-      // Finding the text again meanwhile observes nothing either.
-      measurer.rescan()
-      expect(observed()).toEqual([])
-      // The timer observes again, at once but in a task of its own, after
-      // any other event the browser sends with the end.
-      transition('transitioncancel', button, 'scale')
-      expect(time.fireAt).toBe(1)
-      runUntil(1)
-      expect(observed()).toEqual(['title', 'body'])
-      measurer.stop()
-    })
-
-    it('measures what came into sight while it ran, from the first reports after it', () => {
-      const { measurer, io } = starting()
-      const letters = () => measurer.inspect().text.map((text) => text.letters)
-      const track = element()
-      transition('transitionrun', track)
-      // The body slides into the window, which changes no size. Nothing
-      // observes it, so nothing reports it.
-      boxes.body = rect(160, 100, 200, 600)
-      io.report(node('body'), boxes.body, boxes.body)
-      expect(letters()).toEqual([5, 0])
-      // Observed again, the body is reported as it is now.
-      transition('transitionend', track)
-      runUntil(1)
-      io.report(node('body'), boxes.body, boxes.body)
-      expect(letters()).toEqual([5, 8])
-      measurer.stop()
-    })
-
-    it('is not paused by other properties, nor ended by an end with no start', () => {
-      const { measurer, observed } = starting()
-      const track = element()
-      transition('transitionrun', track, 'opacity')
-      transition('transitionrun', track, 'left')
-      expect(observed()).toEqual(['title', 'body'])
-      // The end of a transition that began before the core started.
-      transition('transitionend', track)
-      expect(observed()).toEqual(['title', 'body'])
-      measurer.stop()
-    })
-
-    it('sees the end of a transition whose element stops it from bubbling', () => {
-      const { measurer, observed } = starting()
-      const track = element()
-      track.addEventListener('transitionend', (event) => event.stopPropagation())
-      transition('transitionrun', track)
-      transition('transitionend', track)
-      runUntil(1)
-      expect(observed()).toEqual(['title', 'body'])
-      measurer.stop()
-    })
-
-    it('costs nothing when a transition is restarted during the pause, in either order', () => {
-      // Neither observing and disconnecting again, nor moving the timer to
-      // fire before it was due.
-      const { measurer, io } = starting()
-      const track = element()
-      transition('transitionrun', track)
-      const calls = io.calls
-      for (const [at, cancelFirst] of [
-        [100, true],
-        [200, false],
-      ] as const) {
-        runUntil(at)
-        const due = time.fireAt
-        restart(track, cancelFirst)
-        expect(io.calls).toBe(calls)
-        expect(time.fireAt).toBe(due)
-      }
-      measurer.stop()
-    })
-
-    describe('the guard', () => {
-      it('observes again 2 s after the pause began when a transition is removed with its element', () => {
-        const { measurer, deliver, observed } = starting()
-        const toast = element()
-        transition('transitionrun', toast)
-        // Removed while it runs, its cancel cannot reach the document.
-        toast.remove()
-        transition('transitioncancel', toast)
-        runUntil(1999)
-        expect(observed()).toEqual([])
-        runUntil(2000)
-        expect(observed()).toEqual(['title', 'body'])
-        // Once the observer has reported, the next transition pauses as
-        // before, and its end observes again.
-        deliver()
-        const track = element()
-        transition('transitionrun', track)
-        expect(observed()).toEqual([])
-        transition('transitionend', track)
-        runUntil(2001)
-        expect(observed()).toEqual(['title', 'body'])
-        measurer.stop()
-      })
-
-      it('is not put off by transitions that start during the pause', () => {
-        const { measurer, observed } = starting()
-        const [toast, track] = [element(), element()]
-        transition('transitionrun', toast)
-        toast.remove()
-        runUntil(1500)
-        transition('transitionrun', track)
-        runUntil(2000)
-        expect(observed()).toEqual(['title', 'body'])
-        // The end of a transition forgotten by the guard changes nothing.
-        transition('transitionend', track)
-        expect(observed()).toEqual(['title', 'body'])
-        measurer.stop()
-      })
-
-      for (const cancelFirst of [true, false]) {
-        it(`holds while a transition is restarted on every step, its cancel ${cancelFirst ? 'first' : 'last'}`, () => {
-          const { measurer, deliver, observed } = starting()
-          const follower = element()
-          transition('transitionrun', follower)
-          const steps = (from: number, to: number) => {
-            for (let at = from; at < to; at += 16) {
-              runUntil(at)
-              restart(follower, cancelFirst)
-            }
-          }
-          steps(16, 2000)
-          expect(observed()).toEqual([])
-          runUntil(2000)
-          expect(observed()).toEqual(['title', 'body'])
-          // The restarts that come before the observer's first reports do
-          // not pause it, so that it observes for real.
-          steps(2000, 2040)
-          expect(observed()).toEqual(['title', 'body'])
-          // The reports pause it again, from then, for 2 s at most.
-          runUntil(2040)
-          deliver()
-          expect(observed()).toEqual([])
-          steps(2048, 4040)
-          expect(observed()).toEqual([])
-          runUntil(4040)
-          expect(observed()).toEqual(['title', 'body'])
-          measurer.stop()
-        })
-      }
-
-      it('sets no timer while the page is hidden, and observes once it is shown', () => {
-        const { measurer, observed } = starting()
-        transition('transitionrun', element())
-        time.visibility = 'hidden'
-        document.dispatchEvent(new Event('visibilitychange'))
-        expect(time.fireAt).toBeUndefined()
-        runUntil(60_000)
-        expect(observed()).toEqual([])
-        time.visibility = 'visible'
-        document.dispatchEvent(new Event('visibilitychange'))
-        runUntil(60_001)
-        expect(observed()).toEqual(['title', 'body'])
-        measurer.stop()
-      })
-
-      it('is cleared by a new page view', () => {
-        const { measurer } = starting()
-        transition('transitionrun', element())
-        measurer.reset()
-        const io = FakeIntersectionObserver.latest as FakeIntersectionObserver
-        expect(io.observed.map((node) => node.id)).toEqual(['title', 'body'])
-        measurer.stop()
-      })
-    })
   })
 })
 

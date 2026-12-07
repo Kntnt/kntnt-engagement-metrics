@@ -12,8 +12,6 @@ import {
   scrollEnded,
   scrolled,
 } from './scroll.js'
-import { sightChanged } from './sight.js'
-import { createSightPause, reported, resumeAt, resumed, transitioned } from './sight-pause.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics } from './types.js'
@@ -25,33 +23,6 @@ import type { Strip } from './zone.js'
  * later*).
  */
 const rescanDelay = 500
-
-/**
- * The intersection observer's thresholds (ADR-0016). A box shows when more
- * than half of its width does, so it reports a box crossing half, and just
- * above half, so that one that stopped at exactly half is reported as it
- * moves on. In Chromium a box that only touches the edge of a clip counts as
- * intersecting at a ratio of 0, so a slide moved from in sight to beside it
- * crossed no threshold of 0. One just above 0 is crossed. The ratios are
- * shares of the box's area, so a box wider than its space, or partly
- * clipped from top to bottom, can come into sight or leave it at another
- * ratio. It is then noticed at the next measurement, or at the observer's
- * first reports after a pause for a transform transition, which compare
- * every box with the latest measurement. A known limit.
- */
-const thresholds = [0.001, 0.5, 0.501]
-
-/**
- * The intersection observer's root margin: the window, stretched far above
- * and below it. Text that keeps its place sideways then keeps its ratio as
- * the window scrolls, so scrolling reports nothing, and Chromium can skip
- * the computation. The window's sides are kept, for text beside them is out
- * of sight. The margin does not quiet a box that scrolls on its own, the
- * page's frame among them: the box clips what the observer sees, so text
- * that scrolls across its edges is reported. Such text keeps its place
- * sideways, so its reports agree with the latest measurement.
- */
-const rootMargin = '100000px 0px'
 
 /** The settings that `start()` and `rescan()` find the text with. */
 const finding = ['root', 'text', 'exclude', 'observe'] as const
@@ -90,12 +61,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // can cancel the wait.
   let waiting: AbortController | undefined
   let observer: ResizeObserver | undefined
-  // Tells when text comes into sight sideways or leaves it without any
-  // change in size, as a slide or a panel moved by a transform does.
-  let sight: IntersectionObserver | undefined
-  // While transitions move boxes by a transform, nothing is observed for
-  // sight, for no more than the guard's time at a time.
-  let pause = createSightPause()
   // The page's frame whose size the observer watches, if any.
   let watchedFrame: Element | undefined
   let presence: Presence | undefined
@@ -103,11 +68,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   // The single timer (ADR-0006), and the time it is due.
   let timer: ReturnType<typeof setTimeout> | undefined
   let due = Number.POSITIVE_INFINITY
-  // When the latest update found the timer due, leaving out when sight is
-  // to be observed again, which transitions move between updates without a
-  // settle.
-  let dueExceptSight = Number.POSITIVE_INFINITY
-  let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0, sights: new Map() }
+  let view: Measured = { scrollY: 0, windowHeight: 0, maxScroll: 0 }
   // Covered strips in window coordinates, and when they were last checked.
   let covered: Strip[] = []
   let checked = Number.NEGATIVE_INFINITY
@@ -167,8 +128,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     }
     const current = metrics(clock)
     const reached = milestones(reporting, current, settings)
-    dueExceptSight = dueAt(now, visible, current)
-    reschedule(now, visible)
+    schedule(now, dueAt(now, visible, current))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     for (const report of reached) emitter.emit(report)
@@ -233,21 +193,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const scrollEnd = () => update(scrollEndChecks(scroll, performance.now()) ? recheck : 0)
 
-  /**
-   * Sets the timer for the earliest of what the latest update found due and
-   * when sight is to be observed again (ADR-0016). Transitions change the
-   * latter between updates, and only reschedule, without a settle. Sight is
-   * not observed again by the timer while the page is hidden, where the core
-   * does no work: showing the page sets it.
-   *
-   * @param now - `performance.now()`.
-   * @param visible - Whether the page is visible.
-   */
-  const reschedule = (now: number, visible: boolean) => {
-    if (!controller) return
-    schedule(now, Math.min(dueExceptSight, visible ? resumeAt(pause) : Number.POSITIVE_INFINITY))
-  }
-
   const schedule = (now: number, next: number) => {
     // The next event stays put as the clock runs, so getMetrics() and
     // inspect(), which settle, keep the timer unless the state changed.
@@ -266,58 +211,10 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const fire = () => {
     due = Number.POSITIVE_INFINITY
     const now = performance.now()
-    if (now >= resumeAt(pause)) {
-      resumed(pause)
-      observeSight()
-    }
     if (now >= rescanAt) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
   }
-
-  /**
-   * Observes whether the text and each of its parts are in sight. The
-   * observer's first reports are compared with the latest measurement, as
-   * all its reports are, so text that came into sight or left it while
-   * nothing was observed is measured then (ADR-0016).
-   */
-  const observeSight = () => {
-    for (const text of clock.texts) {
-      for (const node of [text.node, ...text.parts.keys()]) sight?.observe(node)
-    }
-  }
-
-  /**
-   * Asks the pause about what happened now, disconnects the sight observer
-   * if it pauses sight, and sets the timer for when sight is to be observed
-   * again (ADR-0016). Without a settle: what happens to sight changes the
-   * timer only.
-   *
-   * @param pauses - Asks the pause, given `performance.now()`. True if sight
-   *   is to be paused now.
-   */
-  const pauseSight = (pauses: (now: number) => boolean) => {
-    const now = performance.now()
-    if (pauses(now)) sight?.disconnect()
-    reschedule(now, shown())
-  }
-
-  /**
-   * While a transition moves a box by a transform, nothing is observed for
-   * sight (ADR-0016). Chromium runs the main thread on every frame of such a
-   * transition while anything is observed, which it otherwise runs on the
-   * compositor alone, whatever is observed. Text that the transition moves
-   * into sight or out of it is noticed when the last one ends, instead of
-   * when it crosses half. The timer observes again, at once once the last
-   * one has ended, and after pauseLimit at the latest. A transition
-   * restarted, whose cancel and new run come in the same frame, thus only
-   * moves the timer.
-   *
-   * @param event - A `transitionrun`, `transitionend` or `transitioncancel`
-   *   on the document or any element in it.
-   */
-  const transition = (event: Event) =>
-    pauseSight((now) => transitioned(pause, event as TransitionEvent, now))
 
   /**
    * Observes the size of the page's frame as of the latest measurement too,
@@ -337,17 +234,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   /**
    * Observes the sizes of the document, the text root, the text and the
    * page's frame, so that anything that can move the text or the frame
-   * re-measures it, and whether the text and its parts are in sight
-   * (ADR-0016). With config.observe, it also watches the text root for added
-   * text.
+   * re-measures it (ADR-0016). With config.observe, it also watches the text
+   * root for added text.
    */
   const watch = (root: Element) => {
     observer?.disconnect()
-    sight?.disconnect()
     for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
       observer?.observe(node)
     }
-    if (!pause.paused) observeSight()
     watchedFrame = undefined
     follow()
     mutations?.disconnect()
@@ -366,19 +260,13 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * listener is passive and tied to the page view's signal, so that stop()
    * removes it with the rest.
    *
-   * @param target - The window, the document or an element.
+   * @param target - The window or the document.
    * @param types - The types of the events.
    * @param handler - What each event calls.
-   * @param capture - Whether to listen in the capture phase.
    */
-  const listen = (
-    target: EventTarget,
-    types: string[],
-    handler: (event: Event) => void,
-    capture = false,
-  ) => {
+  const listen = (target: EventTarget, types: string[], handler: () => void) => {
     for (const type of types) {
-      target.addEventListener(type, handler, { capture, passive: true, signal: controller?.signal })
+      target.addEventListener(type, handler, { passive: true, signal: controller?.signal })
     }
   }
 
@@ -404,7 +292,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // with the milestones already emitted kept, and the hidden time is never
     // credited. On a first load, pageshow comes after every load listener,
     // also the page's own, which may clip or move text without changing any
-    // size, where neither observer would notice.
+    // size, where the size observer would not notice.
     listen(window, ['load', 'pageshow'], () => update(remeasure))
     listen(document, ['visibilitychange'], () =>
       document.visibilityState === 'hidden' ? summarise() : update(remeasure),
@@ -412,37 +300,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Covers a page that is closed without being hidden first. One that is
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
-  }
-
-  /**
-   * Sets up the observer that tells when text comes into sight sideways or
-   * leaves it without any change in size, and the listeners that pause it
-   * while transitions move boxes by a transform (ADR-0016). It observes
-   * nothing until watch() tells it what.
-   */
-  const watchSight = () => {
-    // No transition is known to run yet.
-    pause = createSightPause()
-    // In the capture phase, so that a page that stops a transition's events
-    // at its element does not hide them.
-    listen(document, ['transitionrun', 'transitionend', 'transitioncancel'], transition, true)
-    // Measured again only where a report disagrees with the latest
-    // measurement (ADR-0016). Reports come when a box crosses a threshold,
-    // whether or not it showed then, and also at the start, and most say
-    // what the measurement found. Those of text that scrolls across the
-    // edges of a box that scrolls on its own all do, which is why scrolling
-    // inside such a box is not followed.
-    sight = new IntersectionObserver(
-      (entries) => {
-        // Having reported, the observer has observed for real since the
-        // latest pause, and a transition that started meanwhile pauses it.
-        pauseSight((now) => reported(pause, now))
-        if (entries.some((entry) => sightChanged(entry, view.sights.get(entry.target), view))) {
-          update(remeasure)
-        }
-      },
-      { rootMargin, threshold: thresholds },
-    )
   }
 
   /**
@@ -477,7 +334,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     scroll = createScroll(!('onscrollend' in window))
     listenToPage()
     observer = new ResizeObserver(() => update(remeasure))
-    watchSight()
     // Measured before watching, which watches the frame it finds.
     view = measure(texts)
     watch(root)
@@ -493,7 +349,6 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     summarise()
     controller?.abort()
     observer?.disconnect()
-    sight?.disconnect()
     mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined

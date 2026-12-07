@@ -59,12 +59,8 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - a throwing receiver neither stops the others nor the DOM event.
 - **`interval-set`:** merging, clamping, closing slivers left by rounding, and ignoring degenerate input and NaN.
 - **`sight`:**
-  - a box is in sight when more than half of its width shows, or when it is wider than its space and fills more than half of it, and not when it lies above the top of the page, or where the page has a frame, above the top of the frame's content, which lies above the frame by as far as it is scrolled, and moves with the page also for a fixed frame;
-  - an observer's report of a box that keeps its place sideways, as when the window scrolls, does not disagree with the latest measurement;
-  - a slide that crosses half of its width, either way, does, and so does one that only touches its clip's edge after it showed;
-  - a box clipped away from top to bottom is compared with the space it was last measured in;
-  - a box with no size, or one the measurement did not look at, tells nothing.
-- **`sight-pause`:** the transitions of `transform`, `translate`, `rotate` or `scale` that run are counted by element: the first start pauses sight, while other properties and an end with no start change nothing, and a transition cancelled and run again ends when the new one does, whichever event comes first; sight is observed again at once once the last has ended, and at the guard's time, 2 s after the pause began, at the latest, also while a transition is restarted; observing again forgets every transition, whose end or cancel then changes nothing, in either order; the pause's start is kept until the observer reports, and a transition that starts before then pauses sight only at the report.
+  - a box is in sight when more than half of its width shows inside the window and the boxes around it that clip it sideways, or when it is wider than its space and fills more than half of it, or when it has no width;
+  - it is not in sight when it lies above the top of the page, or where the page has a frame, above the top of the frame's content, which lies above the frame by as far as it is scrolled, and moves with the page also for a fixed frame.
 - **`coverage`:** the points lie down the centre of the part of each box that shows inside the window and inside the boxes that clip it sideways, read when the check runs; a box that no longer shows gives no strip and no hit test; only the boxes of text in the zone are read; a hit on the text, on something inside it or on an element around it is visible, and a hit on anything else, or on nothing, is covered; two checks find the same strips only when every strip is the same, to the last bit, so that a check that finds the same strips as the one before settles nothing more.
 - **Add-ons, `send`:**
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
@@ -92,15 +88,12 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
-- the intersection observer watches each text element and each part, with a threshold just above 0 and thresholds at half and just above it, and a report measures the geometry again only when it disagrees with the latest measurement. jsdom has no `IntersectionObserver`, so the tests stub it;
-- finding the text: the root fallback order, `exclude`, dropping nested matches, an invalid selector giving a warning and no text;
+- no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
+- finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
 - after a covered-text check that finds the same strips, which settles nothing more, the text is credited as before;
 - a scroll that ends during a fast scroll checks for covered text only when the fast scroll is released, also when something else stops the clock by then, and not while the page is hidden; the periodic checks count from the release;
 - a first load's `pageshow` measures the geometry again, because the page's own `load` listeners, which run before it, may have moved or clipped text without changing any size;
-- while a transition of `transform`, `translate`, `rotate` or `scale` runs, nothing is observed for sight, also after a rescan; when the last one ends, the timer observes the text and its parts again, in a task of its own, and their first reports measure what came into sight meanwhile; other properties, and an end with no start, pause nothing; a page that stops a transition's end at its element does not hide it from the core;
-- a transition restarted during the pause, its cancel first or last, neither observes nor disconnects, and leaves the timer where it was: a cancel that comes first moves it, and the new run sets it back;
-- the guard observes again 2 s after the pause began when a transition is removed with its element, also when others start meanwhile; with a transition restarted on every step, its cancel first or last, it observes again 2 s after the pause began, the restarts before the observer's first reports do not pause it, and the reports pause it again for 2 s; it sets no timer while the page is hidden, and observes once the page is shown; a new page view observes at once.
 
 ## End-to-end tests (Playwright)
 
@@ -160,13 +153,10 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | A span at `left: -9999px` in a paragraph | It adds no letters |
 | A heading whose text is moved aside by `text-indent: -9999px` | It counts and is credited, as before, and covers nothing |
 | A paragraph wider than the window | All its letters count |
-| A fixed panel that slides in from beside the window | No letters while 40 % of it is in; counted once 60 % is, then credited, with no covered strip |
-| Carousel narrower than the window, scroll-snap carousel and carousel as wide as the window | Only the shown slide counts, and is credited, with no covered strip and no hit test once it is; the next slide counts once more than half of it is in, and the shown one stops; moved back, nothing more is credited and the clock does not run |
+| A fixed panel that slides in from beside the window | No letters while 40 % of it is in, also when measured again; with 60 % in, none until the next measurement, then counted and credited, with no covered strip |
+| Carousel narrower than the window, scroll-snap carousel and carousel as wide as the window | Only the shown slide counts, and is credited, with no covered strip and no hit test once it is; with more than half of the next slide in, nothing changes until the next measurement, when the next slide counts and the shown one stops; moved back and measured again, nothing more is credited and the clock does not run |
 | Carousel that shows a third of the next slide | That slide does not count |
-| Carousel moved by a real transition of 500 ms | The slide it moves to counts |
-| Carousel transition held three quarters of the way, then finished | The slide it moves to does not count while it is held, and counts once the transition ends |
-| Carousel transition held for good, and a transition removed with its element while it runs, the carousel then moved at once | The slide moved to does not count at first, and counts once the guard's 2 s have passed |
-| A transition restarted on every frame elsewhere on the page, the carousel then moved at once | The slide moved to does not count at first, and counts once the guard's 2 s have passed |
+| Carousel that changes its slides by itself, with a transition of 500 ms | No measurement; the first slide still counts |
 | `article.html` scrolled to the bottom and back | The geometry is not measured |
 | `overflow: hidden` on `<html>` or `<body>` cut to the window's height | No letters change |
 | Overlay in inspect mode on clipped text | A preview is drawn as far as it is shown; folded text is not drawn |
