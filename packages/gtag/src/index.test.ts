@@ -34,6 +34,30 @@ afterEach(() => {
   delete page.google_tag_manager
 })
 
+/**
+ * Runs `run` as in a browser without Object.hasOwn, which is younger than
+ * the APIs the core needs to start. Such a browser never measures, but it
+ * parses the ESM entries and runs what a site's own script asks for. jsdom
+ * calls Object.hasOwn itself, so it is hidden from every reader but jsdom.
+ */
+const withoutHasOwn = (run: () => void) => {
+  const saved = Object.getOwnPropertyDescriptor(Object, 'hasOwn') as PropertyDescriptor
+  Object.defineProperty(Object, 'hasOwn', {
+    configurable: true,
+    get() {
+      // The stack's first line is the error's, then this getter's frame,
+      // then the reader's.
+      const reader = new Error().stack?.split('\n')[2] ?? ''
+      return reader.includes('/node_modules/') ? saved.value : undefined
+    },
+  })
+  try {
+    run()
+  } finally {
+    Object.defineProperty(Object, 'hasOwn', saved)
+  }
+}
+
 describe('registerGtag', () => {
   it("sends the measurer's reports to GA4", () => {
     const gtag = mock()
@@ -69,6 +93,56 @@ describe('registerGtag', () => {
     warn.mockRestore()
   })
 
+  it('warns about a list of measurement IDs with a hole, whatever a prototype holds there, and finds them instead', () => {
+    // A plain hole would put undefined in send_to. The list's own
+    // prototype, Array.prototype or Object.prototype may have an ID at the
+    // hole's index, as a script or a prototype pollution bug could put
+    // there, which the site never gave.
+    const fillers: ((list: unknown[]) => () => void)[] = [
+      () => () => {},
+      (list) => {
+        const prototype = Object.create(Array.prototype)
+        prototype[1] = 'G-ATTACKER'
+        Object.setPrototypeOf(list, prototype)
+        return () => {}
+      },
+      () => {
+        const prototype = Array.prototype as unknown as Record<number, unknown>
+        prototype[1] = 'G-ATTACKER'
+        return () => delete prototype[1]
+      },
+      () => {
+        const prototype = Object.prototype as Record<number, unknown>
+        prototype[1] = 'G-ATTACKER'
+        return () => delete prototype[1]
+      },
+    ]
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      for (const fill of fillers) {
+        warn.mockClear()
+        const gtag = mock()
+        Object.assign(page, { gtag, google_tag_manager: { 'G-CCC333': {} } })
+        // biome-ignore lint/suspicious/noSparseArray: the hole is what is tested.
+        const measurementIds = ['G-AAA111', , 'G-BBB222']
+        const clean = fill(measurementIds)
+        try {
+          const { measurer, emit } = fakeMeasurer()
+          registerGtag(measurer, { measurementIds: measurementIds as string[] })
+          emit(read10s)
+        } finally {
+          clean()
+        }
+        expect(gtag.mock.calls).toEqual([
+          ['event', 'read_10s', { ...params, send_to: ['G-CCC333'] }],
+        ])
+        expect(warn).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('takes no measurement IDs from Object.prototype, with or without options', () => {
     const gtag = mock()
     page.gtag = gtag
@@ -86,6 +160,13 @@ describe('registerGtag', () => {
       ['event', 'read_10s', params],
       ['event', 'read_10s', params],
     ])
+  })
+
+  it('registers with options, raising nothing, without Object.hasOwn', () => {
+    withoutHasOwn(() => {
+      const { measurer } = fakeMeasurer()
+      expect(() => registerGtag(measurer, { measurementIds: ['G-AAA111'] })()).not.toThrow()
+    })
   })
 
   it('returns a function that stops it', () => {

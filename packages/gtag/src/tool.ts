@@ -16,20 +16,25 @@ interface Page {
   readonly [layer: string]: unknown
 }
 
-/** Whether `value` is an object, which Google's globals may or may not be. */
-const isObject = (value: unknown): value is Record<string, unknown> =>
+/**
+ * Whether `value` is an object whose properties can be read, which Google's
+ * globals, the options and a report's detail may or may not be.
+ */
+export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
 /**
- * The property `key` of `value`, if it is the object's own. Every global and
- * every step into Google's state is read so. `window` and every object
- * inherit from Object.prototype what they lack, and a prototype pollution
- * bug elsewhere on the page can put plain values there, from a URL or from
- * JSON: Google's globals where its tag has not set them, or a step inside
- * them, either of which would choose where the events go.
+ * The property `key` of `value`, if it is the object's own. The options,
+ * every global and every step into Google's state are read so. `window` and
+ * every object inherit from Object.prototype what they lack, and a
+ * prototype pollution bug elsewhere on the page can put plain values there,
+ * from a URL or from JSON: measurement IDs, Google's globals where its tag
+ * has not set them, or a step inside them, any of which would choose where
+ * the events go. A browser without Object.hasOwn, which the core never
+ * measures in, gets nothing and raises nothing (ADR-0005).
  */
-const own = (value: unknown, key: string): unknown =>
-  isObject(value) && Object.hasOwn(value, key) ? value[key] : undefined
+export const own = (value: unknown, key: string): unknown =>
+  isObject(value) && Object.hasOwn?.(value, key) ? value[key] : undefined
 
 /** Whether `value` is an array that can be pushed to, as a data layer is. */
 const isLayer = (value: unknown): value is unknown[] =>
@@ -46,7 +51,7 @@ function layerName(page: Page): string {
   if (!isObject(manager)) return 'dataLayer'
   const names = Object.keys(manager).filter((key) => {
     const state = manager[key]
-    return isObject(state) && Object.hasOwn(state, 'subscribers')
+    return isObject(state) && Object.hasOwn?.(state, 'subscribers')
   })
   return names.length === 1 && names[0] ? names[0] : 'dataLayer'
 }
@@ -85,7 +90,16 @@ function loadedIds(page: Page): string[] {
   if (isObject(containers)) {
     for (const container of Object.values(containers)) {
       const destinations = own(container, 'destinations')
-      if (Array.isArray(destinations)) ids.push(...destinations.filter(isMeasurementId))
+      // Only the list's own items: filter() reads a hole's index through
+      // the prototype chain, where a prototype pollution bug could have put
+      // an ID.
+      if (Array.isArray(destinations)) {
+        ids.push(
+          ...destinations.filter(
+            (id, index) => Object.hasOwn?.(destinations, index) && isMeasurementId(id),
+          ),
+        )
+      }
     }
   }
   const manager = own(page, 'google_tag_manager')
@@ -109,14 +123,18 @@ export function createSender(measurementIds: readonly string[] = []): (event: Gt
     warned.add(problem)
   }
   // Checked, because a call from plain JavaScript may pass one ID as a
-  // string, whose letters would each become an ID.
-  const configured =
-    Array.isArray(measurementIds) && measurementIds.every((id) => typeof id === 'string')
-      ? measurementIds
-      : []
-  if (configured !== measurementIds) {
-    warn('measurementIds must be a list of strings; using the IDs on the page instead')
-  }
+  // string, whose letters would each become an ID. Only the list's own
+  // items are copied, once, and the copy is what is checked and sent to.
+  // A hole, as in ['G-A', , 'G-B'], is then undefined, which fails the
+  // check: every() would skip it and send_to would hold undefined, and a
+  // spread would read its index from a prototype, where a script or a
+  // prototype pollution bug could have put an ID the site never gave.
+  const copy = Array.isArray(measurementIds)
+    ? Array.from({ length: measurementIds.length }, (_, index) => own(measurementIds, `${index}`))
+    : undefined
+  const valid = !!copy?.every((id) => typeof id === 'string')
+  const configured = valid ? (copy as string[]) : []
+  if (!valid) warn('measurementIds must be a list of strings; using the IDs on the page instead')
   return (event) => {
     try {
       const page = window as unknown as Page

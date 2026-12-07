@@ -51,7 +51,13 @@ export function countLetters(text: string): number {
  * @returns The number of letters.
  */
 export function countLettersExactly(text: string): number {
-  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  // Options without a prototype: the browser reads a member that is left
+  // out from Object.prototype, where a localeMatcher that is not one would
+  // make the constructor throw, and no text could be counted.
+  segmenter ??= new Intl.Segmenter(undefined, {
+    __proto__: null,
+    granularity: 'grapheme',
+  } as Intl.SegmenterOptions)
   let letters = 0
   for (const { segment } of segmenter.segment(text)) {
     if (startsWithLetter.test(segment)) letters++

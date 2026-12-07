@@ -1,5 +1,5 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
-import { type Overlay, type OverlayOptions, registerOverlay } from './overlay.js'
+import { listening, type Overlay, type OverlayOptions, own, registerOverlay } from './overlay.js'
 import { warn } from './warn.js'
 
 const brand = Symbol.for('kntnt-engagement-metrics')
@@ -32,10 +32,9 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   // file has run. Only the tag's own: for a name the tag does not have, the
   // dataset gives the property of its prototype chain, which ends in
   // Object.prototype.
-  const dataset = script?.dataset ?? {}
-  const [mode, hotkey] = ['mode', 'hotkey'].map((key) =>
-    Object.hasOwn(dataset, key) ? dataset[key] : undefined,
-  )
+  const dataset: DOMStringMap = script?.dataset ?? {}
+  const mode = own(dataset, 'mode')
+  const hotkey = own(dataset, 'hotkey')
   const controller = new AbortController()
   let overlay: Overlay | undefined
   const attach = () => {
@@ -57,9 +56,9 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   if (document.readyState === 'complete') {
     attach()
   } else {
-    const { signal } = controller
-    document.addEventListener('DOMContentLoaded', attach, { signal })
-    window.addEventListener('load', attach, { signal })
+    const options = listening(controller.signal)
+    document.addEventListener('DOMContentLoaded', attach, options)
+    window.addEventListener('load', attach, options)
   }
   return () => {
     controller.abort()

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { ga4Events, stubGa4 } from './ga4.js'
+import { stubMatomo } from './helpers.js'
 
 // All four script-tag files on one page, in each order: none raises an error or
 // a warning, none adds a global beyond its own, and the add-ons get the
@@ -13,7 +14,7 @@ interface File {
   readonly worked: (page: Page) => Promise<void>
 }
 
-/** The Matomo commands that the stub below has run. */
+/** The Matomo commands that stubMatomo() has recorded. */
 const matomoCommands = (page: Page) =>
   page.evaluate(() => (window as unknown as { matomoCommands: unknown[][] }).matomoCommands)
 
@@ -83,15 +84,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install()
   // The analytics tools come first, as a site loads them in its head.
   await stubGa4(page, 'gtag')
-  // Matomo loaded and ready, with only what the add-on reads: `_paq` runs
-  // each command pushed to it (matomo.spec.ts has the other setups).
-  await page.addInitScript(() => {
-    const page = window as unknown as Record<string, unknown>
-    const commands: unknown[][] = []
-    page.matomoCommands = commands
-    page._paq = { push: (...pushed: unknown[][]) => commands.push(...pushed) }
-    page.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
-  })
+  await stubMatomo(page)
   await page.addInitScript((key) => {
     const own = [...Object.getOwnPropertyNames(window), ...Object.getOwnPropertySymbols(window)]
     Object.defineProperty(window, Symbol.for(key), { value: own.map(String) })
