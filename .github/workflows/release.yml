@@ -230,10 +230,13 @@ jobs:
 
       # A version already on npm is skipped below, as when a failed run is
       # re-run, so npm's package must be the one this run packs, every file
-      # of it. The script-tag files this run built are still attached to the
-      # release, so they must be the bytes npm has. Any difference stops the
-      # run here, before anything is published or attached. The versions it
-      # found on npm are listed for the next step.
+      # of it, and npm's manifest, which npm installs from. The script-tag
+      # files this run built are still attached to the release, so they must
+      # be the bytes npm has. The same files could have been published by
+      # hand, so the version must also carry npm's provenance of this
+      # workflow at the release's tag. Any difference stops the run here,
+      # before anything is published or attached. The versions it found on
+      # npm are listed for the next step.
       - name: Compare the files with those of the versions already on npm
         run: .github/scripts/compare-with-npm.sh "$VERSION" "$RUNNER_TEMP/on-npm.txt"
 
