@@ -120,13 +120,13 @@ test.describe('settings added to Object.prototype', () => {
 })
 
 /**
- * A visit that leans on what the browser's option dictionaries decide, whose
- * members the browser reads through the prototype chain, and checks that
- * the library did all it should: every scroll event counts, so that scroll
- * depth reaches 1, the add-ons get every report, not just the first, and
- * the overlay's hotkey hides and shows it again and again.
+ * A page view that leans on what the browser's option dictionaries
+ * decide, whose members the browser reads through the prototype chain, and
+ * checks that the library did all it should: every scroll event counts, so
+ * that scroll depth reaches 1, the add-ons get every report, not just the
+ * first, and the overlay's hotkey hides and shows it again and again.
  */
-async function expectVisitCounted(page: Page, trouble: Trouble): Promise<void> {
+async function expectPageViewCounted(page: Page, trouble: Trouble): Promise<void> {
   await expectAllWorking(page)
   // Down the page a third of a window at a time, each step a scroll event.
   const steps = await page.evaluate(() =>
@@ -262,7 +262,7 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
     })
     await addTextOffTheFastPath(page)
     await recordEvents(page)
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
     const { heard, escaped } = await recordedEvents(page)
     expect(heard.length).toBeGreaterThan(0)
     for (const event of heard) {
@@ -316,7 +316,7 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
   // Ctrl+Shift+D removed its listener. All four files now say `once: false`.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
     await pollute(page, { once: true })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 })
 
@@ -337,7 +337,7 @@ test.describe('methods and accessors on the prototypes', () => {
         throw new Error('Array.prototype.last was called')
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 
   test('a then on Object.prototype never reaches the library', async ({ page }) => {
@@ -359,7 +359,7 @@ test.describe('methods and accessors on the prototypes', () => {
         },
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
     const reads = await page.evaluate(
       () => (window as unknown as Record<symbol, string[]>)[Symbol.for('then reads')],
     )
@@ -413,6 +413,6 @@ test.describe('methods and accessors on the prototypes', () => {
         },
       })
     })
-    await expectVisitCounted(page, await openAttacked(page))
+    await expectPageViewCounted(page, await openAttacked(page))
   })
 })
