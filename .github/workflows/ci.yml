@@ -19,11 +19,11 @@ permissions:
 
 env:
   # The security jobs below (codeql, zizmor, osv-scanner) list their high and
-  # critical findings, but only warn until #51 has fixed or accepted those
-  # that #49 found. Then set this to "fail", and such a finding fails CI.
-  # This is the only place to change: .github/scripts/security-findings.sh
-  # reads it.
-  SECURITY_FINDINGS: warn
+  # critical findings, and such a finding fails CI. Lower grades only warn.
+  # "warn" makes the high and critical ones warn too, as they did until #51
+  # had fixed those that #49 found. This is the only place to change:
+  # .github/scripts/security-findings.sh reads it.
+  SECURITY_FINDINGS: fail
 
 jobs:
   check:

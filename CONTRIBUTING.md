@@ -86,7 +86,7 @@ jsdom has no layout, so **anything that depends on positions is tested in Playwr
 
 1. Branch from `main`, with a prefix for the kind of change: `feat/`, `fix/`, `docs/` or `refactor/`. Keep each pull request to a single concern.
 2. Make sure the quality gates pass locally.
-3. Open the pull request against `main`. CI runs `check`, `e2e` and the budget jobs, and all of them must be green. It also runs the security jobs, which only warn for now: say in the pull request if they list a finding in your change.
+3. Open the pull request against `main`. CI runs `check`, `e2e` and the budget jobs, and all of them must be green. It also runs the security jobs, which fail on a high or critical finding and warn on lower ones: say in the pull request if they list a finding in your change.
 4. Describe what changed and why, and link any related issue.
 
 Releases are made by the maintainer. Publishing a GitHub release runs the gates again and publishes the four packages to npm with provenance, as [`docs/ci-and-hooks.md`](docs/ci-and-hooks.md) describes.
