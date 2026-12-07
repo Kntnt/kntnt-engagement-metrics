@@ -413,8 +413,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // two kinds of report would send a third as one of them. Last, so that
     // a listener that calls back into the measurer finds its state
     // complete. When a receiver or a listener stops the page view during a
-    // report, the emitter holds the end until the report has reached the
-    // rest of them.
+    // report, the emitter first ends that report's delivery, so that no
+    // report of the page view comes after its end.
     if (ended) emitter.end()
   }
 

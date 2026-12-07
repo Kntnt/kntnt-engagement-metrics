@@ -342,7 +342,7 @@ Every report is also dispatched on `document` as a DOM event, after the receiver
 - `addedReadingTime` is the whole seconds added since the previous summary, at least 1.
 - `metrics` holds the metrics at that moment: `readingTime` in seconds, and `readingRatio` and `scrollDepth` from 0 to 1.
 
-When `stop()` or `reset()` ends a page view, the core then dispatches `kntnt-engagement-metrics:end` on `document`, with no detail, after the page view's last report. A listener that holds reports until its tool is ready can send or drop them then, as when the page is left.
+When `stop()` or `reset()` ends a page view, the core then dispatches `kntnt-engagement-metrics:end` on `document`, with no detail, after the page view's last report and before the call returns. A listener that holds reports until its tool is ready can send or drop them then, as when the page is left.
 
 With the DOM events, a few lines send the reports to any tool. This example sends them to Plausible, with the same names as in Matomo:
 

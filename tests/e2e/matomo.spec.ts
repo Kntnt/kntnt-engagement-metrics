@@ -273,9 +273,11 @@ interface Spa {
     measurer: {
       start(): void
       stop(): void
+      reset(): void
       subscribe(receiver: (report: Report) => void): () => void
     }
   }
+  matomo: Stub
 }
 
 for (const [stopper, description] of Object.entries(stoppers)) {
@@ -332,6 +334,74 @@ for (const [stopper, description] of Object.entries(stoppers)) {
     expect(sent[0]?.slice(2)).toEqual(['read 10s', 'A public view'])
     expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'A public view'])
     expect(sent.filter((command) => command[3] !== 'A public view')).toEqual([])
+    expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+  })
+}
+
+/** The site's own code that ends a view during a milestone, and shows the next. */
+const resetters = {
+  receiver: 'a receiver of a milestone',
+  listener: "a listener on the milestones, added before the add-on's",
+} as const
+
+for (const [resetter, description] of Object.entries(resetters)) {
+  test(`single-page app: an earlier view's reports never reach a Matomo that ${description} makes ready on the next view right after reset()`, async ({
+    page,
+  }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
+    // Matomo's container has loaded, but its tracker is created only on the
+    // next view, as when the visitor consents there.
+    await stubMatomo(page, 'tag-manager')
+    if (resetter === 'listener') {
+      // Before the page's scripts, and so before the add-on's listener, as
+      // an inline script above the add-on's script tag adds it. The site's
+      // router, run by the first scroll depth milestone: it ends the view,
+      // shows the next one, and there Matomo becomes ready, all before it
+      // returns.
+      await page.addInitScript(() => {
+        const route = (event: Event) => {
+          const report = (event as CustomEvent<Report>).detail
+          if (report.type !== 'milestone' || report.metric !== 'scrollDepth') return
+          document.removeEventListener('kntnt-engagement-metrics:milestone', route)
+          const global = window as unknown as Spa
+          global.KntntEngagementMetrics.measurer.reset()
+          document.title = 'View two'
+          global.matomo.ready()
+        }
+        document.addEventListener('kntnt-engagement-metrics:milestone', route)
+      })
+    }
+    await addScripts(page, [matomo])
+    await open(page, 'article', { visibility: 'visible' })
+    await page.evaluate((resetter) => {
+      document.title = 'View one'
+      if (resetter === 'listener') return
+      const global = window as unknown as Spa
+      const { measurer } = global.KntntEngagementMetrics
+      // The same router, as a receiver.
+      const unsubscribe = measurer.subscribe((report) => {
+        if (report.type !== 'milestone' || report.metric !== 'scrollDepth') return
+        unsubscribe()
+        measurer.reset()
+        document.title = 'View two'
+        global.matomo.ready()
+      })
+    }, resetter)
+    // View one reaches the threshold, and its first milestones end it.
+    await page.clock.runFor(12_000)
+    await page.clock.runFor(12_000)
+    await setVisibility(page, 'hidden')
+
+    // View one's reports were held while Matomo was not ready, and its end
+    // dropped them before Matomo became ready. Its scroll depth milestone,
+    // which the router ran on, does not come with view two's title either.
+    const sent = await events(page)
+    expect(sent[0]?.slice(2)).toEqual(['read 10s', 'View two'])
+    expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'View two'])
+    expect(sent.filter((command) => command[3] !== 'View two')).toEqual([])
     expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
   })
 }
