@@ -96,10 +96,11 @@ jobs:
           bun-version-file: .bun-version
           no-cache: true # download Bun, rather than restore it from the cache
 
+      # The same Node and npm as the publish job.
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '24.22.3'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 
@@ -174,11 +175,15 @@ jobs:
           bun-version-file: .bun-version
           no-cache: true # download Bun, rather than restore it from the cache
 
-      # Trusted publishing needs npm 11.5.1 or later, which Node 24 includes.
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 includes:
+      # 24.22.3 has npm 11.19.1. The exact version, so that the npm that
+      # publishes changes only when this line does (tests/workflows/pins.test.ts).
+      # Dependabot does not update it: change it here and in the dry-run job,
+      # by hand.
       - name: Install Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: '24.22.3'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false # a poisoned cache could reach the OIDC token
 

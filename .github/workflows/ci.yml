@@ -308,26 +308,32 @@ jobs:
         with:
           persist-credentials: false
 
-      # Looks up every package in bun.lock in the OSV database. osv-scanner
-      # exits with 1 when it finds a vulnerability and with other codes when
-      # it fails, and a Docker action's exit code cannot be told apart, so
-      # the step may fail and the next one checks that it scanned.
-      - name: Scan the dependencies
-        id: scan
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
-        continue-on-error: true
-        with:
-          scan-args: |-
-            --format=sarif
-            --output-file=osv-scanner.sarif
-            --recursive
-            ./
-
-      - name: Check that the scan completed
-        if: steps.scan.outcome == 'failure'
+      # osv-scanner's own binary from its release, checked against the
+      # SHA-256 in the release's osv-scanner_SHA256SUMS. Its action runs a
+      # container image that it names by tag, which can be pushed again under
+      # the same action SHA (tests/workflows/pins.test.ts). Dependabot does
+      # not update these two values: change them together, by hand.
+      - name: Install osv-scanner
+        env:
+          VERSION: 2.7.1
+          SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
-          if [ ! -s osv-scanner.sarif ]; then
-            echo "::error::osv-scanner failed without writing its results. See the step above."
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/v$VERSION/osv-scanner_linux_amd64"
+          echo "$SHA256  $RUNNER_TEMP/osv-scanner" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+
+      # Looks up every package in bun.lock in the OSV database. osv-scanner
+      # exits with 0 when it finds no vulnerability and with 1 when it finds
+      # some, which the steps below upload and list. Any other code, or no
+      # results, means that it failed.
+      - name: Scan the dependencies
+        run: |
+          status=0
+          "$RUNNER_TEMP/osv-scanner" scan source --format=sarif \
+            --output-file=osv-scanner.sarif --recursive ./ || status=$?
+          if [ "$status" -gt 1 ] || [ ! -s osv-scanner.sarif ]; then
+            echo "::error::osv-scanner failed with exit code $status, without writing its results."
             exit 1
           fi
 

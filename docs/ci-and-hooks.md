@@ -51,6 +51,7 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 
 - **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them.
 - **Bun is pinned in one place,** `.bun-version`, and every workflow passes it to `oven-sh/setup-bun` as `bun-version-file`.
+- **Other tools are pinned in the workflows,** where Dependabot does not update them: Node by its exact version in `release.yml`, osv-scanner's binary by its version and SHA-256 in `ci.yml`, and Scorecard's container image by its digest in `scorecard.yml`. Their actions run images named by tag, so the workflows do not use them. Change these pins by hand, as each one's comment says. `tests/workflows/pins.test.ts` fails on an image named by tag, a download without a SHA-256 check, or a Node version that is not exact.
 - **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block, with a comment on why. Only the jobs that upload findings to code scanning ask for `security-events: write`.
 - **A called workflow gets no more permissions than its caller grants,** so `release.yml`'s `ci` job grants `security-events: write` for `ci.yml`'s security jobs. Without it, the release workflow would not start. A job added to `ci.yml` that asks for a new permission needs it there too.
 
@@ -96,7 +97,7 @@ They look for security problems in the code, the workflows and the dependencies 
 
 - **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
 - **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.
-- **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
+- **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database, with osv-scanner's binary from its release, checked against its SHA-256. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
 
 **They only warn for now.** A finding fails no job until #51 has fixed or accepted those that #49 found. Then `SECURITY_FINDINGS: warn`, at the top of `ci.yml`, becomes `fail`, and a high or critical finding fails its job, and so stops `main` and a release. The jobs judge the findings in their SARIF files, not the alerts dismissed on GitHub, so a finding the maintainer accepts is then left out in the tool's own configuration, such as `osv-scanner.toml`, with the reason.
 
@@ -104,7 +105,7 @@ A job still fails when its tool cannot run, as when osv-scanner fails without wr
 
 ### OpenSSF Scorecard, once a week
 
-The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. Scorecard's action runs only on the default branch, so the workflow cannot be tried on another one. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
+The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. It runs Scorecard's container image by its digest, with the inputs its action would pass. Scorecard's action runs only on the default branch, so the workflow cannot be tried on another one. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
 
 ### Measuring a branch on CI
 

@@ -39,8 +39,8 @@ esac
 # One finding per line: severity, path, line, rule and the first line of the
 # message, separated by tabs. CodeQL keeps its rules in tool.extensions and
 # the others in tool.driver, so both are searched. osv-scanner gives absolute
-# file: URIs, inside its container on CI, so paths are made relative to the
-# checkout, as annotations need them.
+# file: URIs, so paths are made relative to the checkout, as annotations
+# need them.
 findings=$(jq -r --arg root "${GITHUB_WORKSPACE:-$PWD}" '
   .runs[]
   | ([.tool.driver.rules[]?] + [.tool.extensions[]?.rules[]?]) as $rules
@@ -59,7 +59,7 @@ findings=$(jq -r --arg root "${GITHUB_WORKSPACE:-$PWD}" '
   | [
       $severity,
       ($where.artifactLocation.uri // "" | sub("^file://"; "")
-        | ltrimstr($root + "/") | ltrimstr("/github/workspace/")),
+        | ltrimstr($root + "/")),
       ($where.region.startLine // 1 | tostring),
       $id,
       ($result.message.text // "" | split("\n")[0] | gsub("\t"; " "))
