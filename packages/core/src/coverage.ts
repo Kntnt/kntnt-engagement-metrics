@@ -1,6 +1,6 @@
 import { shownSideways } from './clip.js'
 import type { Text } from './text.js'
-import { frameInWindow, type Strip, type View } from './zone.js'
+import { frameInWindow, intersect, type Strip, type View } from './zone.js'
 
 /** The distance between the points sampled down an element, in px. */
 const step = 20
@@ -43,8 +43,7 @@ export function coveredStrips(texts: readonly Text[], view: View, zone: Strip): 
   const width = window.innerWidth - 1
   const bottom = Math.min(window.innerHeight, frameInWindow(view)?.[1] ?? Infinity) - 1
   for (const { node, top, height, clips } of texts) {
-    const from = Math.max(top - scrollY, zone[0])
-    const to = Math.min(top - scrollY + height, zone[1])
+    const [from, to] = intersect([top - scrollY, top - scrollY + height], zone)
     // Only text in the zone is sampled, and only its box is read.
     if (from >= to) continue
     // The centre of the part of the box that shows sideways, read now, for

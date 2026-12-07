@@ -112,11 +112,12 @@ export function zoneIntervals(
   top: number,
   height: number,
   scrollY: number,
-  [zoneTop, zoneBottom]: Strip,
+  zone: Strip,
 ): Interval[] {
   const spanTop = top - scrollY
-  const start = (Math.max(spanTop, zoneTop) - spanTop) / height
-  const end = (Math.min(spanTop + height, zoneBottom) - spanTop) / height
+  const [from, to] = intersect([spanTop, spanTop + height], zone)
+  const start = (from - spanTop) / height
+  const end = (to - spanTop) / height
   // Also false for height 0, where both shares are NaN or infinite.
   return start < end && height > 0 ? [[start, end]] : []
 }
