@@ -5,7 +5,10 @@ import { warn } from './warn.js'
 export const defaults: Config = Object.freeze({
   root: null,
   text: 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption',
-  exclude: '',
+  // A reader looks things up in a table rather than reading every cell, skims
+  // a table of contents, and fills in a form (#44). A site's own exclude
+  // replaces this, so it repeats them if it wants them left out.
+  exclude: 'table, nav, form',
   readingSpeed: 1100,
   // From the rough check (#31, ADR-0002): with a ruler on the window, the
   // reader marked where he starts and stops reading before he scrolls, at
@@ -69,7 +72,7 @@ const isZone = (value: unknown): boolean => {
 const checks: { [K in keyof Config]: (value: unknown) => boolean } = {
   root: (value) => value === null || isSelector(value),
   text: isSelector,
-  // The empty string is the default and means that nothing is excluded.
+  // The empty string excludes nothing, as a site may want instead of the default.
   exclude: (value) => value === '' || isSelector(value),
   readingSpeed: isPositive,
   readingZone: isZone,

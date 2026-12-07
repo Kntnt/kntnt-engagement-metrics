@@ -17,7 +17,7 @@ describe('defaults', () => {
     expect(defaults).toEqual({
       root: null,
       text: 'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption',
-      exclude: '',
+      exclude: 'table, nav, form',
       readingSpeed: 1100,
       readingZone: [0.1, 0.8],
       scrollSpeed: 400,

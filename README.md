@@ -72,10 +72,12 @@ Settings are `data-` attributes on the core's script tag. All are optional, and 
 ```html
 <script src="/js/kntnt-engagement-metrics.min.js"
         data-reading-speed="1000"
-        data-exclude=".related, .comments"
+        data-exclude="table, nav, form, .related, .comments"
         data-scroll-depth-milestones="10 20 30 40 50 60 70 80 90 100"
         defer></script>
 ```
+
+A setting replaces its default, so `data-exclude` above repeats its default, `table, nav, form`, to keep tables, navigation and forms out of the text.
 
 Load the files as classic scripts, with or without `defer` or `async`, not with `type="module"`: each file reads its settings from its own script tag while it runs.
 
@@ -149,7 +151,7 @@ The library measures three things for each page view:
 - **Reading ratio:** the share of the text's letters that have earned their reading time.
 - **Scroll depth:** how far down the text the visitor has seen, as the share of the text's letters above the lowest point that has been inside the window.
 
-All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article. A long header, a comment section or a large footer changes none of them. Reading ratio and scroll depth also leave out text that is not rendered, such as a closed accordion or the rest of a story behind "Read more", until it is. Text that is clipped away counts as not rendered, as in an accordion folded with CSS or in a preview that shows only the first lines of a paragraph: only the lines shown count. A line cut short, as one that ends in an ellipsis, counts only the part of it that is shown. Text out of sight beside the window, or beside a box that clips it, such as the hidden slides of a carousel or a panel that waits to slide in, counts only once more than half of it shows, and text above the top of the page never counts. Both can therefore fall when such text opens or comes into sight. The reading ratio can fall far, because none of the opened text has earned its reading time yet: if a fifth of a story is shown above "Read more", the reading ratio is 1 once that fifth has earned its time, and falls to about 0.2 when the rest opens. Scroll depth falls only when the opened text, or text it pushes down, ends up below the lowest point that has been inside the window.
+All three are measured on the text alone: by default the paragraphs, list items, headings, quotes and captions of the article, outside its tables, navigation and forms. A reader looks things up in a table rather than reading every cell, skims a table of contents, and fills in a form. A long header, a comment section or a large footer changes none of them. Reading ratio and scroll depth also leave out text that is not rendered, such as a closed accordion or the rest of a story behind "Read more", until it is. Text that is clipped away counts as not rendered, as in an accordion folded with CSS or in a preview that shows only the first lines of a paragraph: only the lines shown count. A line cut short, as one that ends in an ellipsis, counts only the part of it that is shown. Text out of sight beside the window, or beside a box that clips it, such as the hidden slides of a carousel or a panel that waits to slide in, counts only once more than half of it shows, and text above the top of the page never counts. Both can therefore fall when such text opens or comes into sight. The reading ratio can fall far, because none of the opened text has earned its reading time yet: if a fifth of a story is shown above "Read more", the reading ratio is 1 once that fifth has earned its time, and falls to about 0.2 when the rest opens. Scroll depth falls only when the opened text, or text it pushes down, ends up below the lowest point that has been inside the window.
 
 #### The reading zone
 
@@ -182,7 +184,7 @@ Text under something else on the page cannot be read, so it earns nothing. Examp
 |---|---|---|---|
 | `root` | `data-root` | `null` | CSS selector for the text root, the part of the page that holds the text. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
-| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. |
+| `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute. See [Reading speed per script](#reading-speed-per-script). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom. The zone must be at least 0.1 high. |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast and stops the clock. |

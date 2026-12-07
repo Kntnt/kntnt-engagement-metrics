@@ -97,7 +97,7 @@ interface Measurer {
 |---|---|---|---|
 | `root` | `data-root` | `null` | CSS selector for the text root. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
-| `exclude` | `data-exclude` | `''` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. |
+| `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
 | `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom (ADR-0002). |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |

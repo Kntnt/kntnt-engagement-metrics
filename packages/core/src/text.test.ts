@@ -82,6 +82,30 @@ describe('the text', () => {
     expect(found({ exclude: '.ad, .related' })).toEqual([['keep', 4]])
   })
 
+  it('leaves out tables, navigation and forms by default, also the text inside them', () => {
+    page(`
+      <article>
+        <p id="keep">Kept</p>
+        <table><tr><td><p id="cell">Cell</p></td></tr></table>
+        <nav><ul><li id="toc">Contents</li></ul></nav>
+        <form><p id="field">Your name</p></form>
+      </article>`)
+    expect(found()).toEqual([['keep', 4]])
+  })
+
+  it("replaces the default with a site's own exclude", () => {
+    page(`
+      <article>
+        <p id="keep">Kept</p>
+        <p id="ad" class="ad">Advert</p>
+        <table><tr><td><p id="cell">Cell</p></td></tr></table>
+      </article>`)
+    expect(found({ exclude: '.ad' })).toEqual([
+      ['keep', 4],
+      ['cell', 4],
+    ])
+  })
+
   it('leaves out the letters of parts that match config.exclude', () => {
     page(`
       <article>
