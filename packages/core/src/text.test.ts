@@ -145,6 +145,25 @@ describe('the text', () => {
     expect(found()).toEqual([])
   })
 
+  it('matches config.exclude once, however much text and how many parts there are', () => {
+    // A slow selector, as with :has(), matched for each text element and
+    // each part, made the start grow with the square of the page.
+    page(
+      `<article>${'<p>Text with <b>a part</b> <span class="ad">Advert</span>.</p>'.repeat(200)}</article>`,
+    )
+    const methods = ['closest', 'matches', 'querySelector', 'querySelectorAll'] as const
+    const spies = methods.map((method) => spyOn(Element.prototype, method))
+    try {
+      expect(find({ exclude: '.ad' }).texts.map((text) => text.allLetters)).toEqual(
+        Array(200).fill(13),
+      )
+      const matched = spies.flatMap((spy) => spy.mock.calls).filter(([s]) => s === '.ad')
+      expect(matched).toHaveLength(1)
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
   it('leaves out the letters of parts that match config.exclude', () => {
     page(`
       <article>

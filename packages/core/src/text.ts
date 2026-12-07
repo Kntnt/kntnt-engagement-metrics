@@ -121,17 +121,30 @@ function partsOf(node: Element, leftOut: (element: Element) => boolean): Map<Ele
  * root (ADR-0016). A form or a table around the root, as when ASP.NET Web
  * Forms puts the whole page in a form or an old site lays it out in a table,
  * would otherwise leave out all the text, and so would the root itself,
- * which a site may have pointed at a form. closest() gives the nearest
- * match, so a match inside the root is always found before one around it.
+ * which a site may have pointed at a form. querySelectorAll() on the root
+ * gives the matches inside it, never the root itself nor what lies around
+ * it, though it matches them in the whole page's context, as closest() does.
+ *
+ * The selector is matched once per scan. Matched for each text element and
+ * each part, a slow selector, as with `:has()`, would make finding the text
+ * grow with the square of the page, and one nested on purpose could hold
+ * the page for seconds. The walk up to the root goes through a tree walker,
+ * which ends at the root.
  *
  * @param root - The text root.
  * @param exclude - The selector, of which the empty string leaves out nothing.
  * @returns The test, for text elements and their parts alike.
  */
 function excludedIn(root: Element, exclude: string): (element: Element) => boolean {
+  const matches = new Set<Node>(exclude ? root.querySelectorAll(exclude) : [])
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
   return (element) => {
-    const match = exclude ? element.closest(exclude) : null
-    return !!match && match !== root && root.contains(match)
+    walker.currentNode = element
+    // parentNode() ends at the root, which is never among the matches.
+    for (let node: Node | null = element; node; node = walker.parentNode()) {
+      if (matches.has(node)) return true
+    }
+    return false
   }
 }
 
