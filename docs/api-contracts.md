@@ -263,7 +263,7 @@ The IIFE takes no attributes. It listens for the core's DOM events.
 
 ```ts
 interface GtagOptions {
-  /** G- measurement IDs to send to. Default: detect the IDs on the page. */
+  /** G- measurement IDs to send to, once the page has loaded them. Default: detect the IDs on the page. */
   measurementIds?: string[]
 }
 
@@ -291,13 +291,14 @@ Every event also carries these parameters, all whole numbers rounded down:
 **Delivery** (ADR-0011). The add-on decides how to send each time it sends, because GA may load late:
 
 1. **The send function:** if `window.gtag` is a function, the add-on calls it. Otherwise it pushes `arguments` to the data layer, as Google's own snippet does. The data layer is `window.dataLayer`, unless `window.google_tag_manager` names exactly one other data layer.
-2. **`send_to`:** with configured IDs, the add-on adds `send_to` with them, as given. Otherwise it collects the G- IDs loaded on the page:
+2. **`send_to`:** the add-on collects the G- IDs loaded on the page:
    - the `destinations` of each container in `window.google_tag_data?.tidr?.container`;
    - the keys of `window.google_tag_manager` that begin with `G-`.
 
-   If it finds any, it adds `send_to` with them. If it finds none, it sends without `send_to`, which reaches every ID set up with an in-page `config` command. It never adds an ID that is not on the page.
-3. **No consent calls:** the add-on never calls `gtag('consent', …)`.
-4. **Errors:** a throwing `gtag` is caught.
+   Without configured IDs, if it finds any, it adds `send_to` with them. If it finds none, it sends without `send_to`, which reaches every ID set up with an in-page `config` command. It never adds an ID that is not on the page.
+3. **Configured IDs** (ADR-0011, amended 2026-12-07): with configured IDs, the add-on adds `send_to` with those of them that it finds loaded, in the order given, and never sends to one that it does not find. While it finds none of them, or no send function, the events wait in a queue. The queue is flushed when a later report arrives and when the page is hidden. If the events still wait when the page view ends, the queue is dropped, and one `console.warn` says so. A waiting event is never sent without `send_to` instead.
+4. **No consent calls:** the add-on never calls `gtag('consent', …)`.
+5. **Errors:** a throwing `gtag` is caught.
 
 ## Overlay: `@kntnt/engagement-metrics-overlay`
 

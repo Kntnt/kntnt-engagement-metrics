@@ -19,7 +19,7 @@ The add-on's tag takes one attribute:
 
 | Attribute | Default | Meaning |
 |---|---|---|
-| `data-measurement-id` | none: the IDs found on the page | One or more G- measurement IDs, separated by spaces, to send to. See [Choosing the measurement IDs](#choosing-the-measurement-ids). |
+| `data-measurement-id` | none: the IDs found on the page | One or more G- measurement IDs, separated by spaces, to send to once the page has loaded them. See [Choosing the measurement IDs](#choosing-the-measurement-ids). |
 
 ### ESM
 
@@ -89,9 +89,10 @@ The other parameters, `reading_time`, `reading_ratio` and `scroll_depth`, can be
 
 Under Google Tag Manager, and since November 2026 under Google's own tag snippet as well, an event without `send_to` does not reach GA4. The add-on therefore adds `send_to` with the G- measurement IDs already loaded on the page. It finds them in Google's own globals each time it sends, so GA4 may load after the add-on, for example once the visitor has consented. If it finds none, it sends without `send_to`, which reaches every ID set up with a `config` command on the page.
 
-With `data-measurement-id`, or `measurementIds` in `registerGtag()`, the add-on sends to the IDs you give instead, exactly as given.
+With `data-measurement-id`, or `measurementIds` in `registerGtag()`, the add-on sends only to the IDs you give, and of them only to those that the page has loaded when it sends. Use it to keep the events away from other IDs on the page.
 
-> **Give only an ID that the page already loads.** When an event is sent to an ID that is not loaded, Google's tag loads GA for that ID by itself. On a site that holds GA back until the visitor consents, that would send data for visitors who have not consented. The add-on never adds such an ID itself; an ID in the attribute is used as given.
+- **An ID that the page does not load gets nothing.** When an event is sent to an ID that is not loaded, Google's tag loads GA for that ID by itself. On a site that holds GA back until the visitor consents, that would send data for visitors who have not consented. So load every ID you give on the page, with Google's tag or a Tag Manager container.
+- **Until one of them is loaded, the events wait,** for example until the visitor consents and the site loads GA. They are sent with the next event, or when the page is hidden. Those still waiting when the visitor leaves the page are dropped, and the console says so once. They are never sent without `send_to` instead, which would reach the IDs you left out.
 
 ## How it sends
 
@@ -99,7 +100,7 @@ Each time it sends, the add-on uses what is on the page at that moment:
 
 1. If a global `gtag` function exists, it calls `gtag('event', name, parameters)`. A plugin that replaces `gtag`, as MonsterInsights does for visitors it excludes, therefore decides as it would for any other event.
 2. Otherwise it pushes the same command to the data layer, as an `arguments` object, the way Google's snippet does. The data layer is `window.dataLayer`, unless Tag Manager reads exactly one data layer with another name.
-3. If neither exists, nothing is sent, and the console says so once.
+3. If neither exists, nothing is sent, and the console says so once. With measurement IDs given, the events wait instead, as [above](#choosing-the-measurement-ids).
 
 A `gtag` that throws is caught, and the console says so once. The add-on never throws into the page.
 
