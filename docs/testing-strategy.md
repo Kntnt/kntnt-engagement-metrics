@@ -21,6 +21,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - defaults;
   - parsing every `data-` attribute (numbers, space-separated lists, booleans, `data-start="manual"`);
   - every invalid value gives one warning and keeps its default, or the current value in `configure()`;
+  - a milestone list with a hole is invalid, and each item of a list is read once, so that the list kept is the list checked;
   - milestone lists are sorted and de-duplicated;
   - nothing throws.
 - **`letters`:**

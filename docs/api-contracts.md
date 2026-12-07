@@ -120,7 +120,7 @@ interface Measurer {
 
 - Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0.
 - `readingZone` must be exactly two numbers, its top and bottom, with 0 ≤ top < bottom ≤ 1 and bottom − top ≥ 0.1.
-- Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list is sorted and de-duplicated.
+- Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list with a hole, such as `[10, , 30]`, which only the JavaScript API can make, is invalid too, because a hole is no number and would be reported as a milestone without a value. A list is sorted and de-duplicated, and each of its items is read once, so that the list kept is the list checked.
 - Selectors must parse.
 
 An invalid field logs one `console.warn` and keeps its default, or its current value in `configure()`. A missing or `undefined` field takes its default silently. Only an object's own properties are read, so settings inherited from a prototype are ignored. Nothing throws, because values often come from CMS settings.
