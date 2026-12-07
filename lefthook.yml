@@ -10,6 +10,18 @@ pre-commit:
       run: bunx biome check --no-errors-on-unmatched {staged_files}
     typecheck:
       run: bun run typecheck
+    # Looks for secrets in the staged changes, and stops the commit on any,
+    # without printing them (#49). Without gitleaks the commit goes through
+    # with a warning: GitHub's push protection, not this hook, is the gate
+    # that cannot be skipped. To make a missing gitleaks stop the commit,
+    # change the exit 0 below to exit 1.
+    secrets:
+      run: |
+        if ! command -v gitleaks > /dev/null 2>&1; then
+          echo "warning: gitleaks is not installed, so this commit was not checked for secrets. Install it, e.g. with 'brew install gitleaks': see CONTRIBUTING.md." >&2
+          exit 0
+        fi
+        gitleaks git --pre-commit --staged --redact --no-banner --verbose
 
 pre-push:
   parallel: false
