@@ -142,6 +142,13 @@ describe('release.yml', () => {
     expect(scripts).not.toContain('gh release')
   })
 
+  it('publishes only from the release environment, which the maintainer can protect', () => {
+    const environments = Object.values(jobs)
+      .filter((job) => canWrite(permissionsOf(job, release), 'id-token'))
+      .map((job) => (typeof job.environment === 'object' ? job.environment.name : job.environment))
+    expect(environments).toEqual(['release'])
+  })
+
   it('runs CI before the dry run and before publishing', () => {
     expect(needsOf(jobs['dry-run'] ?? {})).toContain('ci')
     expect(needsOf(jobs.publish ?? {})).toContain('ci')

@@ -139,12 +139,21 @@ Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on a
 **Manual setup by the maintainer on npmjs.com,** for each of the four packages, on its settings page (`https://www.npmjs.com/package/<name>/access`):
 
 1. **Once, at any time:** under **Publishing access**, choose **Require two-factor authentication and disallow tokens**, then click **Update Package Settings**. This does not affect trusted publishing.
-2. **On the day of the first release from GitHub Actions, not earlier:** under **Trusted Publisher**, choose **GitHub Actions** and enter `Kntnt`, `kntnt-engagement-metrics` and `release.yml`, with no environment. All fields are case-sensitive.
+2. **On the day of the first release from GitHub Actions, not earlier:** under **Trusted Publisher**, choose **GitHub Actions** and enter `Kntnt`, `kntnt-engagement-metrics` and `release.yml`. All fields are case-sensitive. The environment, `release`, is added once it has been set up on GitHub (below).
    - Allow `npm publish`. A trusted publisher created after 2026-09-03 allows only `npm stage publish` unless told otherwise.
    - Leave `npm dist-tag` off.
    - Publish the release within 2 days. npm lets a new trusted publisher expire if it has not published by then.
 
 npm checks none of these fields when they are saved. A mistake shows up only when the release is published, usually as `E404` or `ENEEDAUTH`. The `repository.url` in each `package.json` must match the GitHub repository exactly, as it does now.
+
+**Still to do by the maintainer: the `release` environment.** The `publish` job runs in the environment `release`, so that rules on GitHub decide which runs may publish, and npm can be told to accept only those. GitHub creates the environment, without any rules, the first time the job runs. Once this workflow is on `main`:
+
+1. **On GitHub,** under **Settings → Environments**, open `release`, or create it with **New environment**:
+   - under **Deployment protection rules**, tick **Required reviewers**, add the maintainer, and click **Save protection rules**;
+   - under **Deployment branches and tags**, choose **Selected branches and tags**, and add a rule of the type **Tag** with the pattern `v*`.
+2. **On npmjs.com,** for each of the four packages, edit the trusted publisher under **Trusted Publisher** and enter `release` as the environment.
+
+Every release then waits for the maintainer to approve the `publish` job, under **Review deployments** on the run's page, and runs it only on a tag that begins with `v`. npm accepts a token only from a job in that environment. A mistake in step 2 shows up, as above, only when the next release is published.
 
 ### Branch protection (manual setup on GitHub)
 
