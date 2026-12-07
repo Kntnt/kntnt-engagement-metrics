@@ -1,5 +1,5 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
-import { type Overlay, type OverlayOptions, registerOverlay } from './overlay.js'
+import { listening, type Overlay, type OverlayOptions, registerOverlay } from './overlay.js'
 import { warn } from './warn.js'
 
 const brand = Symbol.for('kntnt-engagement-metrics')
@@ -58,9 +58,7 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   if (document.readyState === 'complete') {
     attach()
   } else {
-    // Without a prototype: the browser reads a member that is left out from
-    // Object.prototype, where a script could have set it.
-    const options = { __proto__: null, signal: controller.signal } as AddEventListenerOptions
+    const options = listening(controller.signal)
     document.addEventListener('DOMContentLoaded', attach, options)
     window.addEventListener('load', attach, options)
   }

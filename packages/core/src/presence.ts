@@ -21,15 +21,12 @@ export interface Presence {
  * There is no idle timeout: a visitor who sits still is not absent, and the
  * reading zone's cap is what stops the clock.
  *
- * @param signal - Removes every listener when the page view ends.
+ * @param options - The options of every listener of the page view, whose
+ *   signal removes them when it ends.
  * @param changed - Called when the visitor leaves or comes back.
  * @returns The presence, which follows the visitor from now on.
  */
-export function watchPresence(signal: AbortSignal, changed: () => void): Presence {
-  // Without a prototype: the browser reads a member that is left out from
-  // Object.prototype, where a once: true would remove each listener after
-  // its first event.
-  const options = { __proto__: null, passive: true, signal } as AddEventListenerOptions
+export function watchPresence(options: AddEventListenerOptions, changed: () => void): Presence {
   const presence = {
     present: true,
     use() {

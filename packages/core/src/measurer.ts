@@ -58,6 +58,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const emitter = createEmitter()
   // Set while a page view runs. Every listener is tied to its signal.
   let controller: AbortController | undefined
+  // The options of every listener of the page view, with its signal.
+  let options: AddEventListenerOptions | undefined
   // Set while start() waits for the document to be parsed, so that stop()
   // can cancel the wait.
   let waiting: AbortController | undefined
@@ -268,11 +270,8 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   }
 
   /**
-   * Listens for each of `types` on `target` while the page view runs. Every
-   * listener is passive and tied to the page view's signal, so that stop()
-   * removes it with the rest. The options have no prototype, because the
-   * browser reads a member that is left out from Object.prototype, where a
-   * once: true would remove each listener after its first event.
+   * Listens for each of `types` on `target` while the page view runs, with
+   * the page view's options.
    *
    * @param target - The window or the document.
    * @param types - The types of the events.
@@ -280,11 +279,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const listen = (target: EventTarget, types: string[], handler: () => void) => {
     for (const type of types) {
-      target.addEventListener(type, handler, {
-        __proto__: null,
-        passive: true,
-        signal: controller?.signal,
-      } as AddEventListenerOptions)
+      target.addEventListener(type, handler, options)
     }
   }
 
@@ -352,7 +347,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Without text, nothing is registered and nothing is reported.
     if (!texts.length) return
     controller = new AbortController()
-    presence = watchPresence(controller.signal, update)
+    // Every listener of the page view is passive and tied to its signal, so
+    // that stop() removes it with the rest. The options have no prototype,
+    // because the browser reads a member that is left out from
+    // Object.prototype, where a once: true would remove each listener after
+    // its first event.
+    options = {
+      __proto__: null,
+      passive: true,
+      signal: controller.signal,
+    } as AddEventListenerOptions
+    presence = watchPresence(options, update)
     scroll = createScroll(!('onscrollend' in window))
     listenToPage()
     observer = new ResizeObserver(() => update(remeasure))

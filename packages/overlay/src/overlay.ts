@@ -58,6 +58,18 @@ button {
 `
 
 /**
+ * The options of the overlay's listeners, which `signal` removes. They have
+ * no prototype, because the browser reads a member that is left out from
+ * Object.prototype, where a once: true would remove a listener after its
+ * first event.
+ *
+ * @param signal - Removes the listeners.
+ * @returns The options to listen with.
+ */
+export const listening = (signal: AbortSignal) =>
+  ({ __proto__: null, signal }) as AddEventListenerOptions
+
+/**
  * Shows the measurement of `measurer` on the page. A developer tool: never
  * load it in production.
  *
@@ -95,10 +107,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
     adopt(root, style + inspectStyle)
     root.append(...live.nodes)
   }
-  // Hiding keeps the overlay's state, so a running check goes on. The
-  // options have no prototype: the browser reads a member that is left out
-  // from Object.prototype, where a once: true would remove the listener after
-  // the first key pressed.
+  // Hiding keeps the overlay's state, so a running check goes on.
   document.addEventListener(
     'keydown',
     (event) => {
@@ -109,7 +118,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
       if (host.hidden) live?.close()
       else live?.open()
     },
-    { __proto__: null, signal: controller.signal } as AddEventListenerOptions,
+    listening(controller.signal),
   )
   ;(document.body ?? document.documentElement).append(host)
   // Opened once in the page, where the layer can find its place.

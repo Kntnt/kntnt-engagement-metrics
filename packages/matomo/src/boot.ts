@@ -1,4 +1,4 @@
-import { connect } from './connect.js'
+import { connect, listening } from './connect.js'
 import { reportIn } from './report.js'
 import { warn } from './warn.js'
 
@@ -40,15 +40,8 @@ export function boot(): () => void {
         // that has run out, from reaching the page.
       }
     }
-    for (const type of types) {
-      // Options without a prototype: the browser reads a member that is
-      // left out from Object.prototype, where a once: true would remove the
-      // listener after its first report.
-      document.addEventListener(type, receive, {
-        __proto__: null,
-        signal: controller.signal,
-      } as AddEventListenerOptions)
-    }
+    const options = listening(controller.signal)
+    for (const type of types) document.addEventListener(type, receive, options)
     return () => controller.abort()
   })
 }
