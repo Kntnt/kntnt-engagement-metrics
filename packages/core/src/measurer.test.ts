@@ -1308,6 +1308,33 @@ describe('text added later', () => {
       measurer.stop()
     })
 
+    it('starts new text uncredited, whatever Object.prototype holds', () => {
+      // A prototype pollution bug elsewhere on the page can put plain values
+      // on Object.prototype, under the names of a text element's credit.
+      const prototype = Object.prototype as Record<string, unknown>
+      const pollutions = [{ waiting: 1e9 }, { letters: 1e9, credited: [[0, 1]] }]
+      for (const pollution of pollutions) {
+        const measurer = measuring()
+        at(3)
+        append('more', 'More words.')
+        Object.assign(prototype, pollution)
+        try {
+          measurer.rescan()
+        } finally {
+          for (const name of Object.keys(pollution)) delete prototype[name]
+        }
+        expect(credit(measurer)).toEqual([
+          ['title', [[0, 0.6]]],
+          ['body', []],
+          ['more', []],
+        ])
+        expect(measurer.inspect().letters).toEqual({ total: 22, credited: 3 })
+        measurer.stop()
+        document.getElementById('more')?.remove()
+        now = 0
+      }
+    })
+
     it('drops removed text with its letters and credit, and keeps the time and the reports', () => {
       const measurer = measuring()
       at(7.5)
