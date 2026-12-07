@@ -78,14 +78,9 @@ const coreFile = '/kntnt-engagement-metrics.min.js'
 /**
  * Counting runs per scenario, after the timed runs. One is enough, because
  * the counts hardly vary between runs of the same commit, and the ceilings'
- * margins take what varies. In 13 CI runs of the core at `053daa8` and
- * `6b67651`, most counts were the same in every run. Reading's hit tests
- * were 126, and 146 or 152 in three runs, when one more covered-text check
- * fell in its span. Fast scrolling's were 326 to 355, and the carousel's
- * page recalculated style 62 to 66 times. Once, in an earlier run, fast
- * scrolling counted 1 geometry measurement, with its 26 style reads, where
- * every other run counted none. Each counting run of the long scenarios
- * adds half a minute or more.
+ * margins take what varies. docs/testing-strategy.md (Budgets, Counts) gives
+ * how much they varied on CI. Each counting run of the long scenarios adds
+ * half a minute or more.
  */
 const countingRuns = 1
 
