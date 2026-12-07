@@ -262,7 +262,7 @@ const publish = (name: string, files: Record<string, string>, registry: Registry
   const tar = Bun.spawnSync(['tar', '-czf', tarball, '-C', staging, 'package'])
   expect(tar.exitCode).toBe(0)
   const sha512 = new Bun.CryptoHasher('sha512').update(readFileSync(tarball)).digest()
-  const url = `https://registry.npmjs.org/-/npm/v1/attestations/${name.replace('/', '%2f')}@2.0.0`
+  const url = `https://registry.npmjs.org/-/npm/v1/attestations/${name.replaceAll('/', '%2f')}@2.0.0`
   const manifest = {
     _id: `${name}@2.0.0`,
     'dist-tags': { latest: '2.0.0' },
@@ -284,7 +284,7 @@ const publish = (name: string, files: Record<string, string>, registry: Registry
   writeFileSync(tarball.replace(/\.tgz$/, '.json'), JSON.stringify(manifest))
   if (registry.provenance !== null) {
     const provenance: Provenance = {
-      subject: `pkg:npm/${name.replace('@', '%40')}@2.0.0`,
+      subject: `pkg:npm/${name.replaceAll('@', '%40')}@2.0.0`,
       sha512: sha512.toString('hex'),
       repository: 'https://github.com/Kntnt/kntnt-engagement-metrics',
       path: '.github/workflows/release.yml',
