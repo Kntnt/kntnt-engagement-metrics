@@ -99,7 +99,7 @@ They look for security problems in the code, the workflows and the dependencies 
 - **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.
 - **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database, with osv-scanner's binary from its release, checked against its SHA-256. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
 
-**They only warn for now.** A finding fails no job until #51 has fixed or accepted those that #49 found. Then `SECURITY_FINDINGS: warn`, at the top of `ci.yml`, becomes `fail`, and a high or critical finding fails its job, and so stops `main` and a release. The jobs judge the findings in their SARIF files, not the alerts dismissed on GitHub, so a finding the maintainer accepts is then left out in the tool's own configuration, such as `osv-scanner.toml`, with the reason.
+**A high or critical finding fails its job,** and so stops `main` and a release, because `SECURITY_FINDINGS`, at the top of `ci.yml`, is `fail`. Lower grades only warn. Until #51 had fixed the findings that #49 found, it was `warn`, and every finding only warned. The jobs judge the findings in their SARIF files, not the alerts dismissed on GitHub, so a finding the maintainer accepts is then left out in the tool's own configuration, such as `osv-scanner.toml`, with the reason.
 
 A job still fails when its tool cannot run, as when osv-scanner fails without writing its results.
 
@@ -160,7 +160,7 @@ Every release then waits for the maintainer to approve the `publish` job, under 
 
 ### Branch protection (manual setup on GitHub)
 
-Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. The security jobs only warn for now. Once #51 lets them fail, require them too.
+Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. Require the security jobs too, `codeql`, `zizmor` and `osv-scanner`: a high or critical finding fails them.
 
 ### Security settings (manual setup on GitHub)
 

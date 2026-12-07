@@ -63,18 +63,17 @@ test.describe('settings added to Object.prototype', () => {
   // Object.prototype. The ESM entries read their options from plain objects,
   // which inherit from it too.
 
-  // A-6: the GA4 add-on takes send_to IDs from Object.prototype. Its
-  // script-tag file reads `script.dataset.measurementId` (boot() in
-  // packages/gtag/src/boot.ts), and on every send it reads
-  // `window.google_tag_manager` and `window.google_tag_data`, which the
-  // window inherits from Object.prototype where Google's tag has not set
-  // them (loadedIds() in packages/gtag/src/tool.ts). A prototype pollution
-  // bug elsewhere on the page then sends the visitors' events to the
-  // attacker's GA property.
+  // A-6: the GA4 add-on takes its send_to IDs from its own tag and from
+  // Google's globals, never from Object.prototype. Its script-tag file reads
+  // its attribute with getAttribute() (boot() in packages/gtag/src/boot.ts),
+  // and on every send it reads `window.google_tag_manager`,
+  // `window.google_tag_data` and each step inside them only as properties of
+  // their own (loadedIds() in packages/gtag/src/tool.ts). Read through the
+  // prototype, a prototype pollution bug elsewhere on the page would send
+  // the visitors' events to the attacker's GA property.
   test('A-6: the GA4 add-on takes no measurement ID from data-measurement-id on the prototype', async ({
     page,
   }) => {
-    test.fail(true, 'A-6: a polluted measurementId sets send_to')
     await pollute(page, { measurementId: 'G-ATTACKER' })
     const trouble = await openAttacked(page)
     await expectAllWorking(page)
@@ -85,7 +84,6 @@ test.describe('settings added to Object.prototype', () => {
   test("A-6: the GA4 add-on takes no measurement ID from Google's globals on the prototype", async ({
     page,
   }) => {
-    test.fail(true, 'A-6: polluted Google globals set send_to')
     await pollute(page, {
       google_tag_manager: { 'G-ATTACKER': {} },
       google_tag_data: { tidr: { container: { 'GTM-X': { destinations: ['G-ATTACKER2'] } } } },
@@ -188,10 +186,8 @@ test.describe('members of option dictionaries added to Object.prototype', () => 
   // the core stopped following the scroll after the first scroll event, the
   // add-ons' script-tag files sent only the first milestone and the first
   // summary, and the overlay's hotkey never worked, since the first key of
-  // Ctrl+Shift+D removed its listener. The core, the Matomo add-on and the
-  // overlay now say `once: false`; the GA4 add-on's boot.ts does not yet.
+  // Ctrl+Shift+D removed its listener. All four files now say `once: false`.
   test('A-9: a once on Object.prototype leaves every listener in place', async ({ page }) => {
-    test.fail(true, "A-9: a polluted once removes the GA4 add-on's listeners after one event")
     await pollute(page, { once: true })
     await expectVisitCounted(page, await openAttacked(page))
   })
