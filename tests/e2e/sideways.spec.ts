@@ -288,29 +288,45 @@ test('a transition that never ends leaves sight unobserved for 2 s at most', asy
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
 })
 
+/**
+ * Opens carousel.html, starts a transform transition elsewhere on the page
+ * with `elsewhere`, and then moves the carousel to the second slide at once,
+ * with no transition of its own. Nothing is observed for sight while the
+ * other transition runs, so the first slide still counts.
+ *
+ * @param elsewhere - Starts a transform transition elsewhere on the page,
+ *   whose end never reaches the core.
+ * @returns The letters of the second slide's caption.
+ */
+const moveWhileTransitionRuns = async (page: Page, elsewhere: () => Promise<void>) => {
+  await openCarousel(page, 'transform')
+  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
+  await elsewhere()
+  await show(page, 1)
+  await rendered(page)
+  expect(await captions(page)).toEqual([first, 0, 0, 0])
+  return second
+}
+
 test('a transition removed with its element leaves sight unobserved for 2 s at most', async ({
   page,
 }) => {
   // Its cancel cannot reach the document once the element is gone.
-  await openCarousel(page, 'transform')
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        const toast = document.body.appendChild(document.createElement('div'))
-        toast.id = 'toast'
-        toast.style.transition = 'transform 10s'
-        // Its style before the change, which the transition starts from.
-        toast.style.transform = getComputedStyle(toast).transform
-        toast.addEventListener('transitionrun', () => resolve(), { once: true })
-        toast.style.transform = 'translateX(100px)'
-      }),
-  )
-  await page.$eval('#toast', (toast) => toast.remove())
-  // Moved at once, with no transition of its own.
-  await show(page, 1)
-  await rendered(page)
-  expect(await captions(page)).toEqual([first, 0, 0, 0])
+  const second = await moveWhileTransitionRuns(page, async () => {
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const toast = document.body.appendChild(document.createElement('div'))
+          toast.id = 'toast'
+          toast.style.transition = 'transform 10s'
+          // Its style before the change, which the transition starts from.
+          toast.style.transform = getComputedStyle(toast).transform
+          toast.addEventListener('transitionrun', () => resolve(), { once: true })
+          toast.style.transform = 'translateX(100px)'
+        }),
+    )
+    await page.$eval('#toast', (toast) => toast.remove())
+  })
 
   await page.clock.runFor(2000)
   await expect.poll(() => captions(page)).toEqual([0, second, 0, 0])
@@ -321,25 +337,21 @@ test('a transition restarted on every frame leaves sight unobserved for 2 s at m
 }) => {
   // As on an element that follows the pointer: its transition is cancelled
   // and runs again on every frame, so it never ends.
-  await openCarousel(page, 'transform')
-  const [first, second] = [await letters(page, '#caption-1'), await letters(page, '#caption-2')]
-  await page.evaluate(() => {
-    const follower = document.body.appendChild(document.createElement('div'))
-    follower.style.cssText =
-      'position: fixed; top: 0; left: 0; width: 8px; height: 8px; transition: transform 300ms linear'
-    let x = 0
-    const step = () => {
-      x = (x + 7) % 300
-      follower.style.transform = `translateX(${x}px)`
+  const second = await moveWhileTransitionRuns(page, async () => {
+    await page.evaluate(() => {
+      const follower = document.body.appendChild(document.createElement('div'))
+      follower.style.cssText =
+        'position: fixed; top: 0; left: 0; width: 8px; height: 8px; transition: transform 300ms linear'
+      let x = 0
+      const step = () => {
+        x = (x + 7) % 300
+        follower.style.transform = `translateX(${x}px)`
+        requestAnimationFrame(step)
+      }
       requestAnimationFrame(step)
-    }
-    requestAnimationFrame(step)
+    })
+    await rendered(page)
   })
-  await rendered(page)
-  // Moved at once, with no transition of its own.
-  await show(page, 1)
-  await rendered(page)
-  expect(await captions(page)).toEqual([first, 0, 0, 0])
 
   // The guard observes again, and the restarts that come before the first
   // reports do not pause the observer before it has found the slide in.
