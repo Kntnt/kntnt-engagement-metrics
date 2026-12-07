@@ -440,8 +440,8 @@ describe('reports', () => {
       const events: string[] = []
       const listener = (event: Event) => events.push(event.type)
       document.addEventListener('kntnt-engagement-metrics:summary', listener)
+      const measurer = createMeasurer(config)
       try {
-        const measurer = createMeasurer(config)
         const missing = undefined as unknown as Parameters<Measurer['subscribe']>[0]
         if (first) measurer.subscribe(missing)
         measurer.subscribe(log)
@@ -461,8 +461,10 @@ describe('reports', () => {
         expect(measurer.getMetrics().readingTime).toBe(0)
         expect(reports.slice(3)).toEqual(['readingTime 2', 'scrollDepth 100', 'summary 2'])
         expect(events).toHaveLength(2)
-        measurer.stop()
       } finally {
+        // Stopped also when an assertion fails, so that its listeners and
+        // timer cannot fail the tests after it.
+        measurer.stop()
         document.removeEventListener('kntnt-engagement-metrics:summary', listener)
         now = 0
       }
@@ -1542,23 +1544,28 @@ describe('text added later', () => {
       const pollutions = [{ waiting: 1e9 }, { letters: 1e9, credited: [[0, 1]] }]
       for (const pollution of pollutions) {
         const measurer = measuring()
-        at(3)
-        append('more', 'More words.')
-        Object.assign(prototype, pollution)
         try {
-          measurer.rescan()
+          at(3)
+          append('more', 'More words.')
+          Object.assign(prototype, pollution)
+          try {
+            measurer.rescan()
+          } finally {
+            for (const name of Object.keys(pollution)) delete prototype[name]
+          }
+          expect(credit(measurer)).toEqual([
+            ['title', [[0, 0.6]]],
+            ['body', []],
+            ['more', []],
+          ])
+          expect(measurer.inspect().letters).toEqual({ total: 22, credited: 3 })
         } finally {
-          for (const name of Object.keys(pollution)) delete prototype[name]
+          // Stopped also when an assertion fails, so that its listeners and
+          // timer cannot fail the tests after it.
+          measurer.stop()
+          document.getElementById('more')?.remove()
+          now = 0
         }
-        expect(credit(measurer)).toEqual([
-          ['title', [[0, 0.6]]],
-          ['body', []],
-          ['more', []],
-        ])
-        expect(measurer.inspect().letters).toEqual({ total: 22, credited: 3 })
-        measurer.stop()
-        document.getElementById('more')?.remove()
-        now = 0
       }
     })
 

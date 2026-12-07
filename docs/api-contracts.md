@@ -268,7 +268,7 @@ The IIFE takes no attributes. It listens for the core's DOM events.
 
 **Delivery** (ADR-0011):
 
-- The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`. It checks this before each push, also of reports that waited, because a push runs the tracker's code, which may leave Matomo not ready. The rest then keep waiting.
+- The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`. It checks this before each push, also of reports that waited, because a push runs the tracker's code, which may leave Matomo not ready. The rest then keep waiting. One flush pushes no more reports than waited when it began, so that a push that sends a report back cannot keep it pushing for ever: the report sent back waits for the next flush.
 - Until then, reports wait in a queue. The queue is flushed when a later report arrives and Matomo is ready, and when the page is hidden. If Matomo never becomes ready, the queue is dropped when the page view ends, and one `console.warn` says so. The page view ends when the page is left, and when the core's `kntnt-engagement-metrics:end` says that `stop()` or `reset()` ended it. An earlier view of a single-page app thus never sends its reports, with its title, to a Matomo that becomes ready on a later view.
 - The add-on never calls `Matomo.getAsyncTracker()`, which creates a tracker as a side effect, nor `getTracker()`, nor any consent API.
 - A throwing tracker is caught.

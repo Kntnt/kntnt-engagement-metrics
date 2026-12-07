@@ -188,6 +188,38 @@ describe('registerMatomo', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it('pushes no more than waited when it began, also when each push sends a report back', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    // A tracker that, on each push, is not ready while it sends a report
+    // back, and then is ready again, as a script on the page could make it.
+    // Asked before each push, an unbounded flush would push for ever: the
+    // cap only ends the test if it does.
+    let pushes = 0
+    matomoReady()
+    Object.assign(window, {
+      _paq: {
+        push: (...commands: unknown[]) => {
+          if (++pushes > 100) throw new Error('pushed for ever')
+          pushed.push(...commands)
+          const matomo = (window as unknown as Page).Matomo as { initialized: boolean }
+          matomo.initialized = false
+          emit(scrolled(pushes))
+          matomo.initialized = true
+        },
+      },
+    })
+    emit(readTime(10))
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
+    // The report sent back waits for the next report, which pushes it.
+    emit(readTime(30))
+    expect(pushed).toEqual([
+      ['trackEvent', 'Reading', 'read 10s', 'An article'],
+      ['trackEvent', 'Reading', 'scroll 1%', 'An article'],
+      ['trackEvent', 'Reading', 'read 30s', 'An article'],
+    ])
+  })
+
   it('sends the rest of what waits when Matomo throws something that is not an error', () => {
     const { measurer, emit } = fakeMeasurer()
     register(measurer)
