@@ -277,7 +277,9 @@ jobs:
 
       # Signs which workflow run built each file attached below, and from
       # which commit, so that anyone can check a file and SRI.txt with
-      # gh attestation verify, whatever happens to the release later.
+      # gh attestation verify, whatever happens to the release later. The
+      # attestation does not tie a file to its name, so the check also finds
+      # the file's hash on its line in SRI.txt (docs/ci-and-hooks.md).
       - name: Attest the files
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

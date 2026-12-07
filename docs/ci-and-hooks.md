@@ -138,10 +138,24 @@ The workflow `.github/workflows/release.yml` runs when a GitHub release is publi
 
    It takes a version to be missing from npm only when npm answers so (`E404`), and fails when npm cannot answer, as in an outage. It lists the versions it found on npm;
 4. publishes the four packages, core first, but for the versions that step 3 listed, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
-5. writes the four IIFE files' SRI hashes to `SRI.txt` with `.github/scripts/sri.sh`, which fails the run rather than write a hash that is not a SHA-384, since a browser ignores such a hash, and attests the four files and `SRI.txt` with `actions/attest-build-provenance`, so that anyone can check where each was built, with `gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics --signer-workflow Kntnt/kntnt-engagement-metrics/.github/workflows/release.yml --source-ref refs/tags/v<version>`. With `--repo` alone, the check accepts a file that any run in the repository attested, such as the file of the same name from an older release: `--signer-workflow` holds it to `release.yml`, and `--source-ref` to the release's tag;
+5. writes the four IIFE files' SRI hashes to `SRI.txt` with `.github/scripts/sri.sh`, which fails the run rather than write a hash that is not a SHA-384, since a browser ignores such a hash, and attests the four files and `SRI.txt` with `actions/attest-build-provenance`, so that anyone can check where each was built (see *Checking a release's file*, below);
 6. attaches them to the release.
 
 A version already on npm is skipped, so a run that failed halfway can be re-run. Step 3 has then found npm's package to be the one this run would have published, published by this workflow at the release's tag, and the files attached to the release, which this run built, to be npm's. Step 4 does not ask npm again, so a version that appears on npm after step 3 is not skipped uncompared: step 4 publishes it, npm refuses, and the run fails.
+
+**Checking a release's file.** Anyone can check that a script-tag file attached to a release is the one that `release.yml` built for it under that name, whatever has happened to the release since. Download the file and the release's `SRI.txt` to one directory, and run these commands there, with `<version>` the release's version and `<file>` the file's name in the release:
+
+```sh
+gh attestation verify SRI.txt --repo Kntnt/kntnt-engagement-metrics --signer-workflow Kntnt/kntnt-engagement-metrics/.github/workflows/release.yml --source-ref refs/tags/v<version> &&
+gh attestation verify <file> --repo Kntnt/kntnt-engagement-metrics --signer-workflow Kntnt/kntnt-engagement-metrics/.github/workflows/release.yml --source-ref refs/tags/v<version> &&
+grep -qxF "<file> sha384-$(openssl dgst -sha384 -binary <file> | openssl base64 -A)" SRI.txt &&
+echo "<file> is the file of that name in release v<version>."
+```
+
+The last line prints its message only when all three checks before it pass, and the file is the release's only then:
+
+- **The first two** check that `release.yml` built `SRI.txt` and the file at the release's tag. With `--repo` alone, `gh attestation verify` accepts a file that any run in the repository attested, such as the file of the same name from an older release: `--signer-workflow` holds it to `release.yml`, and `--source-ref` to the release's tag.
+- **The third** checks that the file's SHA-384 is the one `SRI.txt` lists for the file's name. `gh attestation verify` finds a file's attestation by its bytes and never looks at its name, and a release attests all its files in one run, at one tag. Without this step, a genuine file of the release passes under another file's name, such as the overlay under the Matomo add-on's, which would then run the overlay in production. The step trusts `SRI.txt` only because the first command verified it.
 
 Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on any branch or tag. After the same checks, its `dry-run` job builds and packs the packages, stops at `npm publish --dry-run` and attaches nothing. Its token can only read the code, and it has no OIDC token. To publish for real by hand, turn the dry run off and run the workflow on the release tag. Only the `publish` job holds `id-token: write` and `contents: write`, and it runs only then and when a release is published. `tests/workflows/release.test.ts` checks which jobs each kind of run starts.
 
