@@ -20,8 +20,16 @@ This writes thin wrapper scripts into `.git/hooks/` that delegate to `lefthook.y
 
 | Hook | When it runs | What it checks | Blocking? |
 |------|-------------|----------------|-----------|
-| `pre-commit` | Before each commit is saved | Biome lint + typecheck (parallel) | Yes — commit aborts on failure |
+| `pre-commit` | Before each commit is saved | Biome lint + typecheck + gitleaks on the staged changes (parallel) | Yes — commit aborts on failure |
 | `pre-push` | Before `git push` sends to remote | Unit tests + build (sequential) | Yes — push aborts on failure |
+
+### Secrets in the pre-commit hook
+
+The `secrets` command runs [gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes, as `gitleaks git --pre-commit --staged --redact`, so that a token or a key is caught before it is in a commit (#49). It stops the commit on any finding, and says where it is without printing the secret.
+
+- **Without gitleaks,** the hook prints one warning and lets the commit through, so that nobody is stopped from committing by a missing tool. `CONTRIBUTING.md` says how to install it. To make a missing gitleaks stop the commit instead, change the `exit 0` in `lefthook.yml`.
+- **The gate that cannot be skipped** is GitHub's push protection, a setting of the repository, which refuses a push that holds a known kind of secret. The hook runs only where it is installed, and `--no-verify` skips it.
+- **A false alarm,** such as a test's fake token, is let through with a `gitleaks:allow` comment on its line.
 
 ### Skipping hooks (escape hatch)
 
@@ -43,11 +51,12 @@ The workflow `.github/workflows/ci.yml` runs on every push to `main` and on ever
 
 - **Actions are pinned to commit SHAs,** with the tag in a comment (`uses: actions/checkout@<sha> # v4`). Dependabot updates them.
 - **Bun is pinned in one place,** `.bun-version`, and every workflow passes it to `oven-sh/setup-bun` as `bun-version-file`.
-- **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block.
+- **Every workflow has a top-level `permissions: contents: read`.** A job that needs more asks for it in its own block, with a comment on why. Only the jobs that upload findings to code scanning ask for `security-events: write`.
+- **A called workflow gets no more permissions than its caller grants,** so `release.yml`'s `ci` job grants `security-events: write` for `ci.yml`'s security jobs. Without it, the release workflow would not start. A job added to `ci.yml` that asks for a new permission needs it there too.
 
 ### Pipeline
 
-The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs run after it, in parallel, and `budget` runs once the budget jobs are done.
+The `check` job runs first. `e2e`, `budget-size` and the four `budget-cpu` jobs run after it, in parallel, and `budget` runs once the budget jobs are done. The security jobs, `codeql`, `zizmor` and `osv-scanner`, need nothing from `check` and run alongside it from the start, so they add no time to the others.
 
 #### Job 1: `check`
 
@@ -81,6 +90,22 @@ Once `budget-size` and every `budget-cpu` job are done, also when one has failed
 
 **Both budgets are requirements** (ADR-0015). A core over the size limit fails the `budget-size` job, and a scenario over its time limit, or a count over its ceiling, fails its `budget-cpu` job. Either fails the `budget` job, and so stops `main` and a release. The agent stops and raises it with the maintainer, with the figures, and neither optimises on its own nor raises a limit or a ceiling.
 
+#### Jobs 9 to 12: the security jobs
+
+They look for security problems in the code, the workflows and the dependencies (#49). Each uploads all its findings to code scanning, under the repository's **Security** tab, and then `.github/scripts/security-findings.sh` lists the high and critical ones as annotations on the run and in the job's summary. High or critical is GitHub's measure: a security severity of 7.0 or more, which CodeQL and osv-scanner give their rules, or zizmor's own severity High.
+
+- **`codeql`,** once for `javascript-typescript` and once for `actions`: CodeQL's `security-extended` queries, without a build, on the packages' source, the tests, the pages and the workflows. Its default filters leave out the built `*.min.js` files, which are built from the source it reads.
+- **`zizmor`:** audits the workflows and `dependabot.yml`, with its online audits, such as for actions with known vulnerabilities.
+- **`osv-scanner`:** looks up every package in `bun.lock` in the OSV database. GitHub's dependency graph does not read `bun.lock`, so Dependabot raises no alerts for it, and this job does.
+
+**They only warn for now.** A finding fails no job until #51 has fixed or accepted those that #49 found. Then `SECURITY_FINDINGS: warn`, at the top of `ci.yml`, becomes `fail`, and a high or critical finding fails its job, and so stops `main` and a release. The jobs judge the findings in their SARIF files, not the alerts dismissed on GitHub, so a finding the maintainer accepts is then left out in the tool's own configuration, such as `osv-scanner.toml`, with the reason.
+
+A job still fails when its tool cannot run, as when osv-scanner fails without writing its results.
+
+### OpenSSF Scorecard, once a week
+
+The workflow `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on the repository every Monday, and can be started by hand with `gh workflow run scorecard.yml`. It scores the supply chain: the rules for `main`, pinned actions, token permissions, signed releases, known vulnerabilities and more (#49). Each check that scores below 10 is a finding in code scanning, and the run fails only when Scorecard cannot run. The results are not published to OpenSSF's API, which only a badge needs.
+
 ### Measuring a branch on CI
 
 Work lands on `main` without pull requests, so an agent that wants CI's figures for a change before it lands starts CI by hand on its branch. The run has every job of a push, the budget jobs included, and the `budget` job's summary shows the table. A run that fails the CPU budget shows that the branch would fail it on `main`. One run's CPU figures vary by several milliseconds, so start three, and judge by the table of their medians (`docs/testing-strategy.md`, *Budgets*):
@@ -103,7 +128,7 @@ The artifacts are kept for 7 days. `cpu-median.ts` names any scenario that a run
 The workflow `.github/workflows/release.yml` runs when a GitHub release is published (ADR-0013). It:
 
 1. checks that the release tag equals the version in every `package.json`;
-2. runs `check`, `e2e` and the budget jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
+2. runs `check`, `e2e`, the budget jobs and the security jobs, by calling `ci.yml` through `workflow_call`, so that a job added to CI also gates every release;
 3. publishes the four packages, core first, with `npm publish --provenance`, authenticated with npm trusted publishing (OIDC, `permissions: id-token: write`). No npm token exists in the repository;
 4. attaches the four IIFE files and their SRI hashes to the release.
 
@@ -121,7 +146,7 @@ npm checks none of these fields when they are saved. A mistake shows up only whe
 
 ### Branch protection (manual setup on GitHub)
 
-Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them.
+Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. The security jobs only warn for now. Once #51 lets them fail, require them too.
 
 ### `--frozen-lockfile`
 
