@@ -4,6 +4,7 @@ import { expect, type Page, test } from '@playwright/test'
 import type { Config, Inspection } from '../../packages/core/src/types.js'
 import { ga4Events, stubGa4 } from './ga4.js'
 import { open, scrollTo, setVisibility, viewport } from './helpers.js'
+import { type Block, blocks, cdnFile, cdnProblems, cdnTags } from './snippets.js'
 
 // The user documentation against the specification: the README's tables
 // match docs/api-contracts.md, and every snippet in the READMEs runs as
@@ -43,27 +44,6 @@ const spans = (markdown: string) =>
     ([, span]) => span ?? '',
   )
 
-/** A fenced code block, with the heading it is under. */
-interface Block {
-  readonly file: string
-  readonly heading: string
-  readonly language: string
-  readonly code: string
-}
-
-/** The fenced code blocks of a Markdown file. */
-function blocks(file: string): Block[] {
-  const found: Block[] = []
-  let heading = ''
-  for (const [, title, language, code] of read(file).matchAll(
-    /^#{1,6} (.*)$|^```(\w*)\n([\s\S]*?)^```$/gm,
-  )) {
-    if (title) heading = title
-    else found.push({ file, heading, language: language ?? '', code: code ?? '' })
-  }
-  return found
-}
-
 const readmes = [
   'README.md',
   'packages/core/README.md',
@@ -71,7 +51,7 @@ const readmes = [
   'packages/gtag/README.md',
   'packages/overlay/README.md',
 ]
-const snippets = readmes.flatMap(blocks)
+const snippets = readmes.flatMap((file) => blocks(file, read(file)))
 
 /** The settings, metrics and API of 1.x, which 2.0.0 renamed or removed. */
 const oldNames = [
@@ -295,7 +275,7 @@ const attributes = (page: Page) =>
 
 /** The snippets to run: HTML and JavaScript, except those that load from a CDN. */
 const runnable = snippets.filter(
-  (block) => ['html', 'js'].includes(block.language) && !block.code.includes('integrity='),
+  (block) => ['html', 'js'].includes(block.language) && cdnTags(block.code).length === 0,
 )
 
 test.describe('the snippets in the READMEs run as written', () => {
@@ -353,37 +333,21 @@ async function expectPassedOn(page: Page, block: Block): Promise<void> {
 }
 
 test.describe('the CDN snippets', () => {
-  const cdn = snippets.filter((block) => block.code.includes('integrity='))
-  const tags = cdn.flatMap((block) =>
-    [...block.code.matchAll(/<script\b([^>]*)>/g)].map(([, attributes]) =>
-      Object.fromEntries(
-        [...(attributes ?? '').matchAll(/([a-z-]+)(?:="([^"]*)")?/g)].map(([, name, value]) => [
-          name,
-          value ?? '',
-        ]),
-      ),
-    ),
-  )
+  const tags = snippets.flatMap((block) => cdnTags(block.code))
 
   test('load an exact version of a built file from unpkg and jsDelivr, with SRI', () => {
     expect(tags.length).toBeGreaterThan(0)
-    const hosts = new Set<string>()
-    const versions = new Set<string>()
-    for (const tag of tags) {
-      const match = tag.src?.match(
-        /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net\/npm)\/@kntnt\/engagement-metrics(-[a-z]+)?@(\d+\.\d+\.\d+)\/dist\/([a-z-]+\.min\.js)$/,
-      )
-      expect(match, tag.src).toBeTruthy()
-      const [, host, addOn, version, file] = match ?? []
-      hosts.add(host ?? '')
-      versions.add(version ?? '')
-      const directory = `packages/${addOn ? addOn.slice(1) : 'core'}/dist`
-      expect(files[file ?? ''], `${file} is a script-tag file`).toBe(directory)
-      expect(existsSync(join(process.cwd(), directory, file ?? '')), `${file} is built`).toBe(true)
-      expect(tag.integrity).toMatch(/^sha384-/)
-      expect(tag.crossorigin).toBe('anonymous')
+    expect(cdnProblems(tags)).toEqual([])
+    const named = tags.flatMap((tag) => cdnFile(tag.src) ?? [])
+    for (const { addOn, file } of named) {
+      const directory = `packages/${addOn || 'core'}/dist`
+      expect(files[file], `${file} is a script-tag file`).toBe(directory)
+      expect(existsSync(join(process.cwd(), directory, file)), `${file} is built`).toBe(true)
     }
-    expect([...hosts].sort()).toEqual(['cdn.jsdelivr.net/npm', 'unpkg.com'])
-    expect(versions.size).toBe(1)
+    expect([...new Set(named.map(({ host }) => host))].sort()).toEqual([
+      'cdn.jsdelivr.net/npm',
+      'unpkg.com',
+    ])
+    expect(new Set(named.map(({ version }) => version)).size).toBe(1)
   })
 })
