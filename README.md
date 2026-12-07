@@ -323,6 +323,8 @@ Yes, with a few lines of script. See [Listening for the reports yourself](#liste
 
 Found a bug, have a question, or want to request a feature? Please [open an issue](https://github.com/Kntnt/kntnt-engagement-metrics/issues), and search the existing issues first to avoid duplicates. A question about the WordPress plugin belongs in [its issues](https://github.com/Kntnt/kntnt-engagement-metrics-wp/issues).
 
+A security vulnerability does not belong in an issue. Report it privately, as [`SECURITY.md`](SECURITY.md) describes, which also says which versions get security fixes.
+
 ## Extending
 
 ### Listening for the reports yourself
@@ -455,7 +457,7 @@ The reading speed, the reading zone and the scroll thresholds are starting value
 
 ### Technical documentation
 
-The specification is in [`docs/`](docs): the [architecture](docs/architecture.md), the [algorithm](docs/algorithm.md) and the [API contracts](docs/api-contracts.md), with the decisions behind them in [`docs/adr/`](docs/adr) and the terms in [`GLOSSARY.md`](GLOSSARY.md). The [add-on development guide](docs/addon-development.md) explains how to write an add-on for another tool. The guide for AI coding agents is [`AGENTS.md`](AGENTS.md).
+The specification is in [`docs/`](docs): the [architecture](docs/architecture.md), the [algorithm](docs/algorithm.md) and the [API contracts](docs/api-contracts.md), with the decisions behind them in [`docs/adr/`](docs/adr) and the terms in [`GLOSSARY.md`](GLOSSARY.md). The [add-on development guide](docs/addon-development.md) explains how to write an add-on for another tool. The [threat model](docs/security.md) says what the library protects, against whom, and how a security finding is graded. The guide for AI coding agents is [`AGENTS.md`](AGENTS.md).
 
 ## How you can contribute
 
