@@ -6,8 +6,8 @@
  *
  * Supported: `||`, `&&`, `!`, `==`, `!=`, parentheses, string literals,
  * `true`, `false`, `null`, context paths such as `inputs.dry-run`,
- * `startsWith()`, and the status functions `success()`, `always()`,
- * `failure()` and `cancelled()`, read as in a run where every job succeeds.
+ * `startsWith()`, and `cancelled()`, read as in a run that is not
+ * cancelled, as ci.yml's conditions use it.
  */
 
 /** A value an expression can have. */
@@ -88,10 +88,6 @@ const call = (name: string, args: Value[]): Value => {
       const [text, prefix] = args.map((arg) => String(arg ?? '').toLowerCase())
       return (text ?? '').startsWith(prefix ?? '')
     }
-    case 'success':
-    case 'always':
-      return true
-    case 'failure':
     case 'cancelled':
       return false
     default:
@@ -112,6 +108,137 @@ const literal = (token: string): { readonly value: Value } | undefined => {
   return undefined
 }
 
+/** A parse under way: the tokens, how far it has got, and what it reads. */
+interface Parser {
+  readonly source: string
+  readonly tokens: readonly string[]
+  readonly contexts: Contexts
+  at: number
+}
+
+/**
+ * The next token, without taking it.
+ *
+ * @param parser - The parse.
+ * @returns The token, or undefined at the end.
+ */
+const peek = (parser: Parser): string | undefined => parser.tokens[parser.at]
+
+/**
+ * Takes the next token.
+ *
+ * @param parser - The parse.
+ * @param expected - The token that must come, if any.
+ * @returns The token.
+ */
+const take = (parser: Parser, expected?: string): string => {
+  const token = parser.tokens[parser.at++]
+  if (token === undefined || (expected !== undefined && token !== expected)) {
+    throw new Error(`Expected ${expected ?? 'more'} in "${parser.source}"`)
+  }
+  return token
+}
+
+// Precedence, from loosest: ||, &&, == and !=, !, then a value. Each level
+// reads the tighter levels below it.
+
+/**
+ * Reads `a || b || …`, which gives the first truthy value, else the last.
+ *
+ * @param parser - The parse.
+ * @returns Its value.
+ */
+const or = (parser: Parser): Value => {
+  let value = and(parser)
+  while (peek(parser) === '||') {
+    take(parser)
+    const right = and(parser)
+    value = truthy(value) ? value : right
+  }
+  return value
+}
+
+/**
+ * Reads `a && b && …`, which gives the first falsy value, else the last.
+ *
+ * @param parser - The parse.
+ * @returns Its value.
+ */
+const and = (parser: Parser): Value => {
+  let value = comparison(parser)
+  while (peek(parser) === '&&') {
+    take(parser)
+    const right = comparison(parser)
+    value = truthy(value) ? right : value
+  }
+  return value
+}
+
+/**
+ * Reads `a == b` or `a != b`, or a value alone.
+ *
+ * @param parser - The parse.
+ * @returns Its value.
+ */
+const comparison = (parser: Parser): Value => {
+  const left = not(parser)
+  const operator = peek(parser)
+  if (operator !== '==' && operator !== '!=') return left
+  take(parser)
+  const same = equal(left, not(parser))
+  return operator === '==' ? same : !same
+}
+
+/**
+ * Reads `!a`, or a value alone.
+ *
+ * @param parser - The parse.
+ * @returns Its value.
+ */
+const not = (parser: Parser): Value => {
+  if (peek(parser) !== '!') return primary(parser)
+  take(parser)
+  return !truthy(not(parser))
+}
+
+/**
+ * Reads a function's arguments, in parentheses.
+ *
+ * @param parser - The parse.
+ * @returns Their values.
+ */
+const callArguments = (parser: Parser): Value[] => {
+  take(parser, '(')
+  const args: Value[] = []
+  while (peek(parser) !== ')') {
+    args.push(or(parser))
+    if (peek(parser) === ',') take(parser, ',')
+  }
+  take(parser, ')')
+  return args
+}
+
+/**
+ * Reads a value: an expression in parentheses, a literal, a call or a
+ * context path.
+ *
+ * @param parser - The parse.
+ * @returns Its value.
+ */
+const primary = (parser: Parser): Value => {
+  const token = take(parser)
+  if (token === '(') {
+    const value = or(parser)
+    take(parser, ')')
+    return value
+  }
+  const constant = literal(token)
+  if (constant !== undefined) return constant.value
+  if (!/^[A-Za-z_]/.test(token)) throw new Error(`Unexpected "${token}" in "${parser.source}"`)
+  if (peek(parser) === '(') return call(token, callArguments(parser))
+  return lookUp(token, parser.contexts)
+}
+
 /**
  * Evaluates an expression.
  *
@@ -121,73 +248,10 @@ const literal = (token: string): { readonly value: Value } | undefined => {
  */
 export const evaluate = (expression: string, contexts: Contexts): Value => {
   const source = expression.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, '$1')
-  const tokens = tokenize(source)
-  let at = 0
-  const peek = (): string | undefined => tokens[at]
-  const take = (expected?: string): string => {
-    const token = tokens[at++]
-    if (token === undefined || (expected !== undefined && token !== expected)) {
-      throw new Error(`Expected ${expected ?? 'more'} in "${source}"`)
-    }
-    return token
+  const parser: Parser = { source, tokens: tokenize(source), contexts, at: 0 }
+  const value = or(parser)
+  if (parser.at !== parser.tokens.length) {
+    throw new Error(`Unexpected "${parser.tokens[parser.at]}" in "${source}"`)
   }
-
-  // Precedence, from loosest: ||, &&, == and !=, !, then a value.
-  const or = (): Value => {
-    let value = and()
-    while (peek() === '||') {
-      take()
-      const right = and()
-      value = truthy(value) ? value : right
-    }
-    return value
-  }
-  const and = (): Value => {
-    let value = comparison()
-    while (peek() === '&&') {
-      take()
-      const right = comparison()
-      value = truthy(value) ? right : value
-    }
-    return value
-  }
-  const comparison = (): Value => {
-    const left = not()
-    const operator = peek()
-    if (operator !== '==' && operator !== '!=') return left
-    take()
-    const same = equal(left, not())
-    return operator === '==' ? same : !same
-  }
-  const not = (): Value => {
-    if (peek() !== '!') return primary()
-    take()
-    return !truthy(not())
-  }
-  const callArguments = (): Value[] => {
-    take('(')
-    const args: Value[] = []
-    while (peek() !== ')') {
-      args.push(or())
-      if (peek() === ',') take(',')
-    }
-    take(')')
-    return args
-  }
-  const primary = (): Value => {
-    const token = take()
-    if (token === '(') {
-      const value = or()
-      take(')')
-      return value
-    }
-    const constant = literal(token)
-    if (constant !== undefined) return constant.value
-    if (!/^[A-Za-z_]/.test(token)) throw new Error(`Unexpected "${token}" in "${source}"`)
-    return peek() === '(' ? call(token, callArguments()) : lookUp(token, contexts)
-  }
-
-  const value = or()
-  if (at !== tokens.length) throw new Error(`Unexpected "${tokens[at]}" in "${source}"`)
   return value
 }

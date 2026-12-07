@@ -36,7 +36,14 @@ describe('evaluate', () => {
     expect(evaluate('!inputs.dry-run', { inputs: {} })).toBe(true)
   })
 
+  it('reads cancelled() as in a run that is not cancelled, as ci.yml uses it', () => {
+    expect(evaluate('!cancelled()', contexts)).toBe(true)
+  })
+
   it('throws on what it cannot read, rather than guess', () => {
+    for (const status of ['success()', 'always()', 'failure()']) {
+      expect(() => evaluate(status, contexts)).toThrow()
+    }
     expect(() => evaluate('contains(github.ref, 1)', contexts)).toThrow()
     expect(() => evaluate("github.ref == 'a' &&", contexts)).toThrow()
     expect(() => evaluate('github.ref == true', contexts)).toThrow()

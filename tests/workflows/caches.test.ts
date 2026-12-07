@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import {
-  canWrite,
   type Job,
-  needsOf,
   parseWorkflow,
-  permissionsOf,
   readWorkflow,
   type Step,
+  shippingJobs,
   type Workflow,
   workflowFiles,
 } from './workflow.js'
@@ -16,47 +14,6 @@ import {
  * jobs, which run every dev dependency, can write to the Actions cache, so
  * whatever such a job restores may have been planted by one of them.
  */
-
-/**
- * The scopes with which a job publishes or deploys: `id-token` for npm's
- * trusted publishing and for Pages, `contents` for the release's files, and
- * `pages` for the Pages site.
- */
-const publishingScopes = ['id-token', 'contents', 'pages'] as const
-
-/**
- * Whether a job's token can publish, deploy or change the repository.
- *
- * @param job - The job.
- * @param workflow - The workflow it is in.
- * @returns True when it can write with one of the publishing scopes.
- */
-const publishes = (job: Job, workflow: Workflow): boolean =>
-  publishingScopes.some((scope) => canWrite(permissionsOf(job, workflow), scope))
-
-/**
- * The jobs whose output is published or deployed: those that publish, and
- * every job they need, directly or through another, because what a needed
- * job hands on, as an output or an artifact, can end up in what is
- * published, as the Pages build's artifact does.
- *
- * @param workflow - A parsed workflow.
- * @returns The jobs' names.
- */
-const shippingJobs = (workflow: Workflow): Set<string> => {
-  const jobs = workflow.jobs ?? {}
-  const found = new Set<string>()
-  const add = (name: string): void => {
-    if (found.has(name)) return
-    found.add(name)
-    const job = jobs[name]
-    if (job !== undefined) needsOf(job).forEach(add)
-  }
-  for (const [name, job] of Object.entries(jobs)) {
-    if (publishes(job, workflow)) add(name)
-  }
-  return found
-}
 
 /**
  * Whether an input is on, as GitHub passes it to an action: a YAML boolean
