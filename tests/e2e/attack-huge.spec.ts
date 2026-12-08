@@ -27,15 +27,16 @@ import { expect, type Page, test } from './test.js'
 //   takes four times as long, and work that grows with its square sixteen
 //   times. Eight leaves room for noise, and still catches anything quadratic.
 //   The two pages are timed in turns, seven times each, so that a machine
-//   busy with other tests slows both alike, and the fastest timing of each
+//   busy with other work slows both alike, and the fastest timing of each
 //   piece of work counts: noise, such as another process or a garbage
 //   collection, only ever adds time. A busy machine still slows the larger
-//   page more. On a Mac with 14 cores, seven of these tests at once beside
-//   seven processes that kept a core busy each made the paragraphs'
-//   re-measurement take 5.2 times as long on average and at most 6.0. With
-//   the median of three timings it took 7.4 times as long on average and
-//   at most 7.9, and failed the bound now and then under the whole suite
-//   (#61). A bound of six failed now and then even on a quiet machine.
+//   page more, so these tests run after all the others, one at a time, in
+//   a Playwright project of their own (playwright.config.ts). Beside the
+//   other tests, on a Mac with 14 cores, the paragraphs' re-measurement
+//   took 7.1 to 8.1 times as long, and failed the bound in 3 of 7 runs of
+//   the whole suite. Run last, one at a time, it took 4.9 to 5.6 times as
+//   long in 6 runs (#61). A bound of six failed now and then even on a
+//   quiet machine.
 // - **Next to the page's own work:** on the largest page, 10,000
 //   paragraphs, about 3 million letters, the start and a re-measurement
 //   each take at most six times as long as the browser takes to lay out

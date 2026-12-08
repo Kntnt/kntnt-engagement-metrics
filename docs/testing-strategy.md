@@ -233,7 +233,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Nested `:has()` in each selector | Invalid, with one warning each |
 | `gtag`, the data layer, Google's globals, `_paq` or `Matomo` that throw an error, a symbol or an object whose `toString` throws, proxies that throw on every trap, a tool that calls itself or sends a report back without end, and one that calls back into the measurer | Nothing is thrown into the page; the core measures on and the other add-on sends on, but for a Matomo that stops and starts the measurer whenever the add-on asks for its trackers, which ends each report's page view before the GA4 add-on's listener hears the report, so that it hears none; at most one warning |
 | A receiver that throws a symbol | The other reports, the DOM events and the measurement go on |
-| `huge.html`, four times larger: more paragraphs, more parts in each, more elements around each | The start, a settle and a re-measurement each take at most eight times as long |
+| `huge.html`, four times larger: more paragraphs, more parts in each, more elements around each | The start, a settle and a re-measurement each take at most eight times as long. These tests, `attack-huge.spec.ts`, run after all the others, one at a time, because the load of the others slows the larger page more (#61) |
 | `huge.html` with 10,000 paragraphs | The start and a re-measurement each take at most six of the page's own layouts, and a settle at most 2 ms |
 | A slow `exclude` selector with `:has()`, on `huge.html` four times larger | The start takes at most eight times as long |
 | A page view that reads, scrolls, opens the overlay, rescans, resets and leaves for another page | No network request; nothing stored |
