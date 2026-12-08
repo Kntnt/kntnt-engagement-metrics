@@ -136,6 +136,8 @@ Grade a finding by what an attacker gains through it, against what they must alr
 
 ## Accepted risks
 
-None yet.
-
 A risk is listed here only when the maintainer accepts it, with the finding, its grade, the reason and the date. An agent never accepts a risk (#48).
+
+- **T-7, low: no second reviewer.** Work lands on `main` without pull requests, and only the maintainer has write access, so no second person reviews a change before it lands (`AGENTS.md`, *Conventions*). It includes what remains of K-4: whoever holds the maintainer's account can release a commit that is not on `main`, because GitHub runs the `release.yml` of the tagged commit, from which they could remove `on-main.sh`'s check. Reason: one maintainer, with CI as the gate. Accepted 2026-12-08.
+- **X-7, low in the overlay: the hotkey parsed as HTML in 1.0.0.** 1.0.0's overlay put its hotkey into `innerHTML`. Only a script that calls the overlay can set the hotkey, 1.0.1 fixed it, 1.0.0 is deprecated on npm, and `SECURITY.md` gives 1.x no fixes. Accepted 2026-12-08.
+- **K-45's remainder, low: links in the security findings' summary.** `security-findings.sh` escapes every field of the job summary's table, but the filters that GitHub runs after Markdown still make a link of an email address, of an address that begins with `mailto:` or `xmpp:`, and of an `@` mention in a finding's message or path, and an emoji of an emoji code (see *CI and release*). Only those who can see the run see the summary, and such a link leads nowhere they could not already go. Accepted 2026-12-08.

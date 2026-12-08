@@ -363,5 +363,5 @@ These rules are budgeted in CI (ADR-0015):
 - Every listener is `passive` where the option applies. The scroll handler does arithmetic only: it reads `scrollY` and `performance.now()`, and settles at most once per `scrollAverage`.
 - Layout is read only in the geometry batch and in the covered-text check.
 - A change in size measures the geometry at most once every 200 ms.
-- The core reads no layout and does no work while the page is hidden.
+- While the page is hidden, the core makes no covered-text check, reads no layout on an event, an observer's callback or the timer, and sets no timer but one that ends a scroll where the browser lacks `scrollend`. What it is asked for then, it does: the settle and the summary of the hide itself, what a script asks for through the measurer's methods, such as `getMetrics()`, and the one measurement of a `start()`, a `reset()` or a `rescan()`, also one that `configure()` starts.
 - `getMetrics()` does arithmetic on cached values only.
