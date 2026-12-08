@@ -7,11 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] – 2026-12-08
+
 ### Added
 
 - `CONTRIBUTING.md`, on how to set up the project and contribute a change.
 - `SECURITY.md`, on how to report a vulnerability privately and which versions get security fixes, and the threat model in `docs/security.md`.
 - The core dispatches the DOM event `kntnt-engagement-metrics:end` on `document` when `stop()` or `reset()` ends a page view, after its summary and before the call returns, so that an add-on that holds reports until its tool is ready knows when to send or drop them. No report of the page view comes after it: a report that a receiver ends the page view during first reaches the receivers after it and `document`, and the listeners after a listener that ends the page view never hear the report. It is not a report, and no `subscribe()` receiver gets it.
+
+### Changed
+
+- Tables, navigation and forms are no longer text by default: `exclude` defaults to `table, nav, form` instead of nothing. A reader looks things up in a table rather than reading every cell, skims a table of contents, and fills in a form. Table cells were already left out, but a paragraph or a list item inside a cell counted, and so did a list in a `nav`. A site's own `exclude` replaces the default, so a site that sets it repeats `table, nav, form` to keep them left out. `exclude` is matched inside the text root, so a form or a table around the whole article, as on ASP.NET Web Forms pages or pages laid out in tables, leaves nothing out. A page without an `article` or a `main` element sets `root`, or such a form or table leaves out all its text.
+- `inspect()` reports the letters of the text that is shown, for each piece of text and in total, and in total the credited letters of the same text.
+- `inspect()` gives each piece of text its box as measured, cut to the clips around it, and the overlay draws that box, so that a "Read more" preview is drawn as far as it is shown and folded text is not drawn.
+- The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
+- The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
+- The core, the GA4 add-on and the overlay read only the own properties of the settings and options they are given, so settings inherited from a prototype are ignored, without a warning. A preset passed as `Object.create(preset)`, or a class instance whose getters are on its prototype, now loses its settings.
+- The Matomo and GA4 add-ons need a core that dispatches `kntnt-engagement-metrics:end`, and their peer dependency on the core is `^2.1.0`, the first version that would. A peer dependency does not reach the script-tag files, so update the core's file and the add-ons' files together, to the same release. With an older core's file, the add-ons never hear that `stop()` or `reset()` ended a page view, and a single-page app's earlier view can send its reports, with its title, to a Matomo that becomes ready on a later view, as with 2.0.0, or to a configured GA4 ID that the page loads on a later view.
+- During a fast scroll, the core checks for covered text once, when the fast scroll is released, instead of at the end of every scroll during it. A script that scrolls step by step ends a scroll at every step, and each was a check of its own. What the core measures and reports is unchanged, because no text is credited during a fast scroll.
 
 ### Fixed
 
@@ -28,17 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A receiver of reports that stops the measurer during a rescan, as at a milestone that the rescan reaches, no longer leaves the size observer, and with `observe` the watcher of the text root, attached after the page view has ended.
 - With `observe`, a change inside the text root while the page is hidden does no work. The core settled the clock at each such change, though it does no work while the page is hidden. Text added meanwhile is still found once the page is shown. Text added just before the page is hidden is also found only once it is shown. In a browser without `scrollend`, such as Safari before 26.2, the timer that ends a scroll found it, and measured the page, in a hidden tab, when the visitor scrolled and left the tab within about 150 ms.
 - The reading ratio reaches exactly 1 when all the text is credited, so a reading ratio milestone of 100 is emitted. A rounding error could leave a piece of text credited all but a hair, which could never be credited, and the ratio ended a hair below 1.
-
-### Changed
-
-- Tables, navigation and forms are no longer text by default: `exclude` defaults to `table, nav, form` instead of nothing. A reader looks things up in a table rather than reading every cell, skims a table of contents, and fills in a form. Table cells were already left out, but a paragraph or a list item inside a cell counted, and so did a list in a `nav`. A site's own `exclude` replaces the default, so a site that sets it repeats `table, nav, form` to keep them left out. `exclude` is matched inside the text root, so a form or a table around the whole article, as on ASP.NET Web Forms pages or pages laid out in tables, leaves nothing out. A page without an `article` or a `main` element sets `root`, or such a form or table leaves out all its text.
-- `inspect()` reports the letters of the text that is shown, for each piece of text and in total, and in total the credited letters of the same text.
-- `inspect()` gives each piece of text its box as measured, cut to the clips around it, and the overlay draws that box, so that a "Read more" preview is drawn as far as it is shown and folded text is not drawn.
-- The README is written for three readers: those who read the reports, those who evaluate and install the library, and those who extend or develop it. It also points to the WordPress plugin, and no longer has a guide to migrating from 1.x.
-- The core does less work around each check for covered text, which runs every 3 seconds while the visitor reads and at the end of each scroll. A check that finds the same covered text as the one before no longer works out the reading zone and the clock again, and text outside the reading zone skips the zone's arithmetic. On CI, the library takes less of the browser's main thread on an idle page and while the page is read. What the core measures and reports is unchanged.
-- The core, the GA4 add-on and the overlay read only the own properties of the settings and options they are given, so settings inherited from a prototype are ignored, without a warning. A preset passed as `Object.create(preset)`, or a class instance whose getters are on its prototype, now loses its settings.
-- The Matomo and GA4 add-ons need a core that dispatches `kntnt-engagement-metrics:end`, and their peer dependency on the core is `^2.1.0`, the first version that would. A peer dependency does not reach the script-tag files, so update the core's file and the add-ons' files together, to the same release. With an older core's file, the add-ons never hear that `stop()` or `reset()` ended a page view, and a single-page app's earlier view can send its reports, with its title, to a Matomo that becomes ready on a later view, as with 2.0.0, or to a configured GA4 ID that the page loads on a later view.
-- During a fast scroll, the core checks for covered text once, when the fast scroll is released, instead of at the end of every scroll during it. A script that scrolls step by step ends a scroll at every step, and each was a check of its own. What the core measures and reports is unchanged, because no text is credited during a fast scroll.
 
 ### Security
 

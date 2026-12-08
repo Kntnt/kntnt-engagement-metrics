@@ -1,7 +1,7 @@
 {
   "name": "kntnt-engagement-metrics",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Estimate how long a visitor actually read a page's text, and how much of it.",
   "license": "MIT",
   "author": "Kntnt Sweden AB <info@kntnt.se> (https://www.kntnt.se)",
