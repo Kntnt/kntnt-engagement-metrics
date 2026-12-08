@@ -125,7 +125,7 @@ test.describe('the README against docs/api-contracts.md', () => {
     const defaults = Object.fromEntries(
       table(contracts, 'Data attribute').map((row) => [row.Field, row.Default]),
     )
-    const milestones = (field: string) =>
+    const milestones = (field: string): number[] =>
       (defaults[`\`${field}\``]?.match(/\d+/g) ?? []).map(Number)
     const expected = [
       ...milestones('readingTimeMilestones').flatMap((n) => [`read ${n}s`, `read_${n}s`]),

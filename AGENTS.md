@@ -62,7 +62,7 @@ bun install          # Install dependencies
 bun run build        # Build all packages
 bun test             # Run all tests
 bun run lint         # Lint all packages
-bun run typecheck    # Type-check all packages
+bun run typecheck    # Type-check all packages and the tests
 bun run test:e2e     # Integration tests (Playwright, headless Chromium)
 ```
 

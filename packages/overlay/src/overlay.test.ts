@@ -509,7 +509,7 @@ describe('options', () => {
     const prototype = Object.prototype as Record<string, unknown>
     Object.assign(prototype, { mode: 'check', hotkey: 'KeyX' })
     let shown: (string | null)[] = []
-    let hidden: boolean | undefined
+    let hidden: HTMLElement['hidden'] | undefined
     try {
       destroy = registerOverlay(fakeMeasurer().measurer).destroy
       shown = buttons()
@@ -602,7 +602,7 @@ describe('the hotkey', () => {
     // first key pressed.
     const prototype = Object.prototype as Record<string, unknown>
     prototype.once = true
-    const states: (boolean | undefined)[] = []
+    const states: (HTMLElement['hidden'] | undefined)[] = []
     try {
       destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'check' }).destroy
       key('ShiftLeft')

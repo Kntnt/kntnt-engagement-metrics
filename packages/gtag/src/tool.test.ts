@@ -293,7 +293,7 @@ describe('problems', () => {
         }).not.toThrow()
       }
       delete page.google_tag_manager
-      expect(warn.mock.calls.some((call) => call.includes(thrown))).toBe(true)
+      expect(warn.mock.calls.some((call: unknown[]) => call.includes(thrown))).toBe(true)
     }
   })
 

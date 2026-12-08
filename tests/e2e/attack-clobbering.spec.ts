@@ -424,14 +424,14 @@ test.describe('markup named after a property of document', () => {
       // The overlay's boxes, placed on the document, keep it higher than
       // the window, so the zone's bottom is the usual 80 %. Cut to <body>,
       // it would end at 60 %.
-      zone: [0, 0.8],
+      zone: [0, 0.8] as const,
     },
     {
       names: ['body', 'documentElement'],
       frame: 'html',
       style: 'html { overflow-x: hidden }',
       y: 2,
-      zone: [0.1, 0.8],
+      zone: [0.1, 0.8] as const,
     },
   ]) {
     const forms = names.map((name) => `<form name="${name}"></form>`).join('')
@@ -541,7 +541,7 @@ test.describe('markup named after a property of document', () => {
   test('K-3: the GA4 add-on holds and sends beside forms named addEventListener and visibilityState', async ({
     page,
   }) => {
-    await page.addInitScript(fakeVisibility, 'visible')
+    await page.addInitScript<DocumentVisibilityState>(fakeVisibility, 'visible')
     const trouble = await openAttacked(page, {
       markup: '<form name="addEventListener"></form><form name="visibilityState"></form>',
       attributes: { gtag: { 'data-measurement-id': 'G-CCC333' } },
@@ -766,7 +766,7 @@ interface Measured {
   readonly readingTime: number
   readonly readingRatio: number
   readonly tags: string[]
-  readonly covered: unknown[]
+  readonly covered: readonly unknown[]
   readonly total: number
 }
 

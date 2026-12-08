@@ -70,7 +70,18 @@ const text = (
   boxes.push([node, top, bottom])
   sideways.set(node, [left, width])
   const height = bottom - top
-  return { node, letters: 100, top: top + scrollY, height, clips, credited: [], available: [] }
+  return {
+    node,
+    letters: 100,
+    allLetters: 100,
+    waiting: 0,
+    parts: new Map(),
+    top: top + scrollY,
+    height,
+    clips,
+    credited: [],
+    available: [],
+  }
 }
 
 /** An element that clips the text inside it sideways, at `left` with `width`, with a border of 2 px. */

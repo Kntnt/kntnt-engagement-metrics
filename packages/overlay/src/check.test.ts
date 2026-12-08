@@ -40,7 +40,7 @@ describe('address', () => {
     ['data:text/html,<title>Draft</title><p>The whole private story', 'data:'],
     ['blob:https://localhost/1f0e3c2a-8b4d-4c6e-9a7f-2d5b8c1e4f60', 'blob:'],
     ['about:srcdoc', 'about:'],
-  ]) {
+  ] as const) {
     it(`keeps only the scheme of ${scheme} pages`, () => {
       expect(address(href)).toBe(scheme)
     })

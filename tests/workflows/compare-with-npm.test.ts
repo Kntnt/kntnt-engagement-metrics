@@ -449,7 +449,7 @@ describe('compare-with-npm.sh', () => {
     const { code, output } = compare()
     expect(code).toBe(1)
     expect(output).toContain('provenance of @kntnt/engagement-metrics-overlay@2.0.0')
-    expect(output).toContain(Object.values(provenance)[0])
+    expect(output).toContain(String(Object.values(provenance)[0]))
     expect(output).not.toContain('provenance of @kntnt/engagement-metrics-gtag@2.0.0')
   })
 

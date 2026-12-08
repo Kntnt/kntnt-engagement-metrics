@@ -13,6 +13,8 @@
 | End-to-end | All IIFE files in Chromium with real layout | Playwright | `tests/e2e/` |
 | Budgets | Size and CPU (ADR-0015) | a script and Playwright over CDP | `tests/budget/` |
 
+`bun run typecheck` type-checks the tests too, with `tsconfig.test.json`, which gives them Bun's types: the packages' `*.test.ts`, `tests/` and `test-preload.ts`. Bun runs TypeScript without checking its types, so a test could otherwise drift from the types it uses and still pass (#60).
+
 jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could not catch geometry bugs. **Anything that depends on positions is therefore tested in Playwright, not in jsdom.**
 
 ## Unit tests

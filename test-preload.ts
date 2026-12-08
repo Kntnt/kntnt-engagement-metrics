@@ -100,7 +100,8 @@ afterEach(() => {
     if (!(key in jsdomDocument)) Reflect.deleteProperty(prototype, key)
   }
   for (const key of Reflect.ownKeys(jsdomDocument)) {
-    Object.defineProperty(prototype, key, jsdomDocument[key as keyof typeof jsdomDocument])
+    const descriptor = jsdomDocument[key as keyof typeof jsdomDocument]
+    if (descriptor) Object.defineProperty(prototype, key, descriptor)
   }
   for (const [name, taken] of guards) {
     expect(taken(), `${name} caught an error that it did not foresee`).toBe(false)

@@ -580,7 +580,8 @@ for (const css of [
   }) => {
     await withStyle(page, css)
     await open(page, 'article')
-    const [top, bottom] = readingZone.map((share) => share * height)
+    const top = readingZone[0] * height
+    const bottom = readingZone[1] * height
 
     // At the top, the zone is the window's usual band, from the window's top
     // edge, which the page cannot scroll above.

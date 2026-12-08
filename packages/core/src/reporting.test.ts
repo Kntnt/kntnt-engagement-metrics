@@ -300,7 +300,7 @@ describe('createEmitter', () => {
       delete (document as { dispatchEvent?: unknown }).dispatchEvent
       document.removeEventListener('kntnt-engagement-metrics:end', heard)
     }
-    expect(events.map((event) => event.type)).toEqual([types[0]])
+    expect(events.map((event) => event.type)).toEqual(types.slice(0, 1))
     expect(ends).toEqual(['kntnt-engagement-metrics:end'])
   })
 

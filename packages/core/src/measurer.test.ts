@@ -1462,7 +1462,7 @@ describe('changes in size', () => {
 
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
-    delete (document.documentElement as Partial<HTMLElement>).scrollHeight
+    delete (document.documentElement as { scrollHeight?: unknown }).scrollHeight
   })
 
   const { runUntil } = time

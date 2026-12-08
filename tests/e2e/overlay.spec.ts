@@ -493,7 +493,9 @@ test('closing the overlay with the hotkey stops its updates', async ({ page }) =
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
   // Counts the overlay's calls to inspect() and the changes in its shadow root.
   await page.evaluate((key) => {
-    const record = window as unknown as Record<string, number> & {
+    const record = window as unknown as {
+      inspected: number
+      changed: number
       KntntEngagementMetrics: { measurer: Measurer }
     }
     record.inspected = 0
