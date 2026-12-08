@@ -1,6 +1,6 @@
 {
   "name": "@kntnt/engagement-metrics-overlay",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Developer tool that shows the measurement of @kntnt/engagement-metrics on the page.",
   "license": "MIT",
   "author": "Thomas Barregren",
