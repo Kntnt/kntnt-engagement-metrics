@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- For contributors: the Git hooks run the lefthook in the `node_modules` of the checkout that commits or pushes, and stop the commit or the push when it is missing, saying to run `bun install`. A `bun install` in a linked worktree pointed every checkout's hooks at that worktree's lefthook, and once the worktree was removed, a checkout without `node_modules` committed and pushed without any checks.
+
 ## [2.1.0] – 2026-12-08
 
 ### Added

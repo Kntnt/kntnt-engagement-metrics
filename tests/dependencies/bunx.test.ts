@@ -26,6 +26,12 @@ const installing = (command: string): string[] =>
     .filter(([, flags = '']) => !/(^|\s)--no-install\b/.test(flags))
     .map(([call]) => call)
 
+/** The Git hooks and their install script, in `.githooks/`, which run lefthook (#59). */
+const hookScripts = (): string[] =>
+  readdirSync(join(root, '.githooks')).map((name) =>
+    readFileSync(join(root, '.githooks', name), 'utf8'),
+  )
+
 /** The hooks' commands, from `lefthook.yml`. */
 const hookCommands = (): string[] => {
   const config = Bun.YAML.parse(readFileSync(join(root, 'lefthook.yml'), 'utf8')) as Record<
@@ -64,6 +70,7 @@ describe('bunx', () => {
 
   it('installs nothing in the Git hooks', () => {
     expect(hookCommands().flatMap(installing)).toEqual([])
+    expect(hookScripts().flatMap(installing)).toEqual([])
   })
 
   it('installs nothing in the scripts', () => {

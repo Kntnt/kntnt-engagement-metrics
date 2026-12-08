@@ -4,17 +4,21 @@ This document describes the automated quality gates that run both locally (Git h
 
 ## Local Git hooks (lefthook)
 
-[Lefthook](https://github.com/evilmartians/lefthook) manages Git hooks via the config file `lefthook.yml` in the repo root. Unlike raw `.git/hooks/` scripts, lefthook's config is version-controlled and shared with all contributors.
+[Lefthook](https://github.com/evilmartians/lefthook) runs the checks in `lefthook.yml` in the repo root. The Git hooks that run it, `pre-commit` and `pre-push`, are in `.githooks/`, version-controlled like its config and shared with all contributors.
 
-### Setup (one-time, after cloning)
+### Setup (once per checkout)
 
-Lefthook is already listed in `devDependencies`, so `bun install` installs it automatically. The `prepare` script then runs `lefthook install` to set up the hooks:
+Lefthook is listed in `devDependencies`, so `bun install` installs it. The `prepare` script then runs `.githooks/install.sh`, which points Git's `core.hooksPath` at `.githooks`:
 
 ```bash
-bun install    # installs lefthook and runs "prepare" → lefthook install
+bun install    # installs lefthook and runs "prepare" → .githooks/install.sh
 ```
 
-This writes thin wrapper scripts into `.git/hooks/` that delegate to `lefthook.yml`.
+- **Each checkout runs its own lefthook.** Git runs a hook from the top of the working tree, so a worktree runs its own `.githooks` and the lefthook in its own `node_modules`. Run `bun install` in a new checkout or worktree before its first commit: without lefthook, the hooks stop the commit and the push, and say so.
+- **Only the main checkout sets the path.** A linked worktree shares the main checkout's Git configuration, so a `bun install` there leaves it alone. Before #59, `lefthook install` wrote hooks into the shared `.git/hooks` that named the lefthook of the checkout that installed them last, and let a commit through unchecked once that checkout was gone. `install.sh` removes such hooks.
+- **The hooks never let lefthook write its own.** They run `lefthook run` with `--no-auto-install`, which keeps it from writing hooks that name one checkout's lefthook in place of these.
+
+`tests/hooks/hooks.test.ts` tests the hooks and `install.sh` in a throwaway repository.
 
 ### What the hooks do
 

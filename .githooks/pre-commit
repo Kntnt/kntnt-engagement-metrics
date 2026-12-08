@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the pre-commit checks in lefthook.yml with the lefthook in this checkout's
+# node_modules (#59). Git runs it from the top of the working tree, so a
+# worktree runs its own lefthook, never one that another checkout installed.
+#
+# Without lefthook, the commit stops, so that nothing goes through unchecked,
+# as it did with lefthook's own hooks. --no-auto-install keeps lefthook from
+# writing hooks of its own, which name one checkout's lefthook, in place of
+# these.
+
+if [ ! -e node_modules/.bin/lefthook ]; then
+  echo "error: lefthook is not installed in this checkout, so the pre-commit checks cannot run. Run 'bun install', then try again." >&2
+  exit 1
+fi
+
+exec bunx --bun --no-install lefthook run pre-commit --no-auto-install "$@"

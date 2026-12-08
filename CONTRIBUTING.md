@@ -18,7 +18,7 @@ bun install                                          # also installs the Git hoo
 bunx --bun --no-install playwright install chromium  # the browser for the end-to-end tests
 ```
 
-Use the version of [Bun](https://bun.sh/) in `.bun-version`, the one CI uses. Install Playwright's browser with `--bun`: under Node, the unpacking can hang without an error.
+Run `bun install` in each new checkout or worktree before you commit: the Git hooks run the lefthook in the checkout's own `node_modules`, and stop the commit without it. Use the version of [Bun](https://bun.sh/) in `.bun-version`, the one CI uses. Install Playwright's browser with `--bun`: under Node, the unpacking can hang without an error.
 
 Install [gitleaks](https://github.com/gitleaks/gitleaks) too. The Git hook runs it before each commit, to stop a commit that holds a token, a key or another secret:
 

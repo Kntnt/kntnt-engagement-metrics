@@ -218,7 +218,7 @@ jobs:
           package-manager-cache: false # a poisoned cache could reach the OIDC token
 
       # Without the dependencies' scripts, which the build does not need. The
-      # root's prepare script runs lefthook install, and Bun trusts
+      # root's prepare script sets up the Git hooks, and Bun trusts
       # lefthook's own postinstall, so with them a tool that only sets up
       # Git hooks would run in the job that holds the OIDC token
       # (tests/workflows/install-scripts.test.ts).

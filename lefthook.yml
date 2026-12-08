@@ -1,5 +1,6 @@
 # Lefthook — Git hooks managed via config file.
-# Install: bun add -d lefthook && bunx lefthook install
+# The hooks in .githooks run it, and bun install points Git at them
+# (docs/ci-and-hooks.md, Local Git hooks).
 # Docs: https://github.com/evilmartians/lefthook
 
 pre-commit:
