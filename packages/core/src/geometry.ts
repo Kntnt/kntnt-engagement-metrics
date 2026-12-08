@@ -16,6 +16,13 @@ export interface MeasuredFrame extends Frame {
  */
 export interface Measured extends View {
   frame?: MeasuredFrame | undefined
+  /**
+   * The size of the border box of each element that the size observer
+   * watches, as this measurement read it, so that a report of the same size
+   * measures nothing (#58). The observer reports each element once after it
+   * begins to watch it, whether its size changed or not.
+   */
+  readonly sizes?: WeakMap<Element, string>
 }
 
 /** What one measurement shares between the boxes it looks at. */
@@ -26,6 +33,8 @@ interface Batch {
   readonly width: number
   /** The top of the page, in window coordinates. */
   readonly top: number
+  /** The size of each element the size observer watches, as read. */
+  readonly sizes: WeakMap<Element, string>
 }
 
 /**
@@ -45,10 +54,11 @@ interface Batch {
  * a carousel does (ADR-0016).
  *
  * @param texts - The text, whose geometry is cached on it in place.
+ * @param root - The text root, whose size the size observer watches too.
  * @returns The window's place on the page and the page's frame, as of this
- *   measurement.
+ *   measurement, and the sizes of what the size observer watches.
  */
-export function measure(texts: Text[]): Measured {
+export function measure(texts: Text[], root?: Element): Measured {
   const scrollY = window.scrollY
   // Read again on every measurement: on phones the window's height changes
   // when the address bar shows or hides.
@@ -59,6 +69,12 @@ export function measure(texts: Text[]): Measured {
     bands: new Map(),
     width: window.innerWidth,
     top: pageTop({ scrollY, frame }),
+    sizes: new WeakMap(),
+  }
+  // The size observer watches these too, so their sizes are read with the
+  // text's, which measureText() keeps.
+  for (const node of [fromDocument('documentElement'), root, frame?.node]) {
+    if (node) keep(batch.sizes, node, callElement(node, 'getBoundingClientRect'))
   }
   // The page's frame clips nothing (ADR-0016). clipAround() stops at its
   // band, so the elements around it clip nothing either, while folds inside
@@ -70,8 +86,21 @@ export function measure(texts: Text[]): Measured {
     windowHeight,
     maxScroll: Math.max(0, fromDocument('documentElement').scrollHeight - windowHeight),
     frame,
+    sizes: batch.sizes,
   }
 }
+
+/**
+ * Keeps the size of an element's border box, which the size observer
+ * reports, as this measurement read it, in one value that compares with
+ * `!==`, as the size observer's callback makes it of a report.
+ *
+ * @param sizes - The sizes of this measurement.
+ * @param node - The element.
+ * @param rect - Its box.
+ */
+const keep = (sizes: WeakMap<Element, string>, node: Element, { width, height }: DOMRect) =>
+  sizes.set(node, `${width} ${height}`)
 
 /**
  * Measures one text element, and caches its position, its height and its
@@ -83,6 +112,7 @@ export function measure(texts: Text[]): Measured {
  */
 function measureText(text: Text, scrollY: number, batch: Batch): void {
   const rect = callElement(text.node, 'getBoundingClientRect')
+  keep(batch.sizes, text.node, rect)
   const band = clipAround(text.node, batch.bands)
   // The box cut to the clips of the elements around it (ADR-0016), so that
   // the zone, the covered-text check and scroll depth see only the part

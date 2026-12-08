@@ -11,17 +11,25 @@ class FakeResizeObserver {
   static latest: FakeResizeObserver | undefined
   readonly observed: Element[] = []
   disconnected = false
-  readonly #callback: () => void
-  constructor(callback: () => void) {
+  readonly #callback: ResizeObserverCallback
+  constructor(callback: ResizeObserverCallback) {
     this.#callback = callback
     FakeResizeObserver.latest = this
   }
   /**
-   * Reports a change in size, as the browser does once a frame while sizes
-   * change, while it observes anything.
+   * Reports the border box of each element it watches, as the browser does
+   * once a frame while sizes change, and in the first frame after observe()
+   * with every element it began to watch, changed or not, while it observes
+   * anything. Each size is the element's box as jsdom, or a test's stub,
+   * gives it.
    */
   report() {
-    if (this.observed.length) this.#callback()
+    if (!this.observed.length) return
+    const entries = this.observed.map((target) => {
+      const { width, height } = target.getBoundingClientRect()
+      return { target, borderBoxSize: [{ inlineSize: width, blockSize: height }] }
+    })
+    this.#callback(entries as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver)
   }
   observe(target: Element) {
     this.observed.push(target)
@@ -1467,22 +1475,95 @@ describe('changes in size', () => {
 
   const { runUntil } = time
 
-  /** A started measurer, measured once at 0 ms. */
+  /**
+   * A started measurer, measured once at 0 ms, whose size observer has made
+   * its report of the sizes it began to watch, in the first frame.
+   */
   const measuring = (config: Partial<Config> = {}) => {
     const measurer = createMeasurer({ readingSpeed: 60, ...config })
     measurer.start()
+    runUntil(16)
+    FakeResizeObserver.latest?.report()
     expect(measured).toBe(1)
     return measurer
   }
 
-  /** The size observer reports a change, after the body has slid into the window. */
+  /** The size observer reports a change: the body has grown, and slid into the window. */
   const resized = () => {
-    boxes.body = rect(160, 100, 200, 600)
+    boxes.body = rect(160, 120, 200, 600)
     FakeResizeObserver.latest?.report()
   }
 
   /** The letters of the title and the body as of the latest measurement. */
   const letters = (measurer: Measurer) => measurer.inspect().text.map((text) => text.letters)
+
+  it('measures nothing for the report the observer makes after it begins to watch, which changes nothing', () => {
+    const measurer = measuring()
+    runUntil(1000)
+    expect(measured).toBe(1)
+    measurer.stop()
+  })
+
+  it('measures nothing for the report after a rescan, which watches the text again', () => {
+    const measurer = measuring()
+    runUntil(300)
+    measurer.rescan()
+    expect(measured).toBe(2)
+    runUntil(316)
+    FakeResizeObserver.latest?.report()
+    runUntil(1000)
+    expect(measured).toBe(2)
+    measurer.stop()
+  })
+
+  it('measures a size that changed between the latest measurement and the observer’s first report', () => {
+    const measurer = createMeasurer({ readingSpeed: 60 })
+    measurer.start()
+    expect(measured).toBe(1)
+    // The page's own script grows the body before the first frame, as a
+    // load listener may, so the observer's first report carries the change.
+    boxes.body = rect(160, 120, 200, 600)
+    runUntil(16)
+    FakeResizeObserver.latest?.report()
+    runUntil(200)
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    measurer.stop()
+  })
+
+  it('measures a page that started hidden when it is shown, and nothing for the first report that follows', () => {
+    // A hidden page is not rendered, so the observer's first report waits
+    // until it is shown, after the measurement that showing it makes.
+    time.visibility = 'hidden'
+    const measurer = createMeasurer({ readingSpeed: 60 })
+    measurer.start()
+    runUntil(5000)
+    expect(measured).toBe(1)
+    time.visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(measured).toBe(2)
+    runUntil(5016)
+    FakeResizeObserver.latest?.report()
+    runUntil(6000)
+    expect(measured).toBe(2)
+    resized()
+    expect(measured).toBe(3)
+    measurer.stop()
+  })
+
+  it('measures text that had no box at the latest measurement once it gets one', () => {
+    // A closed accordion has no box, so the observer leaves it out of the
+    // report it makes after it begins to watch. Its first report comes when
+    // it opens, and measures.
+    boxes.body = rect(0, 0, 0, 0)
+    const measurer = measuring()
+    runUntil(300)
+    expect(measured).toBe(1)
+    resized()
+    expect(measured).toBe(2)
+    expect(letters(measurer)).toEqual([5, 8])
+    measurer.stop()
+  })
 
   it('measures a change at once when the latest measurement is 200 ms old or more', () => {
     const measurer = measuring()
@@ -1510,9 +1591,11 @@ describe('changes in size', () => {
 
   it('measures a size that changes every frame at most once every 200 ms', () => {
     const measurer = measuring()
+    // The body grows a pixel a frame, as an animated height does.
     for (let frame = 1; frame <= 60; frame++) {
       runUntil(frame * 16)
-      resized()
+      boxes.body = rect(160, 100 + frame, 200, 600)
+      FakeResizeObserver.latest?.report()
     }
     // 60 frames over 960 ms: the waits end at 200, 400, 600 and 800 ms.
     expect(measured).toBe(5)

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The core no longer measures the text's layout once more about 200 ms after load, in Chromium 159 and later, when nothing has changed. Its size observer reports each element once after it begins to watch it, and the core now measures only for a size that differs from the one it measured last. So does the extra measurement after each rescan, and after a page that started hidden is first shown. What the core measures and reports is unchanged.
 - For contributors: the Git hooks run the lefthook in the `node_modules` of the checkout that commits or pushes, and stop the commit or the push when it is missing, saying to run `bun install`. A `bun install` in a linked worktree pointed every checkout's hooks at that worktree's lefthook, and once the worktree was removed, a checkout without `node_modules` committed and pushed without any checks.
 
 ## [2.1.0] – 2026-12-08

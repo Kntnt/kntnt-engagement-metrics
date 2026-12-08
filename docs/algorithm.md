@@ -98,10 +98,12 @@ An element without rendered letters is cached with height 0, whether the element
 
 It also caches `maxScroll = document.documentElement.scrollHeight − innerHeight`, floored at 0, and, where the page has a frame, the frame's box: the part of the window in which the frame shows its content, its padding box less a scrollbar along its bottom, from `rect.top + clientTop` to that plus `clientHeight`, and the top of its content, that top less `scrollTop` (see *Text out of sight*). A fixed frame (`position: fixed`) keeps its place in the window as the page scrolls, so its box is cached in window coordinates. Any other frame moves with the page, like its text, so its box is cached in document coordinates, and follows `scrollY` between measurements.
 
+Last, it keeps the size of the border box of each element the size observer watches, the document, the text root, each text element and the frame, as `getBoundingClientRect()` gives it, so that a report of the same size measures nothing (see below).
+
 The batch runs:
 
 - at start;
-- when the `ResizeObserver` reports a change on the document, the root, any text element or the page's frame. A bar that appears or collapses resizes the frame but not the text. The batch runs at once, unless the latest measurement is less than 200 ms old: then it waits until 200 ms after it (see *Changes in size*, below);
+- when the `ResizeObserver` reports a change on the document, the root, any text element or the page's frame. A bar that appears or collapses resizes the frame but not the text. A report is a change only when an element's border box, as the report gives it, differs from the size the latest measurement kept. The observer reports each element that has a box once after it begins to watch it, whether its size changed or not, and in Chromium 159 that report came after the measurements at load and measured all the text once more 200 ms later (#58). A size that changed after the measurement still differs, also when it changed before that first report, and so does the first size of text that had no box, such as a closed accordion that opens. Under a transform, which `getBoundingClientRect()` includes and the report leaves out, and in a vertical writing mode, where the report's sizes are crossed, the sizes never match, and every report is a change. The batch runs at once, unless the latest measurement is less than 200 ms old: then it waits until 200 ms after it (see *Changes in size*, below);
 - on the window's `resize`;
 - on `load`;
 - when `document.fonts.ready` resolves, in the page view that asked for it only. While fonts load it is one promise, so each page view that a `reset()` ended meanwhile would otherwise measure the one running once more;

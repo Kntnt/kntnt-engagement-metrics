@@ -274,9 +274,12 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    *
    * @param texts - The text to measure.
    * @param now - `performance.now()`.
+   * @param root - The text root, whose size the observer watches with the
+   *   text's, so that the measurement keeps it: by default the one watched
+   *   now, and the one just found when the text is found again.
    */
-  const measureText = (texts: Text[], now: number) => {
-    view = measure(texts)
+  const measureText = (texts: Text[], now: number, root = watchedRoot) => {
+    view = measure(texts, root)
     measured = now
     remeasureAt = Infinity
   }
@@ -297,6 +300,26 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       update()
     }
   }
+
+  /**
+   * The size observer's callback. A report is a change in size only when an
+   * element's border box differs from the one the latest measurement read
+   * (#58). The observer reports each element with a box once after it
+   * begins to watch it, whether its size changed or not, and in Chromium 159
+   * that report came after the measurements at load and measured all the
+   * text once more. A size that changed after the measurement differs, even
+   * when it changed before that first report, and so does the first size of
+   * text that had no box, as a closed accordion has none. Where the two
+   * sizes are read differently, as under a transform, which the measured box
+   * includes and the report leaves out, or in a vertical writing mode, where
+   * they are crossed, every report measures, as before. Guarded, as every
+   * entry point is, since it reads the browser's entries.
+   */
+  const reported = guard((entries: ResizeObserverEntry[]) => {
+    const changed = ({ target, borderBoxSize: [box] }: ResizeObserverEntry) =>
+      view.sizes?.get(target) !== `${box?.inlineSize} ${box?.blockSize}`
+    if (entries.some(changed)) resized()
+  })
 
   /**
    * Observes the size of the page's frame as of the latest measurement too,
@@ -454,9 +477,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // window.onscrollend where the browser has none.
     scroll = createScroll(!('onscrollend' in Document.prototype))
     listenToPage()
-    observer = new ResizeObserver(resized)
+    observer = new ResizeObserver(reported)
     // Measured before watching, which watches the frame it finds.
-    measureText(texts, performance.now())
+    measureText(texts, performance.now(), root)
     watch(root)
     // Fonts that load may move the text, so it is measured again when they
     // have loaded, by this page view only. While fonts load, fonts.ready is
@@ -539,7 +562,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // then, the new text would count as above the lowest point seen. It is
     // measured before the clock counts the credit, which the measurement
     // keeps within the letters of text that has lost some.
-    measureText(texts, performance.now())
+    measureText(texts, performance.now(), root)
     const { readingTime, lowest } = clock
     clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
     watch(root)

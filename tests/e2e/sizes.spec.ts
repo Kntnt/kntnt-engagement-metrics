@@ -16,6 +16,16 @@ import {
 /** The page's own time, which the core reads, in ms. */
 const now = (page: Page) => page.evaluate(() => performance.now())
 
+test('a page where nothing changes is not measured again after load', async ({ page }) => {
+  // The size observer's first report holds every element it watches, though
+  // no size has changed. In Chromium 159 it came after the measurements at
+  // load, and measured all the text once more 200 ms later (#58).
+  await open(page, 'article')
+  await countMeasurements(page)
+  await page.waitForTimeout(1000)
+  expect(await measurements(page)).toBe(0)
+})
+
 test('a paragraph whose height animates for ever is measured at most once every 200 ms', async ({
   page,
 }) => {
