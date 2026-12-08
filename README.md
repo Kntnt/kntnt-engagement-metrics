@@ -95,16 +95,16 @@ If you load the files from unpkg or jsDelivr instead, pin an exact version, so t
 
 ```html
 <!-- From unpkg -->
-<script src="https://unpkg.com/@kntnt/engagement-metrics@2.0.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-39aNQXJx/CfTKlTp4dF13UgETDu2EmswBiKOU7INnMYuNDQ6sTtKNdLgJFyiZI0/" crossorigin="anonymous" defer></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-matomo@2.0.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-3hXF5+RZiVa7udd8ynsYZeU/vvpjBjEybfA8gvqrGZxZJSsmh8mrBOa/rCjTGa1i" crossorigin="anonymous" defer></script>
-<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@2.0.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-OKOzZnzGBuneDVV++PTz+vzjB5GNs9nsFaDU+X2f4U0Zhl8X1UGqXogGFaUd7rqf" crossorigin="anonymous" defer></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics@2.1.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-RmAYJRLO6j7RxBe5TuL3UzazEA1FtJOs7vzEFEDriDsplig9s2Uybuw33lBBGb76" crossorigin="anonymous" defer></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-matomo@2.1.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-VJcbdh/J971j6DCQx/+hir+rJXvqak0Jm9pPhenaRbzxIOk61b01j6GWm8yNQZfQ" crossorigin="anonymous" defer></script>
+<script src="https://unpkg.com/@kntnt/engagement-metrics-gtag@2.1.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-Vtj1Bm/qLbGeyyu9yZI8UqNaUYKFCdHAlxvJ9NJOlk+rJFJ497kSj/yRrERBJvV4" crossorigin="anonymous" defer></script>
 ```
 
 ```html
 <!-- From jsDelivr -->
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@2.0.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-39aNQXJx/CfTKlTp4dF13UgETDu2EmswBiKOU7INnMYuNDQ6sTtKNdLgJFyiZI0/" crossorigin="anonymous" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-matomo@2.0.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-3hXF5+RZiVa7udd8ynsYZeU/vvpjBjEybfA8gvqrGZxZJSsmh8mrBOa/rCjTGa1i" crossorigin="anonymous" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@2.0.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-OKOzZnzGBuneDVV++PTz+vzjB5GNs9nsFaDU+X2f4U0Zhl8X1UGqXogGFaUd7rqf" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics@2.1.0/dist/kntnt-engagement-metrics.min.js" integrity="sha384-RmAYJRLO6j7RxBe5TuL3UzazEA1FtJOs7vzEFEDriDsplig9s2Uybuw33lBBGb76" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-matomo@2.1.0/dist/kntnt-engagement-metrics-matomo.min.js" integrity="sha384-VJcbdh/J971j6DCQx/+hir+rJXvqak0Jm9pPhenaRbzxIOk61b01j6GWm8yNQZfQ" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@kntnt/engagement-metrics-gtag@2.1.0/dist/kntnt-engagement-metrics-gtag.min.js" integrity="sha384-Vtj1Bm/qLbGeyyu9yZI8UqNaUYKFCdHAlxvJ9NJOlk+rJFJ497kSj/yRrERBJvV4" crossorigin="anonymous" defer></script>
 ```
 
 ### With a bundler
