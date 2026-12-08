@@ -8,7 +8,7 @@ Kntnt Engagement Metrics is a monorepo with four browser packages. The **core** 
 
 ## Design principles
 
-1. **Small and cheap.** The core is at most 7 KB gzipped. On a page where nobody does anything, it uses almost no CPU: it runs no loop and keeps at most one timer (ADR-0006). The budgets are alarms, not targets to optimise towards (ADR-0015).
+1. **Small and cheap.** The core is at most 8 KB gzipped. On a page where nobody does anything, it uses almost no CPU: it runs no loop and keeps at most one timer (ADR-0006). The budgets are alarms, not targets to optimise towards (ADR-0015).
 2. **No runtime dependencies** and no polyfills. It supports browsers from about the last two years, and does nothing at all in older ones (ADR-0005).
 3. **Harmless to the host page.**
    - It defines no globals beyond `window.KntntEngagementMetrics`, which is branded.

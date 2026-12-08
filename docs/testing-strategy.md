@@ -249,7 +249,7 @@ The attack scenarios (`attack-*.spec.ts`) load all four script-tag files on the 
 
 ## Budgets (ADR-0015)
 
-- **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 7168 bytes.
+- **Size:** the gzipped size of `packages/core/dist/kntnt-engagement-metrics.min.js` must be at most 8192 bytes.
 - **CPU:** the main-thread task time of a page with the library, less that of the same page with the core's script-tag file served empty, in six scenarios, and the work behind it.
   - **Measurement:** Chromium headless shell, real time, a window of 1024 × 768 and a new browser context for each run. Task time is the sum of `TaskDuration` from CDP `Performance.getMetrics`, read at the start and the end of the scenario's span. The method is the one from #1.
   - **Scenarios,** each with its limit on CI (see *Limits and ceilings*):

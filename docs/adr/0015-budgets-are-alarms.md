@@ -2,7 +2,7 @@
 
 CI requires two things:
 
-- the core is at most 7 KB gzipped;
+- the core is at most 8 KB gzipped;
 - on a long article where nobody does anything, the library uses at most 10 ms of main-thread CPU in the first 30 s after load, measured in Chromium over the DevTools protocol.
 
 The limits were set before anyone knew what 2.0.0 would cost. If 2.0.0 misses them, the agent stops and raises it with the maintainer instead of optimising on its own. Aggressive optimisation risks breaking or degrading the measurement. The limits are tightened once real figures exist.
@@ -24,3 +24,5 @@ The limits were set before anyone knew what 2.0.0 would cost. If 2.0.0 misses th
 **2026-12-07:** the size limit was raised from 6.5 KB to 7 KB, 7,168 bytes (#44). The changes of #44 took the core from 7,488 to 6,660 bytes, 4 bytes over the old limit, and the new one leaves about 500 bytes for what comes next. The size budget stays a goal until #44 is done.
 
 **2026-12-07:** #44 is done, and the size budget is a requirement again, at 7 KB. Both budgets now stop `main` and a release when they fail, and the agent stops and raises it with the maintainer, with the figures.
+
+**2026-12-08:** the size limit was raised from 7 KB to 8 KB, 8,192 bytes (#51, #52). The security reviews' fixes that the maintainer chose took the core from 6,948 to 7,185 bytes, over the limit, and the maintainer chose a higher limit over accepting the findings they fix or optimising. The maintainer would accept up to 10 KB, but 8 KB leaves about 1,000 bytes for what comes next, and keeps the alarm close enough to ring at the next large change.
