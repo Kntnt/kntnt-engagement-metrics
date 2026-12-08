@@ -16,10 +16,13 @@ let repo: string
 
 /**
  * The environment of git and of the script: the user's own git settings,
- * such as commit signing or hooks, are left out.
+ * such as commit signing or hooks, are left out. So is every variable that
+ * names a repository, such as the GIT_DIR that git gives a hook run from a
+ * worktree: git would then work in that repository instead of the
+ * throwaway one, move its branches and make it bare.
  */
 const env = (): Record<string, string | undefined> => ({
-  ...process.env,
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_AUTHOR_NAME: 'Test',
