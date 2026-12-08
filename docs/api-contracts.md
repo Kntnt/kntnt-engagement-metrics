@@ -103,12 +103,12 @@ interface Measurer {
 | `root` | `data-root` | `null` | CSS selector for the text root. `null` means the first `article`, else the first `main`, else `body`. A selector that matches nothing falls back to `body` with a warning. |
 | `text` | `data-text` | `'p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption'` | CSS selector for the text, matched inside the text root. |
 | `exclude` | `data-exclude` | `'table, nav, form'` | CSS selector, matched inside the text root as `text` is. Text that matches it, or lies inside an element that matches it, is not measured, whether it is a text element or a part of one. The text root and what lies around it leave nothing out, so a form around the whole page does not. An element whose letters all match it is not text. A site's own value replaces the default, so it repeats `table, nav, form` to keep them left out. |
-| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). |
+| `readingSpeed` | `data-reading-speed` | `1100` | Letters per minute (ADR-0004). At least 1. |
 | `readingZone` | `data-reading-zone` | `[0.1, 0.8]` | The reading zone's top and bottom, as shares of the window's height from 0 at the top to 1 at the bottom (ADR-0002). |
 | `scrollSpeed` | `data-scroll-speed` | `400` | Pixels per second at or above which scrolling is fast. |
 | `scrollAverage` | `data-scroll-average` | `200` | Milliseconds over which the scroll speed is averaged. |
 | `scrollRelease` | `data-scroll-release` | `500` | Milliseconds after the last fast scroll before the clock may run again. |
-| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. |
+| `coverageInterval` | `data-coverage-interval` | `3000` | Milliseconds between checks for covered text while the clock runs, or while covered text is all that stops it. At least 1000. |
 | `reportingThreshold` | `data-reporting-threshold` | `10` | Seconds of reading time before anything is reported (ADR-0008). |
 | `readingTimeMilestones` | `data-reading-time-milestones` | `[10, 30, 60, 120, 300]` | Seconds. |
 | `readingRatioMilestones` | `data-reading-ratio-milestones` | `[25, 50, 75, 90]` | Percent. |
@@ -120,6 +120,8 @@ interface Measurer {
 **Validation.** Every field is checked when given, whether at creation or in `configure()`:
 
 - Numbers must be finite and within their range. Speeds, durations and the threshold must be greater than 0.
+- `readingSpeed` must be at least 1 letter per minute. The clock credits the time since its last settle at this speed, and the timer can fire a millisecond apart. At a speed far below 1, as at `9e-323`, a millisecond's credit loses its precision or rounds to nothing, so the reading time can stop a hair short of a milestone, and the timer then wakes for it every millisecond while the page is shown, even where nobody does anything. A person who may change a CMS setting but not add scripts can set it (`docs/security.md`). A letter a minute is far slower than anyone reads, as the slowest rate in the README's table of reading speeds per script, about 220 letters a minute for Hindi, shows, and far above the speeds, below about 1e-303, at which the clock's arithmetic fails.
+- `coverageInterval` must be at least 1000 ms. The check runs this often on a page where nobody does anything, while covered text is all that stops the clock, so a value near 0 would make it run many times a second, and a person who may change a CMS setting but not add scripts can set it (`docs/security.md`). Nothing needs it sooner: a pop-up that opens or closes over the text is noticed at most a second late.
 - `readingZone` must be exactly two numbers, its top and bottom, with 0 ≤ top < bottom ≤ 1 and bottom − top ≥ 0.1.
 - Milestones must be positive whole numbers, and shares must be at most 100. A fractional milestone is invalid, because ADR-0010's names have no room for a decimal point and GA4 rejects one in an event name. A list with a hole, such as `[10, , 30]`, which only the JavaScript API can make, is invalid too, because a hole is no number and would be reported as a milestone without a value. Only a list's own items are read, also in `readingZone`, so a hole stays a hole where a prototype has an item at its index, as a script or a prototype pollution bug could put there. A list is sorted and de-duplicated, and each of its items is read once, so that the list kept is the list checked.
 - Selectors must parse.
