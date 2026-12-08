@@ -16,25 +16,25 @@
     },
     "packages/core": {
       "name": "@kntnt/engagement-metrics",
-      "version": "2.0.0",
+      "version": "2.1.0",
     },
     "packages/gtag": {
       "name": "@kntnt/engagement-metrics-gtag",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "peerDependencies": {
         "@kntnt/engagement-metrics": "^2.1.0",
       },
     },
     "packages/matomo": {
       "name": "@kntnt/engagement-metrics-matomo",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "peerDependencies": {
         "@kntnt/engagement-metrics": "^2.1.0",
       },
     },
     "packages/overlay": {
       "name": "@kntnt/engagement-metrics-overlay",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "peerDependencies": {
         "@kntnt/engagement-metrics": "^2.0.0",
       },

@@ -1,6 +1,6 @@
 {
   "name": "@kntnt/engagement-metrics",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Estimates how long a visitor actually read a page's text, and how much of it.",
   "license": "MIT",
   "author": "Thomas Barregren",
