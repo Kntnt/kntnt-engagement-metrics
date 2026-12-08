@@ -54,6 +54,8 @@ const setVisibility = (state: DocumentVisibilityState) => {
 /** The page is left, or, with `persisted`, put in the back/forward cache. */
 const pagehide = (persisted = false) =>
   window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted }))
+/** The core ends the page view, as stop() and reset() do. */
+const ended = () => document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
 
 beforeEach(() => {
   warn = spyOn(console, 'warn').mockImplementation(() => {})
@@ -182,6 +184,33 @@ describe('registerGtag', () => {
     pagehide()
     expect(gtag).not.toHaveBeenCalled()
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it("drops what waits when the core ends the page view before one of its IDs loads, so that a later view's GA4 never gets it", () => {
+    const gtag = mock()
+    page.gtag = gtag
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer, { measurementIds: ['G-AAA111'] })
+    emit(read10s)
+    ended()
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    // A single-page app shows a view where the ID loads.
+    load('G-AAA111')
+    emit({ type: 'summary', addedReadingTime: 12, metrics })
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['read_time'])
+  })
+
+  it('sends what waits when the core ends the page view with one of its IDs loaded, and does not warn', () => {
+    const gtag = mock()
+    page.gtag = gtag
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer, { measurementIds: ['G-AAA111'] })
+    emit(read10s)
+    load('G-AAA111')
+    ended()
+    expect(gtag.mock.calls).toEqual([['event', 'read_10s', { ...params, send_to: ['G-AAA111'] }]])
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it('drops what waits, with one warning, when it is stopped', () => {

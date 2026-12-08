@@ -6,6 +6,8 @@ The add-on uses the GA4 that is already on the page. It never loads GA, never se
 
 ## Installation
 
+The add-on needs the core at version 2.1.0 or later, which tells it when `stop()` or `reset()` ends a page view (see *Choosing the measurement IDs*). npm holds the packages to this through the add-on's peer dependency, but nothing checks the script-tag files: update the core's file and the add-on's file together, to the same release. With an older core's file and configured IDs, the add-on never hears that a single-page app's view has ended, and the events of a view where the page had not loaded the IDs can reach them when the page loads them on a later view.
+
 ### Script tags
 
 Load the core's file and the add-on's file, in any order. Neither needs an inline script.
@@ -92,7 +94,7 @@ Under Google Tag Manager, and since November 2026 under Google's own tag snippet
 With `data-measurement-id`, or `measurementIds` in `registerGtag()`, the add-on sends only to the IDs you give, and of them only to those that the page has loaded when it sends. Use it to keep the events away from other IDs on the page.
 
 - **An ID that the page does not load gets nothing.** When an event is sent to an ID that is not loaded, Google's tag loads GA for that ID by itself. On a site that holds GA back until the visitor consents, that would send data for visitors who have not consented. So load every ID you give on the page, with Google's tag or a Tag Manager container.
-- **Until one of them is loaded, the events wait,** for example until the visitor consents and the site loads GA. They are sent with the next event, or when the page is hidden. Those still waiting when the visitor leaves the page are dropped, and the console says so once. They are never sent without `send_to` instead, which would reach the IDs you left out.
+- **Until one of them is loaded, the events wait,** for example until the visitor consents and the site loads GA. They are sent with the next event, or when the page is hidden. Those still waiting when the page view ends are dropped, and the console says so once. The page view ends when the page is left, and when a single-page app calls `reset()` for a new view, so that a view's events never reach an ID that the page loads on a later view. They are never sent without `send_to` instead, which would reach the IDs you left out.
 
 ## How it sends
 

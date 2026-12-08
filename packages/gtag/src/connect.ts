@@ -51,6 +51,14 @@ export function connect(
     (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
     options,
   )
+  // The page view also ends when the core is stopped or reset, as a
+  // single-page app resets it for each view. What waits then must not
+  // reach an ID that the page loads on a later view. The core tells it with
+  // a DOM event, which the ESM entry hears too. With several measurers on
+  // one page, each registration hears every measurer's end. It then drops
+  // what waits only while the page has loaded none of its IDs, so it sends
+  // less, never more.
+  document.addEventListener('kntnt-engagement-metrics:end', sender.end, options)
   const unsubscribe = subscribe((report) => sender.send(gtagEvent(report)))
   return () => {
     unsubscribe()

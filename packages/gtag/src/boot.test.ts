@@ -147,6 +147,19 @@ describe('boot', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it("drops what waits when the core ends the page view, so that a later view's GA4 never gets it", () => {
+    run(script({ 'data-measurement-id': 'G-AAA111' }))
+    dispatch({ type: 'milestone', metric: 'scrollDepth', value: 50, metrics })
+    document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    // A single-page app shows a view where the ID loads.
+    page.google_tag_manager = { 'G-AAA111': {} }
+    dispatch({ type: 'milestone', metric: 'readingTime', value: 30, metrics })
+    delete page.google_tag_manager
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['read_30s'])
+  })
+
   it('finds the IDs on the page when data-measurement-id is empty', () => {
     page.google_tag_manager = { 'G-CCC333': {} }
     run(script({ 'data-measurement-id': '' }))
