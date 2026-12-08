@@ -490,17 +490,20 @@ describe('compare-with-npm.sh', () => {
     ['bundledDependencies', { bundledDependencies: ['left-pad'] }],
     ['gypfile', { gypfile: false }],
     ['man', { man: ['./man/metrics.1'] }],
-  ] as const)('fails, naming the field, when npm’s manifest has other %s than the tarball’s', (field, manifest) => {
-    for (const [, name, file] of packages) {
-      publish(name, built(name, file), name.endsWith('-overlay') ? { manifest } : {})
-    }
-    const { code, output } = compare()
-    expect(code).toBe(1)
-    expect(output).toContain(
-      `npm's manifest of @kntnt/engagement-metrics-overlay@2.0.0 has other ${field}`,
-    )
-    expect(output).not.toContain("npm's manifest of @kntnt/engagement-metrics-gtag@2.0.0")
-  })
+  ] as const)(
+    'fails, naming the field, when npm’s manifest has other %s than the tarball’s',
+    (field, manifest) => {
+      for (const [, name, file] of packages) {
+        publish(name, built(name, file), name.endsWith('-overlay') ? { manifest } : {})
+      }
+      const { code, output } = compare()
+      expect(code).toBe(1)
+      expect(output).toContain(
+        `npm's manifest of @kntnt/engagement-metrics-overlay@2.0.0 has other ${field}`,
+      )
+      expect(output).not.toContain("npm's manifest of @kntnt/engagement-metrics-gtag@2.0.0")
+    },
+  )
 
   it('passes when npm’s manifest differs only where npm writes it, as with a deprecation since', () => {
     const manifest = {

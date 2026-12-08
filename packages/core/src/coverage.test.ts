@@ -76,7 +76,9 @@ const text = (
 /** An element that clips the text inside it sideways, at `left` with `width`, with a border of 2 px. */
 const clip = (left: number, width: number) => {
   const node = element('div')
-  node.style.borderWidth = '2px'
+  // A border without a style computes to no width, as jsdom computes it
+  // since version 31, and as a browser does.
+  node.style.border = '2px solid'
   sideways.set(node, [left, width])
   return node
 }

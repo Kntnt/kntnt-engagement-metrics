@@ -58,9 +58,7 @@ jobs:
 
   e2e:
     name: Integration tests (Playwright)
-    # Pinned: ubuntu-latest became Ubuntu 26.04, which Playwright 1.59.1 cannot
-    # install Chromium on. Move to ubuntu-latest again once Playwright supports it.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     needs: check
 
     steps:
@@ -121,7 +119,10 @@ jobs:
   # prints their rows, times and counts, as one table.
   budget-cpu:
     name: "CPU budget: ${{ matrix.label }}"
-    # Pinned for the same reason as e2e.
+    # Pinned: the limits and ceilings were set on Ubuntu 24.04 (#47), and
+    # another system is another machine to measure on. Moving it is the
+    # maintainer's decision, with limits and ceilings set again by the rule
+    # in docs/testing-strategy.md.
     runs-on: ubuntu-24.04
     needs: check
     strategy:

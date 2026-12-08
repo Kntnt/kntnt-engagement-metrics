@@ -7,7 +7,14 @@ import {
   type Trouble,
 } from './attack.js'
 import { ga4Events } from './ga4.js'
-import { countMeasurements, measurements, recordShadowRoots, shadowRoots } from './helpers.js'
+import {
+  countMeasurements,
+  measurements,
+  recordShadowRoots,
+  scrollTo,
+  shadowRoots,
+  viewport,
+} from './helpers.js'
 import { expect, type Page, test } from './test.js'
 
 // Polluted prototypes: properties added to Object.prototype and
@@ -129,13 +136,12 @@ test.describe('settings added to Object.prototype', () => {
 async function expectPageViewCounted(page: Page, trouble: Trouble): Promise<void> {
   await expectAllWorking(page)
   // Down the page a third of a window at a time, each step a scroll event.
-  const steps = await page.evaluate(() =>
-    Math.ceil(
-      (document.documentElement.scrollHeight - window.innerHeight) / (window.innerHeight / 3),
-    ),
-  )
+  // The event comes with the next frame, which may come after the clock has
+  // run, so each step waits for it.
+  const { height, maxScroll } = await viewport(page)
+  const steps = Math.ceil(maxScroll / (height / 3))
   for (let step = 1; step <= steps; step++) {
-    await page.evaluate((step) => window.scrollTo(0, (step * window.innerHeight) / 3), step)
+    await scrollTo(page, (step * height) / 3)
     await page.clock.runFor(3_000)
   }
   const { scrollDepth } = await page.evaluate(() =>
@@ -349,13 +355,19 @@ test.describe('methods and accessors on the prototypes', () => {
     // it, which lets a script take over the library's promises. The getter
     // records each read made with one of the library's files on the stack,
     // as such a resolve makes it, and gives nothing, so that Playwright's
-    // own promises in the page are left alone.
+    // own promises in the page are left alone. It leaves out the browser's
+    // own resolve of document.fonts.ready with the document's FontFaceSet,
+    // which Chromium 159, as Playwright 1.65 runs it, makes when the core
+    // first reads ready, with the core on the stack. That promise is the
+    // browser's, not the library's, a script can take it over on any page
+    // that uses it, and the library's callback never reaches the then.
     await page.addInitScript(() => {
       const reads: string[] = []
       Object.defineProperty(window, Symbol.for('then reads'), { value: reads })
       Object.defineProperty(Object.prototype, 'then', {
         configurable: true,
         get() {
+          if (this === document.fonts) return undefined
           const stack = new Error().stack ?? ''
           if (stack.includes('/kntnt-engagement-metrics')) reads.push(stack)
           return undefined

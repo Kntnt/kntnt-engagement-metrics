@@ -132,7 +132,7 @@ describe('push', () => {
       found.push(event)
     }).not.toThrow()
     expect(warn).toHaveBeenCalledTimes(1)
-    expect((warn.mock.calls[0]?.[1] as Error).message).toBe('tracker failed')
+    expect((warn.mock.calls[0]?.[1] as Error | undefined)?.message).toBe('tracker failed')
   })
 
   it('catches a tracker that throws something that cannot be turned into a string', () => {

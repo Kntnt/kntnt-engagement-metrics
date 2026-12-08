@@ -184,16 +184,20 @@ test('Tag Manager: what waits is sent when the page is hidden, without a later r
 
 test('absent: one warning when the page is left, and no error', async ({ page }) => {
   const errors = collectErrors(page)
-  // The page is about to go, so each warning is sent out of it at once.
-  const warnings: string[] = []
-  await page.exposeFunction('warned', (message: string) => warnings.push(message))
+  // Each warning is kept in the origin's localStorage, which the next page
+  // reads. Playwright delivers neither an exposed function's calls nor
+  // console messages from a page that is being left.
   await page.addInitScript(() => {
     const warn = console.warn
     console.warn = (...args: unknown[]) => {
-      ;(window as unknown as { warned(message: string): void }).warned(args.join(' '))
+      const kept = JSON.parse(localStorage.getItem('warnings') ?? '[]')
+      kept.push(args.join(' '))
+      localStorage.setItem('warnings', JSON.stringify(kept))
       warn(...args)
     }
   })
+  const warnings = async (): Promise<string[]> =>
+    JSON.parse((await page.evaluate(() => localStorage.getItem('warnings'))) ?? '[]')
   await stubMatomo(page, 'absent')
   await addScripts(page, [matomo])
   await open(page, 'article', { visibility: 'visible' })
@@ -211,13 +215,13 @@ test('absent: one warning when the page is left, and no error', async ({ page })
       typeof (window as unknown as Record<string, unknown>).Matomo,
     ]),
   ).toEqual(['undefined', 'undefined'])
-  expect(warnings).toEqual([])
+  expect(await warnings()).toEqual([])
 
   await page.goto('/short.html')
-  await expect.poll(() => warnings.length).toBe(1)
+  await expect.poll(async () => (await warnings()).length).toBe(1)
   // Give a second warning every chance to arrive.
   await page.waitForTimeout(500)
-  expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+  expect(await warnings()).toEqual([expect.stringContaining('Matomo was not ready')])
   expect(errors).toEqual([])
 })
 

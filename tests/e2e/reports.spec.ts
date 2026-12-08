@@ -95,19 +95,19 @@ test('tab switch: a summary on each hide, adding up to the whole seconds read', 
 
 test('pagehide without an earlier hide emits exactly one summary', async ({ page }) => {
   await open(page, 'article')
-  // The page is about to go, so each summary is sent out of it at once,
-  // with the page's visibility when it was emitted.
-  const summaries: { report: Report; visibility: string }[] = []
-  await page.exposeFunction('receive', (report: Report, visibility: string) =>
-    summaries.push({ report, visibility }),
-  )
+  // Each summary is kept with the page's visibility when it was emitted, in
+  // the origin's localStorage, which the next page reads. Playwright
+  // delivers neither an exposed function's calls nor console messages from
+  // a page that is being left.
   await page.evaluate(() => {
     const global = window as unknown as {
       KntntEngagementMetrics: { measurer: { subscribe(receiver: (report: Report) => void): void } }
-      receive(report: Report, visibility: string): void
     }
     global.KntntEngagementMetrics.measurer.subscribe((report) => {
-      if (report.type === 'summary') global.receive(report, document.visibilityState)
+      if (report.type !== 'summary') return
+      const kept = JSON.parse(localStorage.getItem('summaries') ?? '[]')
+      kept.push({ report, visibility: document.visibilityState })
+      localStorage.setItem('summaries', JSON.stringify(kept))
     })
   })
   await page.clock.runFor(12_000)
@@ -115,13 +115,15 @@ test('pagehide without an earlier hide emits exactly one summary', async ({ page
   // Leaving the page fires pagehide, while the page is still visible, and
   // only then hides it.
   await page.goto('/short.html')
-  await expect.poll(() => summaries.length).toBe(1)
+  const summaries = async (): Promise<{ report: Report; visibility: string }[]> =>
+    JSON.parse((await page.evaluate(() => localStorage.getItem('summaries'))) ?? '[]')
+  await expect.poll(async () => (await summaries()).length).toBe(1)
   // Give a second summary every chance to arrive.
   await page.waitForTimeout(500)
-  expect(summaries.map(({ report }) => name(report))).toEqual([
+  expect((await summaries()).map(({ report }) => name(report))).toEqual([
     expect.stringMatching(/^summary 1[23]$/),
   ])
-  expect(summaries[0]?.visibility).toBe('visible')
+  expect((await summaries())[0]?.visibility).toBe('visible')
 })
 
 test('abandoned tab: no reading ratio milestone beyond what one zone holds', async ({ page }) => {

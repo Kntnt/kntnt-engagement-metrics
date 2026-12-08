@@ -536,14 +536,38 @@ describe('options', () => {
 })
 
 describe('rendering', () => {
-  it('styles only its own shadow root, with a <style> where stylesheets cannot be adopted', () => {
+  it('styles only its own shadow root, with an adopted stylesheet where it can', () => {
     const before = document.head.cloneNode(true)
     destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'check' }).destroy
-    expect('adoptedStyleSheets' in shadow()).toBe(false)
-    expect(shadow().querySelectorAll('style')).toHaveLength(1)
-    expect(shadow().querySelector('style')?.textContent).toContain(':host')
+    const sheets = shadow().adoptedStyleSheets
+    expect(sheets).toHaveLength(1)
+    expect([...(sheets[0]?.cssRules ?? [])].map((rule) => rule.cssText).join('\n')).toContain(
+      ':host',
+    )
+    expect(shadow().querySelectorAll('style')).toHaveLength(0)
     expect(document.head.isEqualNode(before)).toBe(true)
     expect(document.querySelectorAll('style')).toHaveLength(0)
+  })
+
+  it('styles only its own shadow root, with a <style> where stylesheets cannot be adopted', () => {
+    // As in a browser without constructable stylesheets, which jsdom had
+    // until version 31.
+    const prototype = window.ShadowRoot.prototype
+    const adopted = Object.getOwnPropertyDescriptor(prototype, 'adoptedStyleSheets')
+    Object.defineProperty(prototype, 'adoptedStyleSheets', {
+      get: () => undefined,
+      configurable: true,
+    })
+    try {
+      const before = document.head.cloneNode(true)
+      destroy = registerOverlay(fakeMeasurer().measurer, { mode: 'check' }).destroy
+      expect(shadow().querySelectorAll('style')).toHaveLength(1)
+      expect(shadow().querySelector('style')?.textContent).toContain(':host')
+      expect(document.head.isEqualNode(before)).toBe(true)
+      expect(document.querySelectorAll('style')).toHaveLength(0)
+    } finally {
+      if (adopted) Object.defineProperty(prototype, 'adoptedStyleSheets', adopted)
+    }
   })
 })
 

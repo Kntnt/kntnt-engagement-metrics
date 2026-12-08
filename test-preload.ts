@@ -40,6 +40,9 @@ const globalKeys = [
   // jsdom's addEventListener accepts only its own AbortSignal as `signal`.
   'AbortController',
   'AbortSignal',
+  // The overlay styles its shadow root with a constructable stylesheet where
+  // the browser can adopt one, as jsdom can since version 31.
+  'CSSStyleSheet',
 ] as const
 
 for (const key of globalKeys) {
@@ -65,10 +68,13 @@ window.Element.prototype.checkVisibility ??= () => true
 Object.defineProperty(globalThis, 'getComputedStyle', {
   value: (element: Element, pseudo?: string | null) =>
     new Proxy(window.getComputedStyle(element, pseudo), {
-      get: (style, key) =>
-        key === 'overflowX' || key === 'overflowY'
-          ? style[key] || 'visible'
-          : Reflect.get(style, key),
+      get: (style, key) => {
+        if (key === 'overflowX' || key === 'overflowY') return style[key] || 'visible'
+        // jsdom's methods, such as getPropertyValue(), refuse a this that is
+        // not its own object, as the proxy is not.
+        const value = Reflect.get(style, key)
+        return typeof value === 'function' ? value.bind(style) : value
+      },
     }),
   configurable: true,
   writable: true,

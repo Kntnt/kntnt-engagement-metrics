@@ -51,9 +51,9 @@ All other agents: read the relevant files in `docs/` before writing any code:
 
 | Tool | Version | Purpose |
 |------|---------|---------|
-| TypeScript | ^6.0 | Language (strict mode, ES2022 target) |
+| TypeScript | ^7.0 | Language (strict mode, ES2022 target) |
 | Bun | `.bun-version` | Package manager, bundler, test runner. CI uses the pinned version; install the same locally |
-| Biome | ^2.4 | Linter and formatter (replaces ESLint + Prettier) |
+| Biome | ^2.6 | Linter and formatter (replaces ESLint + Prettier) |
 
 ## Essential commands
 

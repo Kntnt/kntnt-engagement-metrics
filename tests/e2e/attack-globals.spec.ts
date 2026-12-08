@@ -1,6 +1,6 @@
 import { core, matomoEvents, openAttacked } from './attack.js'
 import { ga4Events, stubGa4 } from './ga4.js'
-import { stubMatomo } from './helpers.js'
+import { scrollTo, stubMatomo } from './helpers.js'
 import { expect, type Page, test } from './test.js'
 
 // Hostile analytics globals (docs/security.md, *Against whom*, 4): `gtag`,
@@ -288,7 +288,9 @@ const libraryWarnings = (warnings: string[]) =>
 /** Reads, scrolls to the end and reads on, so that many reports are sent. */
 async function readThrough(page: Page): Promise<void> {
   await page.clock.runFor(10_500)
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  // The scroll event comes with the next frame, which may come after the
+  // clock has run, so the scroll waits for it.
+  await scrollTo(page, Infinity)
   await page.clock.runFor(30_000)
 }
 
