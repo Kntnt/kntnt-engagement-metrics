@@ -23,7 +23,7 @@ Kntnt Engagement Metrics is a monorepo with four browser packages. The **core** 
 ```
 packages/
 ├── core/      → @kntnt/engagement-metrics            (no dependencies)
-├── matomo/    → @kntnt/engagement-metrics-matomo     (peer: core ^2)
+├── matomo/    → @kntnt/engagement-metrics-matomo     (peer: core ^2.1)
 ├── gtag/      → @kntnt/engagement-metrics-gtag       (peer: core ^2)
 └── overlay/   → @kntnt/engagement-metrics-overlay    (peer: core ^2)
 ```

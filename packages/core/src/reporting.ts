@@ -10,6 +10,25 @@ export interface Emitter {
   subscribe(receiver: Receiver): () => void
   /** Sends a report to every receiver, then dispatches it on `document`. */
   emit(report: Report): void
+  /**
+   * Dispatches `kntnt-engagement-metrics:end` on `document` at once. The
+   * reports being delivered first reach the receivers they have yet to
+   * reach, and `document`, or, if their DOM event is under way, no more
+   * listeners.
+   */
+  end(): void
+}
+
+/** A report being delivered, as far as it has come. */
+interface Delivery {
+  readonly report: Report
+  /**
+   * The receivers it has yet to reach, of those registered when it was
+   * emitted. One unregistered since is skipped.
+   */
+  readonly rest: ArrayIterator<Receiver>
+  /** Its DOM event, once it is dispatched. */
+  event?: CustomEvent<Report>
 }
 
 /**
@@ -22,6 +41,42 @@ export interface Emitter {
 export function createEmitter(): Emitter {
   const receivers = new Set<Receiver>()
   const failed = new WeakSet<Receiver>()
+  // The reports being delivered, the latest last. There is more than one
+  // when a receiver or a listener causes another report.
+  const deliveries: Delivery[] = []
+  /**
+   * Sends a report to the receivers it has yet to reach, then dispatches it
+   * on `document`, once. The receivers come from the delivery's own
+   * iterator, so that end() can finish a delivery that a receiver of it
+   * interrupted, and the interrupted delivery then finds nothing left. A
+   * receiver unregistered during the report is skipped.
+   */
+  const deliver = (delivery: Delivery) => {
+    for (const receiver of delivery.rest) {
+      if (!receivers.has(receiver)) continue
+      try {
+        receiver(delivery.report)
+      } catch (error) {
+        if (failed.has(receiver)) continue
+        failed.add(receiver)
+        // Logged as it is: a receiver can throw anything, and quoting
+        // something that is not a string, such as a Symbol, would throw
+        // here and skip the other receivers and the DOM event.
+        warn('a receiver of reports failed:', error)
+      }
+    }
+    if (delivery.event) return
+    // After the receivers, as docs/api-contracts.md promises. It neither
+    // bubbles nor can be cancelled: it tells, and asks nothing back. Its
+    // options have no prototype, because the browser reads bubbles and
+    // cancelable, left out, from Object.prototype, where a script could
+    // have set them.
+    delivery.event = new CustomEvent(`kntnt-engagement-metrics:${delivery.report.type}`, {
+      __proto__: null,
+      detail: delivery.report,
+    } as CustomEventInit<Report>)
+    document.dispatchEvent(delivery.event)
+  }
   return {
     subscribe(receiver) {
       // A receiver that is not a function, as when a site's script passes an
@@ -42,33 +97,38 @@ export function createEmitter(): Emitter {
     emit(report) {
       // The receivers registered when the report is emitted, each once. A
       // receiver that subscribes during the report, or unsubscribes and
-      // subscribes again, would otherwise be reached again by the loop: one
-      // that renews itself on every report would get the same report without
-      // end, and hold the page. One removed during the report is skipped.
-      for (const receiver of [...receivers]) {
-        if (!receivers.has(receiver)) continue
-        try {
-          receiver(report)
-        } catch (error) {
-          if (failed.has(receiver)) continue
-          failed.add(receiver)
-          // Logged as it is: a receiver can throw anything, and quoting
-          // something that is not a string, such as a Symbol, would throw
-          // here and skip the other receivers and the DOM event.
-          warn('a receiver of reports failed:', error)
-        }
+      // subscribes again, would otherwise be reached again by a loop over
+      // the set: one that renews itself on every report would get the same
+      // report without end, and hold the page.
+      const delivery: Delivery = { report, rest: [...receivers].values() }
+      deliveries.push(delivery)
+      try {
+        deliver(delivery)
+      } finally {
+        // Also if a page has made dispatchEvent throw, so that a later end
+        // does not deliver the report again.
+        deliveries.pop()
       }
-      // After the receivers, as docs/api-contracts.md promises. It neither
-      // bubbles nor can be cancelled: it tells, and asks nothing back. Its
-      // options have no prototype, because the browser reads bubbles and
-      // cancelable, left out, from Object.prototype, where a script could
-      // have set them.
-      document.dispatchEvent(
-        new CustomEvent(`kntnt-engagement-metrics:${report.type}`, {
-          __proto__: null,
-          detail: report,
-        } as CustomEventInit<Report>),
-      )
+    },
+    end() {
+      // A receiver or a listener that stops the page view while a report is
+      // delivered ends it during the delivery. The end must reach the
+      // add-ons before that call returns: a single-page app may then show
+      // its next view and make an add-on's tool ready, which would get what
+      // the add-on holds of the ended one. Yet no report of the page view
+      // may reach an add-on after its end, which would hold it into the next
+      // one. So each report being delivered, the latest first, first reaches
+      // the receivers it has yet to reach, and document. A report whose DOM
+      // event is being dispatched cannot reach the listeners after the one
+      // that ended the page view before that listener returns, so they do
+      // not get it: an add-on among them sends less, never more.
+      for (const delivery of [...deliveries].reverse()) {
+        delivery.event?.stopImmediatePropagation()
+        deliver(delivery)
+      }
+      // Without options, the browser reads neither bubbles nor cancelable,
+      // so it neither bubbles nor can be cancelled.
+      document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
     },
   }
 }

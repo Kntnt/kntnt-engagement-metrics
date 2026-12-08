@@ -75,6 +75,8 @@ const setVisibility = (state: DocumentVisibilityState) => {
  */
 const pagehide = (persisted = false) =>
   window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted }))
+/** The core ends the page view, as stop() and reset() do. */
+const ended = () => document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
 
 beforeEach(() => {
   pushed = []
@@ -345,10 +347,39 @@ describe('registerMatomo', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
+  it("drops what waits when the core ends the page view without Matomo, so that a later view's Matomo never gets it", () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    document.title = 'A private view'
+    emit(readTime(10))
+    emit(summary(11))
+    ended()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('Matomo was not ready')
+
+    // A single-page app shows a view where Matomo loads.
+    document.title = 'A public view'
+    matomoReady()
+    emit(readTime(10))
+    setVisibility('hidden')
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'A public view']])
+  })
+
+  it('sends what waits when the core ends the page view with Matomo ready, and does not warn', () => {
+    const { measurer, emit } = fakeMeasurer()
+    register(measurer)
+    emit(readTime(10))
+    matomoReady()
+    ended()
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
   it('warns about nothing when nothing waits', () => {
     const { measurer } = fakeMeasurer()
     register(measurer)
     pagehide()
+    ended()
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -370,6 +401,7 @@ describe('registerMatomo', () => {
     emit(readTime(30))
     setVisibility('hidden')
     pagehide()
+    ended()
     expect(pushed).toHaveLength(1)
   })
 

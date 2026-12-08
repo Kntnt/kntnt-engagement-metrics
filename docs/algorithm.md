@@ -45,7 +45,7 @@ Three rules carry the model:
 8. **Set the state.** The page is visible if `document.visibilityState === 'visible'`. The window has focus if `document.hasFocus()`. A page opened in a background tab therefore starts hidden.
 9. **Check for covered text** (see *Covered text*), then **settle and schedule** (see *The clock*).
 
-`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. Last, after any receiver of the summary has run, it lets go of the text elements and the page's frame, so that the page can free them once it removes them, as a single-page app removes a view. The metrics stay as of the last settle. `reset()` is `stop()` followed by `start()` with all state cleared.
+`stop()` settles, emits a summary if one is due (see *Reporting*), aborts the controller, disconnects the observers and clears the timer. Then, after any receiver of the summary has run, it lets go of the text elements and the page's frame, so that the page can free them once it removes them, as a single-page app removes a view. The metrics stay as of the last settle. Last, if a page view was running, it dispatches the end event (see *Reporting*). `reset()` is `stop()` followed by `start()` with all state cleared.
 
 ## Counting letters
 
@@ -271,7 +271,7 @@ Nothing is reported while `readingTime < config.reportingThreshold` (ADR-0008). 
 
 - **Once:** each configured milestone is emitted once per page view, at the first settle where its metric is at or above it, also if the metric later falls below it and rises again, as the reading ratio and scroll depth can when text opens. Ratio and depth milestones compare `metric × 100` with the percentage.
 - **Timing:** reading time and reading ratio milestones are reached while the clock runs, so they are scheduled. Scroll depth milestones are reached on scroll and on changes in size.
-- **Order:** milestones reached at the same settle are emitted in the order above.
+- **Order:** milestones reached at the same settle are emitted in the order above. A receiver or a listener of one that calls `stop()` or `reset()` ends the page view, and the milestones after it are not emitted (see *The end of a page view*).
 
 ### Summaries
 
@@ -285,11 +285,21 @@ A due summary is emitted:
 
 Because only unreported seconds are sent, several summaries in one page view never count the same time twice. After a `pageshow` from the back/forward cache the page view continues, and milestones already emitted are not emitted again.
 
+### The end of a page view
+
+When `stop()` or `reset()` ends a page view, the core dispatches `kntnt-engagement-metrics:end` on `document`, with no detail, as the last step of `stop()`: after the summary, once the page view's state is complete, and before `stop()` returns, also when it is called while a report is delivered (below). A `stop()` without a page view running dispatches nothing.
+
+- **Why:** an add-on that holds reports until its tool is ready sends or drops them when the page view ends, as when the page is left. In a single-page app, `reset()` ends each view without leaving the page, and without this event the reports of an earlier view could reach a tool that became ready on a later one, with the earlier view's title.
+- **Not a report:** it goes to no `subscribe()` receiver. An add-on built for the two kinds of report would send a third kind as one of them.
+- **Before the call returns, and after every report of the page view:** a receiver or a listener that calls `stop()` or `reset()` while a report is delivered ends the page view during it. The end event comes before the call returns, since a single-page app may go on to show its next view and make an add-on's tool ready, which would then get what the add-on holds of the ended view. No report of the page view comes after the end event either, since an add-on would hold it into the next page view. So the summary that the call emits reaches every receiver and listener, then the report being delivered reaches the receivers that it has yet to reach, and `document`, and then the end event follows. A listener on `document` is called while the report's DOM event is dispatched, and the listeners after it could hear the report only once it returns, after the end. When a listener ends the page view, the core therefore stops the event, and the listeners after it never hear that report: an add-on among them sends less, never more. It loses a milestone or, when the report is a summary, that summary's seconds. The milestones that the same settle reached after the report are not emitted.
+- **One per page view:** a receiver of the summary that calls `stop()` ends the page view itself, and the outer `stop()` dispatches nothing more. One that calls `reset()` starts a new page view, which the outer `stop()` ends with an event of its own.
+- **Hiding the page and `pagehide`** do not end the page view in the core, so they dispatch no end event. An add-on listens for `pagehide` itself.
+
 ## Text added later
 
 - **`rescan()`:** runs steps 1–3 and 5 of *Start* again, so `config.exclude` is applied to the parts again. Elements that are still on the page keep their credit, including credit waiting for a part to be shown again, and new elements start uncredited. Credit is copied only from an element found again, from the fields the core set on it itself, so that names that a script or a prototype pollution bug put on `Object.prototype` give new text no credit. An element that has lost text keeps at most as many credited letters as it has left. Removed elements leave both sides of the reading ratio, with their credit. Reading time keeps the seconds already accumulated.
 - **`config.observe`:** a `MutationObserver` on the text root (`childList`, `subtree`) triggers `rescan()`, debounced by 500 ms. A change while the page is hidden does no work: the rescan waits until the page is shown. So does a rescan that falls due while the page is hidden, after a change made while it was shown, also when the timer fires then to end a scroll where the browser lacks `scrollend`. It is off by default, because ads and other scripts change some pages constantly.
-- **`reset()`:** ends the page view with its summary and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
+- **`reset()`:** ends the page view with its summary and the end event, and starts a new one. It re-arms the threshold and every milestone, so a single-page app reports each view on its own.
 
 ## Edge cases
 

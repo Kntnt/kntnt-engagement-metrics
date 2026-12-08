@@ -221,6 +221,191 @@ test('absent: one warning when the page is left, and no error', async ({ page })
   expect(errors).toEqual([])
 })
 
+test("single-page app: an earlier view's reports never reach a Matomo ready only after reset()", async ({
+  page,
+}) => {
+  const warnings: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'warning') warnings.push(message.text())
+  })
+  await stubMatomo(page, 'absent')
+  await addScripts(page, [matomo])
+  await open(page, 'article', { visibility: 'visible' })
+  await record(page)
+  // A view the site keeps out of Matomo, which it does not load there.
+  await page.evaluate(() => {
+    document.title = 'A private view'
+  })
+  await page.clock.runFor(12_000)
+  expect((await reported(page)).length).toBeGreaterThan(0)
+
+  // The app shows another view, resets the measurer, and loads Matomo.
+  await page.evaluate(() => {
+    document.title = 'A public view'
+    const global = window as unknown as {
+      KntntEngagementMetrics: { measurer: { reset(): void } }
+    } & Record<string, unknown>
+    global.KntntEngagementMetrics.measurer.reset()
+    const tracked: unknown[][] = []
+    global.matomo = { tracked, snippet: [], ready() {} } satisfies Stub
+    global._paq = { push: (...commands: unknown[][]) => tracked.push(...commands) }
+    global.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
+  })
+  await page.clock.runFor(12_000)
+  await setVisibility(page, 'hidden')
+
+  const sent = await events(page)
+  expect(sent[0]?.slice(2)).toEqual(['read 10s', 'A public view'])
+  expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'A public view'])
+  expect(sent.filter((command) => command[3] !== 'A public view')).toEqual([])
+  expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+})
+
+/** The site's own code that ends a view while a report is delivered. */
+const stoppers = {
+  summary: 'a receiver of the summary',
+  milestone: 'a receiver of a milestone',
+  listener: "a listener on the summary, added before the add-on's",
+} as const
+
+interface Spa {
+  KntntEngagementMetrics: {
+    measurer: {
+      start(): void
+      stop(): void
+      reset(): void
+      subscribe(receiver: (report: Report) => void): () => void
+    }
+  }
+  matomo: Stub
+}
+
+for (const [stopper, description] of Object.entries(stoppers)) {
+  test(`single-page app: an earlier view's reports never reach a Matomo ready on a later view when ${description} calls stop()`, async ({
+    page,
+  }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
+    await stubMatomo(page, 'absent')
+    if (stopper === 'listener') {
+      // Before the page's scripts, and so before the add-on's listener, as
+      // an inline script above the add-on's script tag adds it.
+      await page.addInitScript(() => {
+        document.addEventListener(
+          'kntnt-engagement-metrics:summary',
+          () => (window as unknown as Spa).KntntEngagementMetrics.measurer.stop(),
+          { once: true },
+        )
+      })
+    }
+    await addScripts(page, [matomo])
+    await open(page, 'article', { visibility: 'visible' })
+    // A view the site keeps out of Matomo, which it does not load there.
+    await page.evaluate((stopper) => {
+      document.title = 'A private view'
+      const { measurer } = (window as unknown as Spa).KntntEngagementMetrics
+      if (stopper === 'listener') return
+      const unsubscribe = measurer.subscribe((report) => {
+        if (report.type !== stopper) return
+        unsubscribe()
+        measurer.stop()
+      })
+    }, stopper)
+    await page.clock.runFor(12_000)
+
+    // The app leaves the view, shows another, loads Matomo there and starts
+    // measuring again.
+    await page.evaluate(() => {
+      const global = window as unknown as Spa & Record<string, unknown>
+      global.KntntEngagementMetrics.measurer.stop()
+      document.title = 'A public view'
+      const tracked: unknown[][] = []
+      global.matomo = { tracked, snippet: [], ready() {} } satisfies Stub
+      global._paq = { push: (...commands: unknown[][]) => tracked.push(...commands) }
+      global.Matomo = { initialized: true, getAsyncTrackers: () => [{}] }
+      global.KntntEngagementMetrics.measurer.start()
+    })
+    await page.clock.runFor(12_000)
+    await setVisibility(page, 'hidden')
+
+    const sent = await events(page)
+    expect(sent[0]?.slice(2)).toEqual(['read 10s', 'A public view'])
+    expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'A public view'])
+    expect(sent.filter((command) => command[3] !== 'A public view')).toEqual([])
+    expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+  })
+}
+
+/** The site's own code that ends a view during a milestone, and shows the next. */
+const resetters = {
+  receiver: 'a receiver of a milestone',
+  listener: "a listener on the milestones, added before the add-on's",
+} as const
+
+for (const [resetter, description] of Object.entries(resetters)) {
+  test(`single-page app: an earlier view's reports never reach a Matomo that ${description} makes ready on the next view right after reset()`, async ({
+    page,
+  }) => {
+    const warnings: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'warning') warnings.push(message.text())
+    })
+    // Matomo's container has loaded, but its tracker is created only on the
+    // next view, as when the visitor consents there.
+    await stubMatomo(page, 'tag-manager')
+    if (resetter === 'listener') {
+      // Before the page's scripts, and so before the add-on's listener, as
+      // an inline script above the add-on's script tag adds it. The site's
+      // router, run by the first scroll depth milestone: it ends the view,
+      // shows the next one, and there Matomo becomes ready, all before it
+      // returns.
+      await page.addInitScript(() => {
+        const route = (event: Event) => {
+          const report = (event as CustomEvent<Report>).detail
+          if (report.type !== 'milestone' || report.metric !== 'scrollDepth') return
+          document.removeEventListener('kntnt-engagement-metrics:milestone', route)
+          const global = window as unknown as Spa
+          global.KntntEngagementMetrics.measurer.reset()
+          document.title = 'View two'
+          global.matomo.ready()
+        }
+        document.addEventListener('kntnt-engagement-metrics:milestone', route)
+      })
+    }
+    await addScripts(page, [matomo])
+    await open(page, 'article', { visibility: 'visible' })
+    await page.evaluate((resetter) => {
+      document.title = 'View one'
+      if (resetter === 'listener') return
+      const global = window as unknown as Spa
+      const { measurer } = global.KntntEngagementMetrics
+      // The same router, as a receiver.
+      const unsubscribe = measurer.subscribe((report) => {
+        if (report.type !== 'milestone' || report.metric !== 'scrollDepth') return
+        unsubscribe()
+        measurer.reset()
+        document.title = 'View two'
+        global.matomo.ready()
+      })
+    }, resetter)
+    // View one reaches the threshold, and its first milestones end it.
+    await page.clock.runFor(12_000)
+    await page.clock.runFor(12_000)
+    await setVisibility(page, 'hidden')
+
+    // View one's reports were held while Matomo was not ready, and its end
+    // dropped them before Matomo became ready. Its scroll depth milestone,
+    // which the router ran on, does not come with view two's title either.
+    const sent = await events(page)
+    expect(sent[0]?.slice(2)).toEqual(['read 10s', 'View two'])
+    expect(sent.at(-1)?.slice(2, 4)).toEqual(['read time', 'View two'])
+    expect(sent.filter((command) => command[3] !== 'View two')).toEqual([])
+    expect(warnings).toEqual([expect.stringContaining('Matomo was not ready')])
+  })
+}
+
 for (const first of [false, true]) {
   test(`the add-on's file ${first ? 'before' : 'after'} the core's gives no error`, async ({
     page,

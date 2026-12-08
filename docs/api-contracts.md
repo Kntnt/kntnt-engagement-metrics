@@ -50,15 +50,16 @@ interface Measurer {
   /**
    * Ends the page view: emits a summary of any unreported reading time,
    * then removes every listener, observer and timer, and lets go of the
-   * text, while `getMetrics()` keeps the final metrics. Called while
-   * `start()` waits for the document to be parsed, it cancels the start.
+   * text, while `getMetrics()` keeps the final metrics. Last, it dispatches
+   * `kntnt-engagement-metrics:end` on `document`. Called while `start()`
+   * waits for the document to be parsed, it cancels the start.
    */
   stop(): void
 
   /**
-   * Ends the page view and starts a new one: finds the text again, and
-   * re-arms the reporting threshold and every milestone. For a single-page
-   * app that changes its view.
+   * Ends the page view, as `stop()` does, and starts a new one: finds the
+   * text again, and re-arms the reporting threshold and every milestone.
+   * For a single-page app that changes its view.
    */
   reset(): void
 
@@ -178,6 +179,8 @@ Every report is also dispatched on `document` as a `CustomEvent` whose `detail` 
 
 The events do not bubble and cannot be cancelled. They are dispatched after the receivers registered with `subscribe()` have been called.
 
+When `stop()` or `reset()` ends a page view, the core then dispatches `kntnt-engagement-metrics:end` on `document`, an `Event` with no detail, which neither bubbles nor can be cancelled. It comes last in `stop()`, after the summary, before `stop()` returns, and only when a page view was running. No report of the ended page view comes after it. When a receiver calls `stop()` or `reset()` while a report is delivered, the report first reaches the receivers after it and `document`. When a listener on `document` does, the listeners after it never hear that report, because they could hear it only after the end. It is not a report and goes to no `subscribe()` receiver: an add-on built for the two kinds of report would send a third as one of them. An add-on that holds reports until its tool is ready sends or drops them on it, as when the page is left, so that an earlier view's reports never reach a tool that becomes ready on a later one (`docs/algorithm.md`, *The end of a page view*). Any script can dispatch it too, and with several measurers on one page, it does not say whose page view ended.
+
 ### `Inspection` (unstable)
 
 ```ts
@@ -268,7 +271,7 @@ The IIFE takes no attributes. It listens for the core's DOM events.
 **Delivery** (ADR-0011):
 
 - The add-on pushes only after Matomo has loaded and applied its settings, that is when `window.Matomo?.initialized === true` and `Matomo.getAsyncTrackers().length > 0`. It checks this before each push, also of reports that waited, because a push runs the tracker's code, which may leave Matomo not ready. The rest then keep waiting. One flush pushes no more reports than waited when it began, so that a push that sends a report back cannot keep it pushing for ever: the report sent back waits for the next flush.
-- Until then, reports wait in a queue. The queue is flushed when a later report arrives and Matomo is ready, and when the page is hidden. If Matomo never becomes ready, the queue is dropped when the page view ends, and one `console.warn` says so.
+- Until then, reports wait in a queue. The queue is flushed when a later report arrives and Matomo is ready, and when the page is hidden. If Matomo never becomes ready, the queue is dropped when the page view ends, and one `console.warn` says so. The page view ends when the page is left, and when the core's `kntnt-engagement-metrics:end` says that `stop()` or `reset()` ended it. An earlier view of a single-page app thus never sends its reports, with its title, to a Matomo that becomes ready on a later view.
 - The add-on never calls `Matomo.getAsyncTracker()`, which creates a tracker as a side effect, nor `getTracker()`, nor any consent API.
 - A throwing tracker is caught.
 

@@ -185,6 +185,25 @@ describe('boot', () => {
     ])
   })
 
+  it("drops what waits when the core ends the page view, so that a later view's Matomo never gets it", () => {
+    delete (window as unknown as Page)._paq
+    delete (window as unknown as Page).Matomo
+    run()
+    document.title = 'A private view'
+    dispatch({ type: 'milestone', metric: 'readingTime', value: 10, metrics })
+    document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
+    expect(warn).toHaveBeenCalledTimes(1)
+
+    // A single-page app shows a view where Matomo loads.
+    document.title = 'A public view'
+    Object.assign(window, {
+      _paq: { push: (...commands: unknown[]) => pushed.push(...commands) },
+      Matomo: { initialized: true, getAsyncTrackers: () => [{}] },
+    })
+    dispatch({ type: 'milestone', metric: 'readingTime', value: 10, metrics })
+    expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'A public view']])
+  })
+
   it('stops listening when torn down', () => {
     const teardown = boot()
     teardown()

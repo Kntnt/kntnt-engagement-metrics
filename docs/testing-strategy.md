@@ -70,7 +70,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - every report maps to the exact Matomo call or GA4 event of ADR-0010, with the right values and parameters;
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
-  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again; and one that sends a report back on each push and is ready again by the next, which gets no more pushes than waited when the flush began.
+  - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again; one that sends a report back on each push and is ready again by the next, which gets no more pushes than waited when the flush began; the core's end event, on which what waits is sent if Matomo is ready and dropped with one warning if not, in both entry points.
   - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
@@ -113,6 +113,7 @@ Only what needs a DOM but no layout:
 - `subscribe` and unsubscribe;
 - reports reach receivers before the DOM events;
 - `stop()` removes every listener (the `AbortController` is aborted, and the observers are disconnected);
+- `stop()` and `reset()` dispatch the end event last, after the summary, once per page view and only when one was running, also when a receiver of the summary calls `stop()` or `reset()`; when a receiver of the summary or of a milestone calls `stop()` or `reset()`, the end comes before the call returns, after the report has reached every receiver and listener; when a listener of the summary or of a milestone does, the end comes before the call returns, and the listeners after it never hear the report; no milestone of the ended page view is emitted after it; it reaches no receiver, and neither bubbles nor can be cancelled, also with `bubbles` and `cancelable` on `Object.prototype`;
 - no intersection observer is created and no transition is listened for: text moved into sight without any change in size counts from the next measurement, such as when the window is resized;
 - finding the text: the root fallback order, `exclude` and its default, which leaves out tables, navigation and forms with the text in them, matched only inside the root, so that neither the root nor a form or a table around it leaves anything out, dropping nested matches, an invalid selector giving a warning and no text;
 - the timer for the next reading ratio milestone follows the rendered letters when a part opens or closes, and `inspect().letters` counts the same rendered text as the ratio;
@@ -211,6 +212,9 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Text added with `data-observe` just before the visitor scrolls and hides the page, in a browser without `scrollend` | Nothing is measured while the page is hidden, though the timer ends the scroll after the rescan is due; shown again, the text is found |
 | Single-page-app view change with `reset()` | A summary for the old view; milestones re-armed for the new one |
 | `reset()` five times while the page's fonts load | When they have loaded, only the page view running measures the geometry, once |
+| Matomo absent on a single-page app's first view, and ready only after `reset()` | None of the first view's reports, nor its title, reaches Matomo; one warning |
+| The same, where the site's own receiver of the summary or of a milestone, or its listener of the summary added before the add-on's, calls `stop()` | None of the first view's reports, nor its title, reaches Matomo; one warning |
+| The same, where the site's own receiver of a milestone, or its listener of the milestones added before the add-on's, calls `reset()`, shows the next view and makes Matomo ready before it returns | None of the first view's reports reaches Matomo, neither with its title nor with the next view's; one warning |
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
@@ -223,7 +227,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | An invalid value in each of the core's attributes, such as a word, `NaN`, `1e400` or a selector that does not parse | Each warns once and keeps its default |
 | Markup and script in every attribute of every file | Nothing runs and nothing is added; the defaults hold, and every file works |
 | Nested `:has()` in each selector | Invalid, with one warning each |
-| `gtag`, the data layer, Google's globals, `_paq` or `Matomo` that throw an error, a symbol or an object whose `toString` throws, proxies that throw on every trap, a tool that calls itself or sends a report back without end, and one that calls back into the measurer | Nothing is thrown into the page; the core measures on and the other add-on sends on; at most one warning |
+| `gtag`, the data layer, Google's globals, `_paq` or `Matomo` that throw an error, a symbol or an object whose `toString` throws, proxies that throw on every trap, a tool that calls itself or sends a report back without end, and one that calls back into the measurer | Nothing is thrown into the page; the core measures on and the other add-on sends on, but for a Matomo that stops and starts the measurer whenever the add-on asks for its trackers, which ends each report's page view before the GA4 add-on's listener hears the report, so that it hears none; at most one warning |
 | A receiver that throws a symbol | The other reports, the DOM events and the measurement go on |
 | `huge.html`, four times larger: more paragraphs, more parts in each, more elements around each | The start, a settle and a re-measurement each take at most eight times as long |
 | `huge.html` with 10,000 paragraphs | The start and a re-measurement each take at most six of the page's own layouts, and a settle at most 2 ms |

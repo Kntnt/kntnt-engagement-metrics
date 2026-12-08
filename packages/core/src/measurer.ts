@@ -15,7 +15,7 @@ import {
 } from './scroll.js'
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
-import type { Config, Inspection, Measurer, Metrics } from './types.js'
+import type { Config, Inspection, Measurer, Metrics, MilestoneReport } from './types.js'
 import type { Strip } from './zone.js'
 
 /**
@@ -151,7 +151,21 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     schedule(now, dueAt(now, visible, current))
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
-    for (const report of reached) emitter.emit(report)
+    emitMilestones(reached)
+  }
+
+  /**
+   * Emits the milestones that a settle reached, in order, while the page
+   * view that reached them runs. A receiver or a listener that stops or
+   * resets the measurer ends the page view, and the milestones after it
+   * would reach the add-ons after its end, to be held into the next one.
+   */
+  const emitMilestones = (reached: MilestoneReport[]) => {
+    const running = controller
+    for (const report of reached) {
+      if (controller !== running) return
+      emitter.emit(report)
+    }
   }
 
   /**
@@ -444,13 +458,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   const stop = () => {
     waiting?.abort()
     summarise()
+    // Read after the summary: a receiver of it that stops the page view
+    // has ended it already, and one that resets it has started another,
+    // which ends here.
+    const ended = controller
     controller?.abort()
     observer?.disconnect()
     mutations?.disconnect()
     clearTimeout(timer)
     controller = undefined
     due = Infinity
-    // Last, so that a receiver of the summary still finds the text. The
+    // After the summary, so that a receiver of it still finds the text. The
     // measurer then lets go of the text, its root and the frame, which a
     // page may remove, as a single-page app removes a view: kept here, they
     // could not be freed, and a script that comes later could read them.
@@ -458,6 +476,16 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // the text again.
     clock.texts.length = 0
     view.frame = watchedFrame = watchedRoot = undefined
+    // Tells the add-ons that the page view has ended, so that they send or
+    // drop what waits for their tool, as when the page is left: an earlier
+    // view's reports must not reach a tool that becomes ready on a later
+    // one. It is a DOM event and not a report, because an add-on built for
+    // two kinds of report would send a third as one of them. Last, so that
+    // a listener that calls back into the measurer finds its state
+    // complete. When a receiver or a listener stops the page view during a
+    // report, the emitter first ends that report's delivery, so that no
+    // report of the page view comes after its end.
+    if (ended) emitter.end()
   }
 
   /**
