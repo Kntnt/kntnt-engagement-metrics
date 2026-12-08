@@ -138,7 +138,10 @@ test('an answer in the demo earns nothing until opened, lowers the reading ratio
   // Closed and opened again, it is still credited, and the clock does not start.
   await summary.click()
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(question)
+  // Opened within 200 ms of the measurement that found it closed, at the
+  // same instant of the paused clock, it is measured 200 ms after that one.
   await summary.click()
+  await page.clock.runFor(200)
   await expect.poll(async () => (await firstAnswer(page)).letters).toBe(all)
   await page.clock.runFor(30_000)
   const reopened = await firstAnswer(page)

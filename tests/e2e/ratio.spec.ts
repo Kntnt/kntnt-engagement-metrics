@@ -150,7 +150,10 @@ test('text with no height is out of the reading ratio until it gets one', async 
   await unfold(page, false)
   await rendered(page, shown)
   expect((await inspect(page)).metrics.readingRatio).toBe(1)
+  // Unfolded within 200 ms of the measurement that found it folded, at the
+  // same instant of the paused clock, it is measured 200 ms after that one.
   await unfold(page, true)
+  await page.clock.runFor(200)
   await rendered(page, shown + folded)
   expect((await inspect(page)).letters).toEqual(unfolded.letters)
 })
