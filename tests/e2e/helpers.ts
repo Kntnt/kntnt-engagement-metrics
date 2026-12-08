@@ -76,7 +76,7 @@ function dataAttributes(config: Partial<Config> = {}): Record<string, string> {
  * does. The getters are replaced on Document.prototype, where the library
  * reads them, for a name in the page can shadow the document's own.
  */
-function fakeVisibility(initial: DocumentVisibilityState) {
+export function fakeVisibility(initial: DocumentVisibilityState) {
   let state = initial
   Object.defineProperty(Document.prototype, 'visibilityState', {
     configurable: true,
