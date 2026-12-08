@@ -1,6 +1,7 @@
 import type { Config, Inspection, Measurer, Report } from '@kntnt/engagement-metrics'
 import { element } from './dom.js'
 import { percent, rows, rowsStyle } from './rows.js'
+import { guard } from './warn.js'
 
 /** The HUD's styles. It sits in a corner, away from the middle of the window. */
 export const hudStyle = `${rowsStyle}
@@ -175,11 +176,14 @@ function slider(setting: Setting, measurer: Measurer, changed: () => void): Slid
   // The settings last shown, which a change starts from, such as the
   // zone's other end. The HUD shows them before a slider can be moved.
   let shown: Config | undefined
-  input.addEventListener('input', () => {
-    if (!shown) return
-    measurer.configure(change(Number(input.value), shown))
-    changed()
-  })
+  input.addEventListener(
+    'input',
+    guard(() => {
+      if (!shown) return
+      measurer.configure(change(Number(input.value), shown))
+      changed()
+    }),
+  )
   return {
     label: element('label', {}, name, output, input),
     show(config) {

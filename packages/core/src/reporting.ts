@@ -1,3 +1,4 @@
+import { callDocument } from './dom.js'
 import type { Config, Metrics, MilestoneReport, Report, SummaryReport } from './types.js'
 import { warn } from './warn.js'
 
@@ -70,12 +71,13 @@ export function createEmitter(): Emitter {
     // bubbles nor can be cancelled: it tells, and asks nothing back. Its
     // options have no prototype, because the browser reads bubbles and
     // cancelable, left out, from Object.prototype, where a script could
-    // have set them.
+    // have set them. Dispatched through the prototype (see dom.ts), for a
+    // name in the page can take the place of the document's dispatchEvent.
     delivery.event = new CustomEvent(`kntnt-engagement-metrics:${delivery.report.type}`, {
       __proto__: null,
       detail: delivery.report,
     } as CustomEventInit<Report>)
-    document.dispatchEvent(delivery.event)
+    callDocument('dispatchEvent', delivery.event)
   }
   return {
     subscribe(receiver) {
@@ -127,8 +129,9 @@ export function createEmitter(): Emitter {
         deliver(delivery)
       }
       // Without options, the browser reads neither bubbles nor cancelable,
-      // so it neither bubbles nor can be cancelled.
-      document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
+      // so it neither bubbles nor can be cancelled. Dispatched through the
+      // prototype, as the reports are.
+      callDocument('dispatchEvent', new Event('kntnt-engagement-metrics:end'))
     },
   }
 }

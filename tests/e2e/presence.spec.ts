@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
 import { inspect, open, scrollTo } from './helpers.js'
+import { expect, test } from './test.js'
 
 test('window loses focus without activity: the clock stops until a scroll', async ({ page }) => {
   await open(page, 'article')

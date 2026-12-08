@@ -1,4 +1,5 @@
 import type { Report } from '@kntnt/engagement-metrics'
+import { fromDocument } from './dom.js'
 import type { Matomo } from './tool.js'
 import { warn } from './warn.js'
 
@@ -69,8 +70,9 @@ export function createSender(matomo: Matomo): Sender {
   return {
     send(report) {
       // The title is the page's when the report came. A single-page app
-      // may have changed it by the time Matomo is ready.
-      waiting.push(command(report, document.title))
+      // may have changed it by the time Matomo is ready. It is read through
+      // the prototype, for a form or an image named title takes its place.
+      waiting.push(command(report, fromDocument('title')))
       flush()
     },
     flush,

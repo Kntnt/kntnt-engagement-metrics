@@ -1,8 +1,8 @@
 import type { Measurer } from '@kntnt/engagement-metrics'
 import { check, checkStyle } from './check.js'
-import { adopt } from './dom.js'
+import { adopt, callDocument, fromDocument } from './dom.js'
 import { inspector, inspectStyle, type Live } from './inspect.js'
-import { warn } from './warn.js'
+import { guard, warn } from './warn.js'
 
 /** How the overlay is shown. */
 export interface OverlayOptions {
@@ -99,7 +99,7 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
   const mode = modeOf(own(options, 'mode'))
   const hotkey = own(options, 'hotkey') || 'KeyD'
   const controller = new AbortController()
-  const host = document.createElement(tag)
+  const host = callDocument('createElement', tag)
   // Closed, so that the page's scripts cannot reach into the overlay, and
   // the page's styles cannot change it. The options have no prototype: the
   // browser reads a member that is left out from Object.prototype, where a
@@ -115,19 +115,21 @@ export function registerOverlay(measurer: Measurer, options: OverlayOptions = {}
     root.append(...live.nodes)
   }
   // Hiding keeps the overlay's state, so a running check goes on.
-  document.addEventListener(
+  callDocument(
+    'addEventListener',
     'keydown',
-    (event) => {
-      if (!(event.ctrlKey && event.shiftKey && event.code === hotkey)) return
+    guard((event: Event) => {
+      const { ctrlKey, shiftKey, code } = event as KeyboardEvent
+      if (!(ctrlKey && shiftKey && code === hotkey)) return
       // The browser may have its own use for the combination.
       event.preventDefault()
       host.hidden = !host.hidden
       if (host.hidden) live?.close()
       else live?.open()
-    },
+    }),
     listening(controller.signal),
   )
-  ;(document.body ?? document.documentElement).append(host)
+  ;(fromDocument('body') ?? fromDocument('documentElement')).append(host)
   // Opened once in the page, where the layer can find its place.
   live?.open()
   return {

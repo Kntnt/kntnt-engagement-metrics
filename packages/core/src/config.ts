@@ -41,11 +41,15 @@ const isList =
   (value: unknown): boolean =>
     Array.isArray(value) && value.every((n) => Number.isInteger(n) && n > 0 && n <= max)
 
-/** A selector parses if querying an empty fragment with it does not throw. */
+/**
+ * A selector parses if querying an empty fragment with it does not throw.
+ * The fragment is made with its constructor, which a name in the page
+ * cannot shadow, as it can document.createDocumentFragment.
+ */
 const isSelector = (value: unknown): boolean => {
   if (typeof value !== 'string') return false
   try {
-    document.createDocumentFragment().querySelector(value)
+    new DocumentFragment().querySelector(value)
     return true
   } catch {
     return false

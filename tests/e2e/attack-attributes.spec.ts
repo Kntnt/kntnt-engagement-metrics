@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { core, expectAllWorking, files, openAttacked } from './attack.js'
+import { expect, type Page, test } from './test.js'
 
 // Hostile data- attributes (docs/security.md, *Against whom*, 2): a site
 // often writes its script tags' attributes from settings, and the person who

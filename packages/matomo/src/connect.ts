@@ -1,6 +1,8 @@
 import type { Report } from '@kntnt/engagement-metrics'
+import { fromDocument, listen } from './dom.js'
 import { createSender } from './send.js'
 import { findMatomo } from './tool.js'
+import { guard } from './warn.js'
 
 /**
  * The options of the add-on's listeners, which `signal` removes. They have
@@ -28,12 +30,13 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   const controller = new AbortController()
   const options = listening(controller.signal)
   // A hidden page may never be shown again, so what waits goes now if
-  // Matomo has become ready without a later report to carry it.
-  document.addEventListener(
+  // Matomo has become ready without a later report to carry it. The
+  // listeners are guarded, so that no error reaches the page from them.
+  listen(
     'visibilitychange',
-    () => {
-      if (document.visibilityState === 'hidden') sender.flush()
-    },
+    guard(() => {
+      if (fromDocument('visibilityState') === 'hidden') sender.flush()
+    }),
     options,
   )
   // The page view ends when the page is left. pagehide also covers a page
@@ -42,7 +45,9 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   // Matomo, and sent now if it is ready.
   window.addEventListener(
     'pagehide',
-    (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
+    guard((event: Event) =>
+      (event as PageTransitionEvent).persisted ? sender.flush() : sender.end(),
+    ),
     options,
   )
   // The page view also ends when the core is stopped or reset, as a
@@ -51,8 +56,10 @@ export function connect(subscribe: (receiver: (report: Report) => void) => () =>
   // view's title. The core tells it with a DOM event, which the ESM entry
   // hears too. With several measurers on one page, each registration hears
   // every measurer's end. It then drops what waits only while Matomo is
-  // not ready, so it sends less, never more.
-  document.addEventListener('kntnt-engagement-metrics:end', sender.end, options)
+  // not ready, so it sends less, never more. Through the prototype, as the
+  // add-on's other listeners on the document, for a name in the page can
+  // take the place of the document's addEventListener.
+  listen('kntnt-engagement-metrics:end', guard(sender.end), options)
   const unsubscribe = subscribe(sender.send)
   return () => {
     unsubscribe()

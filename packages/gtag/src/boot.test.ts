@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import type { Metrics, Report } from '@kntnt/engagement-metrics'
 import { boot } from './boot.js'
+import { takeCaught } from './warn.js'
 
 // The add-on's script-tag file runs boot(document.currentScript), and then
 // hears the core's reports as DOM events on document. The built file is
@@ -263,5 +264,33 @@ describe('boot', () => {
     window.removeEventListener('error', caught)
     expect(errors).toEqual([])
     expect(gtag).not.toHaveBeenCalled()
+  })
+
+  it('warns once of an error it did not foresee, and raises nothing in the page', () => {
+    const errors: unknown[] = []
+    const caught = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', caught)
+    run(script())
+    // An event without a report, whose type throws when it is read, as the
+    // add-on reads it to name the event in its warning. It stands for any
+    // error that the add-on did not foresee.
+    const broken = new Error('a type that cannot be read')
+    for (let i = 0; i < 2; i++) {
+      const event = new CustomEvent('kntnt-engagement-metrics:milestone', { detail: null })
+      Object.defineProperty(event, 'type', {
+        get() {
+          throw broken
+        },
+      })
+      document.dispatchEvent(event)
+    }
+    window.removeEventListener('error', caught)
+    expect(errors).toEqual([])
+    expect(warn.mock.calls).toEqual([
+      ['Kntnt Engagement Metrics GA4 add-on: unexpected error:', broken],
+    ])
+    // Taken here, so that the check after each test, which fails a test
+    // whose guard caught an error, passes this one, which expects it.
+    expect(takeCaught()).toBe(true)
   })
 })

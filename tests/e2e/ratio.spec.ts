@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { inspect, open, record, reports, seconds, viewport } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The reading ratio counts the rendered text on both sides, as rendered now
 // (ADR-0016). more.html fits in the window, also with the rest of its story

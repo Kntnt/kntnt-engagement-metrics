@@ -280,6 +280,30 @@ describe('createEmitter', () => {
     expect(event?.cancelable).toBe(false)
   })
 
+  it('dispatches reports and the end of a page view on document through the prototype', () => {
+    // jsdom does not let a form named dispatchEvent shadow the document's
+    // method, as a browser does, so an own property stands in for it.
+    const ends: string[] = []
+    const heard = (event: Event) => ends.push(event.type)
+    document.addEventListener('kntnt-engagement-metrics:end', heard)
+    Object.defineProperty(document, 'dispatchEvent', {
+      configurable: true,
+      value: () => {
+        throw new Error('a form in the place of dispatchEvent')
+      },
+    })
+    try {
+      const emitter = createEmitter()
+      emitter.emit(milestone)
+      emitter.end()
+    } finally {
+      delete (document as { dispatchEvent?: unknown }).dispatchEvent
+      document.removeEventListener('kntnt-engagement-metrics:end', heard)
+    }
+    expect(events.map((event) => event.type)).toEqual([types[0]])
+    expect(ends).toEqual(['kntnt-engagement-metrics:end'])
+  })
+
   it('isolates a receiver that throws, and warns once for it', () => {
     const emitter = createEmitter()
     const received: Report[] = []

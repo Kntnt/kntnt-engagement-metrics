@@ -2,7 +2,12 @@
  * Test preload script that registers jsdom globals.
  * Used by Bun's test runner via bunfig.toml.
  */
+import { afterEach, expect } from 'bun:test'
 import { JSDOM } from 'jsdom'
+import { takeCaught as takeCoreCaught } from './packages/core/src/warn.ts'
+import { takeCaught as takeGtagCaught } from './packages/gtag/src/warn.ts'
+import { takeCaught as takeMatomoCaught } from './packages/matomo/src/warn.ts'
+import { takeCaught as takeOverlayCaught } from './packages/overlay/src/warn.ts'
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {
   url: 'https://localhost',
@@ -14,6 +19,10 @@ const { window } = dom
 // Register essential DOM globals
 const globalKeys = [
   'document',
+  // The library reads the document's properties through Document.prototype,
+  // and takes its own tag only if it is an HTMLScriptElement.
+  'Document',
+  'HTMLScriptElement',
   'HTMLElement',
   'Element',
   'Node',
@@ -63,4 +72,31 @@ Object.defineProperty(globalThis, 'getComputedStyle', {
     }),
   configurable: true,
   writable: true,
+})
+
+// The library reads the document through Document.prototype, which no name
+// in the page can shadow, so the tests override its properties there, such
+// as visibilityState. jsdom's own are put back after each test.
+const jsdomDocument = Object.getOwnPropertyDescriptors(window.Document.prototype)
+
+// Each package's guard catches the errors that it did not foresee, so that
+// none reaches the page. In a test it must catch none: it would hide a fault.
+const guards = [
+  ['the core', takeCoreCaught],
+  ['the GA4 add-on', takeGtagCaught],
+  ['the Matomo add-on', takeMatomoCaught],
+  ['the overlay', takeOverlayCaught],
+] as const
+
+afterEach(() => {
+  const prototype = window.Document.prototype
+  for (const key of Reflect.ownKeys(prototype)) {
+    if (!(key in jsdomDocument)) Reflect.deleteProperty(prototype, key)
+  }
+  for (const key of Reflect.ownKeys(jsdomDocument)) {
+    Object.defineProperty(prototype, key, jsdomDocument[key as keyof typeof jsdomDocument])
+  }
+  for (const [name, taken] of guards) {
+    expect(taken(), `${name} caught an error that it did not foresee`).toBe(false)
+  }
 })

@@ -1,6 +1,7 @@
 import { createClock, metrics, nextEvent, settle } from './clock.js'
 import { resolveConfig } from './config.js'
 import { coveredStrips, sameStrips } from './coverage.js'
+import { callDocument, fromDocument } from './dom.js'
 import { type Measured, measure } from './geometry.js'
 import type { Interval } from './interval-set.js'
 import { type Presence, watchPresence } from './presence.js'
@@ -16,6 +17,7 @@ import {
 import { supported } from './support.js'
 import { findText, type Text } from './text.js'
 import type { Config, Inspection, Measurer, Metrics, MilestoneReport } from './types.js'
+import { guard } from './warn.js'
 import type { Strip } from './zone.js'
 
 /**
@@ -98,15 +100,17 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
   let remeasureAt = Infinity
 
   /** Whether the page is visible. While it is hidden, the core does no work. */
-  const shown = () => document.visibilityState === 'visible'
+  const shown = () => fromDocument('visibilityState') === 'visible'
 
   /**
    * Settles the clock to now, sets the timer for its next event and emits the
-   * milestones now reached. Every event handler calls it, so there is no loop.
+   * milestones now reached. Every event handler calls it, so there is no loop,
+   * and it is guarded, as start, stop and rescan are, so that no error
+   * reaches the page from them.
    *
    * @param flags - `remeasure`, `recheck` or `timed`, combined with `|`.
    */
-  const update = (flags = 0) => {
+  const update = guard((flags: number = 0) => {
     if (!controller) return
     const visible = shown()
     const now = performance.now()
@@ -152,7 +156,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Last, so that a receiver that calls back into the measurer, even to
     // stop it, finds its state complete.
     emitMilestones(reached)
-  }
+  })
 
   /**
    * Emits the milestones that a settle reached, in order, while the page
@@ -253,7 +257,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     timer = setTimeout(fire, Math.min(2 ** 31 - 1, Math.max(1, Math.ceil(next - now))))
   }
 
-  const fire = () => {
+  const fire = guard(() => {
     due = Infinity
     const now = performance.now()
     // A rescan due while the page is hidden waits until it is shown, as the
@@ -262,7 +266,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     if (now >= rescanAt && shown()) rescan()
     else if (scrollEnded(scroll, now)) scrollEnd()
     else update(timed)
-  }
+  })
 
   /**
    * Measures the geometry of `texts` (`docs/algorithm.md`, *Geometry*), which
@@ -322,7 +326,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const watch = (root: Element) => {
     observer?.disconnect()
-    for (const node of [document.documentElement, root, ...clock.texts.map((text) => text.node)]) {
+    for (const node of [
+      fromDocument('documentElement'),
+      root,
+      ...clock.texts.map((text) => text.node),
+    ]) {
       observer?.observe(node)
     }
     watchedRoot = root
@@ -333,11 +341,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // Debounced, so that a burst of changes, such as a list rendered item by
     // item, finds the text once. The single timer waits for the last change.
     // While the page is hidden, the core does no work: showing it sets the
-    // timer for the rescan.
-    mutations ??= new MutationObserver(() => {
-      rescanAt = performance.now() + rescanDelay
-      if (shown()) update()
-    })
+    // timer for the rescan. Guarded, as every entry point is, since it asks
+    // the document outside update().
+    mutations ??= new MutationObserver(
+      guard(() => {
+        rescanAt = performance.now() + rescanDelay
+        if (shown()) update()
+      }),
+    )
     // Only elements added or removed, and no other change: the options have
     // no prototype, from which the browser would read attributes or
     // characterData, left out, where a script could have set them.
@@ -350,15 +361,19 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
 
   /**
    * Listens for each of `types` on `target` while the page view runs, with
-   * the page view's options.
+   * the page view's options. The document's addEventListener is read from
+   * its prototype (see dom.ts), and the handler is guarded, so that no error
+   * reaches the page from it.
    *
    * @param target - The window or the document.
    * @param types - The types of the events.
    * @param handler - What each event calls.
    */
   const listen = (target: EventTarget, types: string[], handler: () => void) => {
+    const add = target === document ? fromDocument('addEventListener') : target.addEventListener
+    const guarded = guard(handler)
     for (const type of types) {
-      target.addEventListener(type, handler, options)
+      Reflect.apply(add, target, [type, guarded, options])
     }
   }
 
@@ -386,9 +401,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // also the page's own, which may clip or move text without changing any
     // size, where the size observer would not notice.
     listen(window, ['load', 'pageshow'], () => update(remeasure))
-    listen(document, ['visibilitychange'], () =>
-      document.visibilityState === 'hidden' ? summarise() : update(remeasure),
-    )
+    listen(document, ['visibilitychange'], () => (shown() ? update(remeasure) : summarise()))
     // Covers a page that is closed without being hidden first. One that is
     // hidden as well sends nothing twice, because only unreported seconds go.
     listen(window, ['pagehide'], summarise)
@@ -406,9 +419,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    */
   const waitsForParsing = (): boolean => {
     waiting?.abort()
-    if (document.readyState !== 'loading') return false
+    if (fromDocument('readyState') !== 'loading') return false
     waiting = new AbortController()
-    document.addEventListener('DOMContentLoaded', start, {
+    callDocument('addEventListener', 'DOMContentLoaded', start, {
       __proto__: null,
       once: true,
       signal: waiting.signal,
@@ -416,7 +429,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     return true
   }
 
-  const start = () => {
+  const start = guard(() => {
     // An older browser is not measured, and nothing is said (ADR-0005).
     if (controller || !supported() || waitsForParsing()) return
     const { root, texts } = findText(settings)
@@ -437,7 +450,9 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       signal: controller.signal,
     } as AddEventListenerOptions
     presence = watchPresence(options, update)
-    scroll = createScroll(!('onscrollend' in window))
+    // Asked of the prototype, for a name in the page would put an element in
+    // window.onscrollend where the browser has none.
+    scroll = createScroll(!('onscrollend' in Document.prototype))
     listenToPage()
     observer = new ResizeObserver(resized)
     // Measured before watching, which watches the frame it finds.
@@ -448,14 +463,14 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // one promise, and each page view that a reset() ends meanwhile would
     // otherwise measure the one running then once more.
     const running = controller
-    document.fonts?.ready.then(() => controller === running && update(remeasure))
+    fromDocument('fonts')?.ready.then(() => controller === running && update(remeasure))
     covered = []
     checked = -Infinity
     rescanAt = Infinity
     update(recheck)
-  }
+  })
 
-  const stop = () => {
+  const stop = guard(() => {
     waiting?.abort()
     summarise()
     // Read after the summary: a receiver of it that stops the page view
@@ -486,7 +501,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     // report, the emitter first ends that report's delivery, so that no
     // report of the page view comes after its end.
     if (ended) emitter.end()
-  }
+  })
 
   /**
    * Finds the text again within the same page view (`docs/algorithm.md`,
@@ -494,7 +509,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
    * starts uncredited, and removed text takes its letters and its credit
    * with it. Reading time and what has been reported stay.
    */
-  const rescan = () => {
+  const rescan = guard(() => {
     const running = controller
     if (!running) return
     rescanAt = Infinity
@@ -529,7 +544,7 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
     clock = Object.assign(createClock(texts, performance.now()), { readingTime, lowest })
     watch(root)
     update()
-  }
+  })
 
   const configure = (input: Partial<Config>) => {
     // Credit the time so far at the old settings, then apply the new ones.
@@ -566,9 +581,11 @@ export function createMeasurer(config?: Partial<Config>): Measurer {
       // own document tree is kept: text moved into another document, as an
       // app may keep a view off the page, or into a shadow root is still
       // connected, and would hand out the document or the root it is in.
+      // Asked through the prototype, for a name in the page can take the
+      // place of the document's contains (see dom.ts).
       text: freeze(
         clock.texts
-          .filter(({ node }) => document.contains(node))
+          .filter(({ node }) => callDocument('contains', node))
           .map(({ node, letters, top, height, credited }) =>
             freeze({
               node,

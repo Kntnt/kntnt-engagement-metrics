@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import { recordShadowRoots, shadowRoots } from './helpers.js'
+import { expect, test } from './test.js'
 
 // The rough check's English pages (#31, ADR-0014), in rough-check/en/,
 // opened as files as the Swedish ones are. They use the core's default rate,

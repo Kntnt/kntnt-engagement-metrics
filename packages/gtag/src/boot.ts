@@ -1,6 +1,7 @@
 import { connect, listening } from './connect.js'
+import { listen } from './dom.js'
 import { reportIn } from './report.js'
-import { warn } from './warn.js'
+import { guard, warn } from './warn.js'
 
 const loaded = Symbol.for('kntnt-engagement-metrics-gtag')
 
@@ -16,7 +17,7 @@ interface Page {
  * nothing from the core's namespace, so the order of the script tags does
  * not matter.
  *
- * @param script - The script tag, `document.currentScript` while the file runs.
+ * @param script - The script tag that runs, or null if it is not one (see dom.ts).
  * @returns A function that stops it again, for tests.
  */
 export function boot(script: HTMLOrSVGScriptElement | null): () => void {
@@ -35,25 +36,21 @@ export function boot(script: HTMLOrSVGScriptElement | null): () => void {
   const ids = script?.getAttribute('data-measurement-id')?.split(/\s+/).filter(Boolean)
   return connect(ids, (receiver) => {
     let ignored = false
-    const hear = (event: Event) => {
-      // Any script can dispatch these events, with any detail. Only a
-      // report is sent, one without is ignored with one warning, and
-      // nothing is thrown into the page.
-      try {
-        const report = reportIn(event)
-        if (report) return receiver(report)
-        if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
-        ignored = true
-      } catch {
-        // The sender catches what gtag throws, and reportIn() what a detail
-        // throws, so this only keeps anything else, such as a stack that
-        // has run out, from reaching the page.
-      }
-    }
+    // Any script can dispatch these events, with any detail. Only a report
+    // is sent, one without is ignored with one warning, and nothing is
+    // thrown into the page. reportIn() catches what a detail throws, and the
+    // sender what gtag throws, so the guard warns only of what the add-on
+    // did not foresee.
+    const hear = guard((event: Event) => {
+      const report = reportIn(event)
+      if (report) return receiver(report)
+      if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
+      ignored = true
+    })
     const controller = new AbortController()
     const options = listening(controller.signal)
-    document.addEventListener('kntnt-engagement-metrics:milestone', hear, options)
-    document.addEventListener('kntnt-engagement-metrics:summary', hear, options)
+    listen('kntnt-engagement-metrics:milestone', hear, options)
+    listen('kntnt-engagement-metrics:summary', hear, options)
     return () => controller.abort()
   })
 }

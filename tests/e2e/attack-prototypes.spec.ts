@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   core,
   expectAllWorking,
@@ -9,6 +8,7 @@ import {
 } from './attack.js'
 import { ga4Events } from './ga4.js'
 import { countMeasurements, measurements, recordShadowRoots, shadowRoots } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // Polluted prototypes: properties added to Object.prototype and
 // Array.prototype before the library loads, as a script on the page can add

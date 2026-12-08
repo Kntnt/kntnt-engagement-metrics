@@ -1,3 +1,6 @@
+import { callDocument } from './dom.js'
+import { guard } from './warn.js'
+
 /**
  * The events that show the visitor using the page, besides `scroll`, which
  * the measurer listens for anyway.
@@ -27,32 +30,33 @@ export interface Presence {
  * @returns The presence, which follows the visitor from now on.
  */
 export function watchPresence(options: AddEventListenerOptions, changed: () => void): Presence {
+  // The listeners are guarded, so that no error reaches the page from them.
   const presence = {
     present: true,
-    use() {
+    use: guard(() => {
       if (presence.present) return
       presence.present = true
       // While the visitor is present, activity changes nothing, so the
       // listeners go until the window loses focus again.
-      for (const type of activity) document.removeEventListener(type, presence.use)
+      for (const type of activity) callDocument('removeEventListener', type, presence.use)
       changed()
-    },
+    }),
   }
   const leave = () => {
     presence.present = false
-    for (const type of activity) document.addEventListener(type, presence.use, options)
+    for (const type of activity) callDocument('addEventListener', type, presence.use, options)
   }
   window.addEventListener(
     'blur',
-    () => {
+    guard(() => {
       leave()
       changed()
-    },
+    }),
     options,
   )
   window.addEventListener('focus', presence.use, options)
   // A window without focus from the start, such as one opened behind
   // another, waits for the visitor in the same way.
-  if (!document.hasFocus()) leave()
+  if (!callDocument('hasFocus')) leave()
   return presence
 }

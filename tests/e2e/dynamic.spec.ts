@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   box,
   countMeasurements,
@@ -12,6 +11,7 @@ import {
   setVisibility,
   viewport,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 /**
  * dynamic.html's own script, as a site's would be: it adds text after load,

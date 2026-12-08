@@ -1,6 +1,8 @@
 import type { Report } from '@kntnt/engagement-metrics'
+import { fromDocument, listen } from './dom.js'
 import { gtagEvent } from './send.js'
 import { createSender } from './tool.js'
+import { guard } from './warn.js'
 
 /**
  * The options of the add-on's listeners, which `signal` removes. They have
@@ -34,12 +36,14 @@ export function connect(
   const options = listening(controller.signal)
   // Reports wait only for a configured ID that the page has not loaded yet.
   // A hidden page may never be shown again, so what waits goes now if the
-  // page has loaded one without a later report to carry it.
-  document.addEventListener(
+  // page has loaded one without a later report to carry it. The document is
+  // read through its prototype (see dom.ts), and the listeners are guarded,
+  // so that no error reaches the page from them.
+  listen(
     'visibilitychange',
-    () => {
-      if (document.visibilityState === 'hidden') sender.flush()
-    },
+    guard(() => {
+      if (fromDocument('visibilityState') === 'hidden') sender.flush()
+    }),
     options,
   )
   // The page view ends when the page is left. pagehide also covers a page
@@ -48,7 +52,9 @@ export function connect(
   // sent now if it can be.
   window.addEventListener(
     'pagehide',
-    (event) => ((event as PageTransitionEvent).persisted ? sender.flush() : sender.end()),
+    guard((event: Event) =>
+      (event as PageTransitionEvent).persisted ? sender.flush() : sender.end(),
+    ),
     options,
   )
   // The page view also ends when the core is stopped or reset, as a
@@ -57,8 +63,10 @@ export function connect(
   // a DOM event, which the ESM entry hears too. With several measurers on
   // one page, each registration hears every measurer's end. It then drops
   // what waits only while the page has loaded none of its IDs, so it sends
-  // less, never more.
-  document.addEventListener('kntnt-engagement-metrics:end', sender.end, options)
+  // less, never more. Through the prototype, as the add-on's other
+  // listeners on the document, for a name in the page can take the place of
+  // the document's addEventListener.
+  listen('kntnt-engagement-metrics:end', guard(sender.end), options)
   const unsubscribe = subscribe((report) => sender.send(gtagEvent(report)))
   return () => {
     unsubscribe()

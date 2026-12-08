@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import {
   box,
@@ -21,6 +20,7 @@ import {
   scrollTo,
   viewport,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // A page whose text is all in a box that scrolls on its own, its content
 // higher than the box, or is fixed, and is at least half the window high,

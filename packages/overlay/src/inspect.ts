@@ -1,6 +1,7 @@
 import type { Measurer, Report } from '@kntnt/engagement-metrics'
 import { hud, hudStyle } from './hud.js'
 import { layer, layerStyle } from './layer.js'
+import { guard } from './warn.js'
 
 /** A mode that keeps itself up to date, but only while the overlay is open. */
 export interface Live {
@@ -40,11 +41,12 @@ export function inspector(measurer: Measurer): Live {
     latest.unshift(report)
     latest.length = Math.min(latest.length, latestReports)
   })
-  const refresh = () => {
+  // Guarded, as the timer calls it, so that no error reaches the page.
+  const refresh = guard(() => {
     const inspection = measurer.inspect()
     picture.draw(inspection)
     panel.draw(inspection, latest)
-  }
+  })
   let timer: ReturnType<typeof setInterval> | undefined
   const close = () => {
     clearInterval(timer)

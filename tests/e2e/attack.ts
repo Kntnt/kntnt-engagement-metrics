@@ -46,6 +46,12 @@ export interface Attack {
   readonly clock?: boolean
   /** Headers added to the fixture's response, such as a Content Security Policy. */
   readonly headers?: Record<string, string>
+  /**
+   * Write each file's tag as a script inside inline SVG, which a site may
+   * do, instead of as an HTML script. It runs as a classic script, without
+   * `defer`, and `document.currentScript` is its tag. Default: false.
+   */
+  readonly svg?: boolean
 }
 
 /** What went wrong in the page, as a test collects it. */
@@ -68,6 +74,16 @@ const escaped = (value: string) =>
 const tag = (file: File, attributes: Record<string, string> = {}) => {
   const written = Object.entries(attributes).map(([name, value]) => ` ${name}="${escaped(value)}"`)
   return `<script src="${files[file]}"${written.join('')} defer></script>`
+}
+
+/**
+ * The script tag of one file inside inline SVG, where `href` names the file
+ * and `defer` does not apply. The SVG is taken out of the flow, so that it
+ * moves no text.
+ */
+const svgTag = (file: File, attributes: Record<string, string> = {}) => {
+  const written = Object.entries(attributes).map(([name, value]) => ` ${name}="${escaped(value)}"`)
+  return `<svg width="0" height="0" style="position: absolute"><script href="${files[file]}"${written.join('')}></script></svg>`
 }
 
 /**
@@ -103,7 +119,8 @@ export async function openAttacked(page: Page, attack: Attack = {}): Promise<Tro
     (url) => url.pathname === `/${fixture}.html`,
     async (route) => {
       const response = await route.fetch()
-      const tags = (Object.keys(files) as File[]).map((file) => tag(file, attributes[file]))
+      const write = attack.svg ? svgTag : tag
+      const tags = (Object.keys(files) as File[]).map((file) => write(file, attributes[file]))
       const body = (await response.text())
         .replace(/<script src="\/kntnt-engagement-metrics\.min\.js"[^>]*><\/script>/, tags.join(''))
         .replace(/<body[^>]*>/, (open) => open + markup)

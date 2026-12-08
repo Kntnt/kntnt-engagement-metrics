@@ -1,4 +1,3 @@
-import { expect, type Page, test } from '@playwright/test'
 import {
   box,
   countHitTests,
@@ -14,6 +13,7 @@ import {
   scrollTo,
   viewport,
 } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // The hit test skips text with pointer-events: none, or under visibility:
 // hidden, and finds what lies under it. For such text that is an element

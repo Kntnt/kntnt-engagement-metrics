@@ -1,6 +1,7 @@
 import { connect, listening } from './connect.js'
+import { listen } from './dom.js'
 import { reportIn } from './report.js'
-import { warn } from './warn.js'
+import { guard, warn } from './warn.js'
 
 const loaded = Symbol.for('kntnt-engagement-metrics-matomo')
 
@@ -25,23 +26,19 @@ export function boot(): () => void {
   return connect((receiver) => {
     const controller = new AbortController()
     let ignored = false
-    const receive = (event: Event) => {
-      // Any script can dispatch these events, with any detail. Only a
-      // report is sent, one without is ignored with one warning, and
-      // nothing is thrown into the page.
-      try {
-        const report = reportIn(event)
-        if (report) return receiver(report)
-        if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
-        ignored = true
-      } catch {
-        // The sender catches what Matomo throws, and reportIn() what a
-        // detail throws, so this only keeps anything else, such as a stack
-        // that has run out, from reaching the page.
-      }
-    }
+    // Any script can dispatch these events, with any detail. Only a report
+    // is sent, one without is ignored with one warning, and nothing is
+    // thrown into the page. reportIn() catches what a detail throws, and the
+    // sender what Matomo throws, so the guard warns only of what the add-on
+    // did not foresee.
+    const receive = guard((event: Event) => {
+      const report = reportIn(event)
+      if (report) return receiver(report)
+      if (!ignored) warn(`ignored a ${event.type} event that carries no report`)
+      ignored = true
+    })
     const options = listening(controller.signal)
-    for (const type of types) document.addEventListener(type, receive, options)
+    for (const type of types) listen(type, receive, options)
     return () => controller.abort()
   })
 }

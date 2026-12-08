@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test'
 import {
   inspect,
   lettersIn,
@@ -10,6 +9,7 @@ import {
   setVisibility,
   viewport,
 } from './helpers.js'
+import { expect, test } from './test.js'
 
 const minutes = (n: number) => n * 60_000
 

@@ -27,11 +27,8 @@ interface Namespace {
 export function boot(script: HTMLOrSVGScriptElement | null): void {
   // An older browser gets no namespace either (ADR-0005).
   if (!supported()) return
-  const page = window as unknown as { KntntEngagementMetrics?: Partial<Namespace> }
-  // The brand, not mere truthiness, tells a copy of the library from an
-  // element with id="KntntEngagementMetrics", which the browser exposes
-  // under the same name (DOM clobbering).
-  if (page.KntntEngagementMetrics?.[brand]) {
+  const page = window as unknown as { KntntEngagementMetrics?: unknown }
+  if (loaded(page)) {
     warn('already loaded; ignoring this copy')
     return
   }
@@ -44,4 +41,23 @@ export function boot(script: HTMLOrSVGScriptElement | null): void {
   // them, start() waits, and a stop() from the site's own script before
   // then cancels it.
   if (!manual) measurer.start()
+}
+
+/**
+ * Whether a copy of the core has already set up the namespace. The brand,
+ * not mere truthiness, tells it from what a name in the page puts in its
+ * place: an element with id="KntntEngagementMetrics", or the window of a
+ * frame of that name, whose properties throw when the frame is of another
+ * origin. Such a name counts as no namespace.
+ *
+ * @param page - The window.
+ * @returns True if the namespace is the core's.
+ */
+function loaded(page: { KntntEngagementMetrics?: unknown }): boolean {
+  try {
+    const namespace = page.KntntEngagementMetrics
+    return typeof namespace === 'object' && !!(namespace as Partial<Namespace> | null)?.[brand]
+  } catch {
+    return false
+  }
 }

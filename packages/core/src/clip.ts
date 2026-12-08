@@ -1,3 +1,4 @@
+import { callElement, fromDocument, fromElement } from './dom.js'
 import { intersect, type Strip } from './zone.js'
 
 /**
@@ -40,10 +41,14 @@ export const unclipped: Band = { y: [-Infinity, Infinity], x: [-Infinity, Infini
  * @returns The band, which is `unclipped` itself if no element clips.
  */
 export function clipAround(inner: Element, bands: Map<Element, Band>): Band {
-  const node = inner.parentElement
+  // Any element around the text may be a form, whose fields can shadow its
+  // properties (see dom.ts).
+  const node = fromElement(inner, 'parentElement')
   // The overflow of <body> and <html> usually applies to the window, as
   // when a page locks scrolling under a dialog.
-  if (!node || node === document.body || node === document.documentElement) return unclipped
+  if (!node || node === fromDocument('body') || node === fromDocument('documentElement')) {
+    return unclipped
+  }
   let band = bands.get(node)
   if (band) return band
   band = clipAround(node, bands)
@@ -79,7 +84,7 @@ export function shownSideways(node: Element, clips: readonly Element[]): Strip {
     const [, , left, right] = paddingBox(clip)
     band = intersect(band, [left, right])
   }
-  const { left, right } = node.getBoundingClientRect()
+  const { left, right } = callElement(node, 'getBoundingClientRect')
   return cut([left, right], band)
 }
 
@@ -96,7 +101,7 @@ function paddingBox(
   node: Element,
   style = getComputedStyle(node),
 ): [top: number, bottom: number, left: number, right: number] {
-  const { top, bottom, left, right } = node.getBoundingClientRect()
+  const { top, bottom, left, right } = callElement(node, 'getBoundingClientRect')
   const border = (side: string) => Number.parseFloat(style.getPropertyValue(`border-${side}-width`))
   return [
     top + border('top'),

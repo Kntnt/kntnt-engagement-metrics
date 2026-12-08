@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { expect, type Page, test } from '@playwright/test'
 import type { Config, Inspection } from '../../packages/core/src/types.js'
 import { ga4Events, stubGa4 } from './ga4.js'
 import { open, scrollTo, setVisibility, stubMatomo, viewport } from './helpers.js'
 import { type Block, blocks, cdnFile, cdnProblems, cdnTags } from './snippets.js'
+import { expect, type Page, test } from './test.js'
 
 // The user documentation against the specification: the README's tables
 // match docs/api-contracts.md, and every snippet in the READMEs runs as

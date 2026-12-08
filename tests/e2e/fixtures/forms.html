@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The parish hall reopens</title>
+  <script src="/kntnt-engagement-metrics.min.js" defer></script>
+  <style>
+    /* An article with forms around it, in it or over it, in the case that
+       ?case= names. A form's fields can shadow its properties, so with
+       ?fields=all every form gets a hidden field named after each property
+       of a form, as the page's script below adds them. */
+    body { margin: 0; font: 18px/1.6 'Times New Roman', serif; color: #222; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 24px 48px; }
+    h1 { font-size: 2em; line-height: 1.2; margin: 0 0 16px; }
+    .site-footer { padding: 48px 24px 160px; background: #f1faee; font: 15px/1.5 system-ui, sans-serif; }
+    /* The page's form clips its content, from top to bottom and sideways. */
+    [data-case="clips"] #page { overflow: hidden; }
+    /* The page's form is the page's frame, as in an app shell: the text
+       scrolls in it, and the window does not scroll. */
+    [data-case="frame"] #page { height: 100vh; overflow-y: auto; }
+    /* The hit test skips the text and finds the form around it. */
+    [data-case="through"] main { pointer-events: none; }
+    /* A form fixed over the article, as a sign-up form may lie over it. */
+    .over {
+      position: fixed; top: 250px; left: 0; right: 0; height: 150px; padding: 30px;
+      background: #ffd; font: 16px/1.4 system-ui, sans-serif;
+    }
+    /* A form that clips its own text, as a note cut to its box. */
+    .note { display: block; max-height: 4em; overflow: hidden; }
+    .contents { display: contents; }
+  </style>
+</head>
+<body>
+  <main>
+    <article>
+      <h1>The parish hall reopens after two years of repairs</h1>
+      <p>For two years the old parish hall stood behind scaffolding, its roof open to the rain and its floor covered in sheets. The repairs took longer than anyone had planned, because every beam that was taken down revealed another that had rotted behind it.</p>
+      <p>The builders found letters under the floorboards, written by the carpenters who laid them in the year the hall was first built. They asked whoever found them to think kindly of the men who had worked there through a hard winter.</p>
+      <p>The parish council had to decide more than once whether to go on. Each time the costs rose, the village raised more money, with bake sales, a sponsored walk around the lake and a concert by the school choir that filled the church twice.</p>
+      <ul>
+        <li>The roof was rebuilt with timber from the estate's own woods.</li>
+        <li>The floor was relaid, board by board, in the old pattern.</li>
+        <li>The windows were mended by a glazier from the next valley.</li>
+      </ul>
+      <p>The hall reopens on Saturday with a dance, as it did when it was new. The band that played at the first dance is long gone, but the grandchildren of its fiddler have promised to play the same tunes.</p>
+      <p>Bookings for weddings, meetings and birthday parties can be made again from next month. The council asks that the new floor be treated kindly, and that nobody bring a bicycle inside, as happened more than once before the repairs.</p>
+      <p>The letters found under the floor will be framed and hung by the door, so that everyone who comes to a dance can read what the carpenters wrote, and think kindly of them as they asked.</p>
+      <p>A plaque beside them will name everyone who helped, from the builders and the glazier to the children who sold cakes outside the shop every Saturday for two years.</p>
+    </article>
+  </main>
+  <footer class="site-footer">
+    <p>The Parish Weekly is written by volunteers and delivered free to every house in the parish.</p>
+  </footer>
+  <script>
+    // The page's own script, as a site would have it, sets up the case that
+    // ?case= names before the deferred script runs. ASP.NET Web Forms puts
+    // the whole page in one form, which the cases around, clips, frame,
+    // through and root build here.
+    const query = new URLSearchParams(location.search)
+    const kind = query.get('case') ?? 'around'
+    document.documentElement.dataset.case = kind
+    const make = (tag, attributes, ...children) => {
+      const node = document.createElement(tag)
+      for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value)
+      node.append(...children)
+      return node
+    }
+    if (['around', 'clips', 'frame', 'through', 'root'].includes(kind)) {
+      const page = make('form', { id: 'page', method: 'post', action: '/' })
+      page.append(make('input', { type: 'hidden', name: '__VIEWSTATE', value: 'dDwtMTI3OTMzNDM4NDs7Pg==' }))
+      page.append(...[...document.body.children].filter((node) => node.localName !== 'script'))
+      document.body.prepend(page)
+    }
+    // Forms in the text: one as a part of a list item whose box is its
+    // parent's (display: contents), one as a part that clips its own text,
+    // and one as a text element of its own, which data-text names.
+    if (kind === 'part') {
+      const list = document.querySelector('ul')
+      list.append(
+        make('li', {}, 'Write to the council ', make('form', { class: 'contents' }, 'at the parish office, any weekday morning.')),
+        make('li', {}, 'Or leave a note ', make('form', { class: 'note' }, 'in the box by the church door, which is emptied every evening by the verger.')),
+      )
+      document.querySelector('article').append(
+        make('form', { class: 'sign-up' }, 'Sign up for the parish newsletter, which is sent out once a month.'),
+      )
+    }
+    if (kind === 'over') {
+      document.body.append(make('form', { class: 'over' }, 'Sign up for the parish newsletter.'))
+    }
+    // With ?fields=all, every form gets a hidden field named after each
+    // property of a form, its prototypes' and Object.prototype's, read from
+    // the browser, so that a property the library starts to read later is
+    // covered too. Each form's fields are added at once, before any of them
+    // can shadow the form's append().
+    if (query.get('fields') === 'all') {
+      const names = new Set()
+      for (let proto = HTMLFormElement.prototype; proto; proto = Object.getPrototypeOf(proto)) {
+        for (const name of Object.getOwnPropertyNames(proto)) names.add(name)
+      }
+      for (const form of document.forms) {
+        const fields = document.createDocumentFragment()
+        for (const name of names) fields.append(make('input', { type: 'hidden', name }))
+        form.append(fields)
+      }
+      document.documentElement.dataset.fields = String(names.size)
+    }
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
-import { expect, type Page, test } from '@playwright/test'
 import { inspect, open, type PageInspection } from './helpers.js'
+import { expect, type Page, test } from './test.js'
 
 // A text element counts and credits only the letters of its rendered parts
 // (ADR-0016). faq.html fits in the window, so its zone is the whole window

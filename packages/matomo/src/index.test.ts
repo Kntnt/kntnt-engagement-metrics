@@ -83,7 +83,11 @@ beforeEach(() => {
   snippet = [['trackPageView']]
   Object.assign(window, { _paq: snippet })
   visibility = 'visible'
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+  // On the prototype, where the add-on reads it. test-preload.ts puts jsdom's back.
+  Object.defineProperty(Document.prototype, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  })
   document.title = 'An article'
   warn = spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -94,7 +98,6 @@ afterEach(() => {
   warn.mockRestore()
   delete (window as unknown as Page)._paq
   delete (window as unknown as Page).Matomo
-  delete (document as unknown as Page).visibilityState
 })
 
 /**
@@ -373,6 +376,27 @@ describe('registerMatomo', () => {
     ended()
     expect(pushed).toEqual([['trackEvent', 'Reading', 'read 10s', 'An article']])
     expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('hears the end of a page view through the prototype', () => {
+    // jsdom does not let a form named addEventListener shadow the document's
+    // method, as a browser does, so an own property stands in for it.
+    Object.defineProperty(document, 'addEventListener', {
+      configurable: true,
+      value: () => {
+        throw new Error('a form in the place of addEventListener')
+      },
+    })
+    const { measurer, emit } = fakeMeasurer()
+    try {
+      register(measurer)
+    } finally {
+      delete (document as { addEventListener?: unknown }).addEventListener
+    }
+    emit(readTime(10))
+    ended()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(String(warn.mock.calls[0]?.[0])).toContain('Matomo was not ready')
   })
 
   it('warns about nothing when nothing waits', () => {

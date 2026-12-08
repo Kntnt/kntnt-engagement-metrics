@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, test } from '@playwright/test'
 import type { Inspection } from '../../packages/core/src/types.js'
 import { recordShadowRoots, shadowRoots } from './helpers.js'
+import { expect, test } from './test.js'
 
 // The rough check's pages (#31, ADR-0014), opened as files as the demo is.
 // The Pages workflow serves them with the files at the same relative paths.

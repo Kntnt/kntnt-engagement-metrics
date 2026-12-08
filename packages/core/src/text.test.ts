@@ -181,7 +181,7 @@ describe('the text', () => {
       page(
         `<article><p>Kept</p>${'<blockquote>\n'.repeat(depth)}${'</blockquote>'.repeat(depth)}</article>`,
       )
-      const walker = spyOn(document, 'createTreeWalker')
+      const walker = spyOn(Document.prototype, 'createTreeWalker')
       try {
         expect(found()).toEqual([['', 4]])
         return walker.mock.calls.length

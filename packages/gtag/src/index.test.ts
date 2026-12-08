@@ -57,17 +57,39 @@ const pagehide = (persisted = false) =>
 /** The core ends the page view, as stop() and reset() do. */
 const ended = () => document.dispatchEvent(new Event('kntnt-engagement-metrics:end'))
 
+/** The names of the document's properties that clobber() has put markup in place of. */
+const clobbered = ['addEventListener', 'visibilityState']
+
+/**
+ * Markup named after properties of the document, as a form named
+ * addEventListener takes the place of the document's method in a browser
+ * (DOM clobbering). jsdom has no such names, so the forms are put on the
+ * document as its own properties, where a browser shows them.
+ */
+const clobber = () => {
+  for (const name of clobbered) {
+    const form = document.createElement('form')
+    form.setAttribute('name', name)
+    Object.defineProperty(document, name, { configurable: true, value: form })
+  }
+}
+
 beforeEach(() => {
   warn = spyOn(console, 'warn').mockImplementation(() => {})
   visibility = 'visible'
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
+  // On the prototype, where the add-on reads it. The preload puts jsdom's
+  // own back after each test.
+  Object.defineProperty(Document.prototype, 'visibilityState', {
+    configurable: true,
+    get: () => visibility,
+  })
 })
 
 afterEach(() => {
   for (const stop of stops) stop()
   stops = []
   warn.mockRestore()
-  delete (document as unknown as Page).visibilityState
+  for (const name of clobbered) delete (document as unknown as Page)[name]
   delete page.gtag
   delete page.google_tag_manager
 })
@@ -97,6 +119,26 @@ const withoutHasOwn = (run: () => void) => {
 }
 
 describe('registerGtag', () => {
+  it('registers, holds and sends on a page with forms named addEventListener and visibilityState', () => {
+    clobber()
+    const gtag = mock()
+    page.gtag = gtag
+    const { measurer, emit } = fakeMeasurer()
+    expect(() => register(measurer, { measurementIds: ['G-AAA111'] })).not.toThrow()
+    // The report waits for the ID, and goes when the page is hidden once it
+    // is loaded: the add-on hears the hide and reads the visibility.
+    emit(read10s)
+    expect(gtag).not.toHaveBeenCalled()
+    load('G-AAA111')
+    setVisibility('hidden')
+    emit({ type: 'summary', addedReadingTime: 12, metrics })
+    const sentTo = { send_to: ['G-AAA111'] }
+    expect(gtag.mock.calls).toEqual([
+      ['event', 'read_10s', { ...params, ...sentTo }],
+      ['event', 'read_time', { read_seconds: 12, ...params, ...sentTo }],
+    ])
+  })
+
   it("sends the measurer's reports to GA4", () => {
     const gtag = mock()
     page.gtag = gtag
