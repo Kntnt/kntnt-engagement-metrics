@@ -71,7 +71,7 @@ jsdom has no layout, and 1.x's tests with a mocked `IntersectionObserver` could 
   - the regular expressions in ADR-0010 parse every milestone name.
 - **Add-ons, `tool`:**
   - **Matomo:** absent; `_paq` array only, not ready; ready, with `Matomo.initialized` and async trackers; a throwing tracker; a tracker that is not ready once it has taken a command, which gets none of the rest of the queue until it is ready again; one that sends a report back on each push and is ready again by the next, which gets no more pushes than waited when the flush began; the core's end event, on which what waits is sent if Matomo is ready and dropped with one warning if not, in both entry points.
-  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
+  - **GA4:** global `gtag`; data layer only; a renamed data layer; IDs from `google_tag_data`; IDs from `google_tag_manager`; configured IDs, sent only to those the page has loaded, held while it has loaded none of them, and dropped with one warning when the page view ends, never sent without `send_to`; configured IDs with a hole, whether or not a prototype fills it, which are ignored with one warning; nothing found; a throwing `gtag`; no ID from `Array.prototype` or `Object.prototype` at a hole in a list of destinations.
 - **The CPU budget's table** (`tests/budget/table.ts`, `tests/budget/print.ts`):
   - the median of an odd and of an even number of runs;
   - a row's difference is that of its two medians, and it holds its scenario's time limit and ceilings;
@@ -218,7 +218,7 @@ Time is controlled with Playwright's `page.clock`, so a 300 s milestone takes mi
 | Threshold | No report before 10 s of reading time; at 10 s, `read 10s` and every scroll depth milestone already reached |
 | All four IIFE files loaded together, in each order | No error; no globals beyond the namespace; the add-ons receive reports |
 | Matomo stub: classic, Tag Manager not ready then ready, absent | Events are pushed only once ready; names and values per ADR-0010 |
-| GA4 stub: `gtag`, data layer, GTM-like globals with G- IDs | `send_to` only with IDs on the page or configured; names and parameters per ADR-0010 |
+| GA4 stub: `gtag`, data layer, GTM-like globals with G- IDs | `send_to` only with IDs on the page, and of configured IDs only those the page has loaded; reports for a configured ID that is not loaded wait until it is; names and parameters per ADR-0010 |
 | Overlay in check mode | Only the button is visible; start and stop give the expected values |
 | A `data-scroll-release` or `data-coverage-interval` of 3e9 ms, longer than a browser's timer waits | No timer after a fast scroll, nor while covered text waits |
 | A release and an interval of a day | Few timers are set |

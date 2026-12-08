@@ -274,7 +274,7 @@ How to read the events in each tool, such as the average reading time per page v
 
 - **The core sends nothing.** It makes no network requests, sets no cookies and stores nothing in the browser. What it observes, the page's visibility, focus and scrolling, stays in the page as a handful of numbers. It counts the letters of the text, and no text leaves the page.
 - **Only numbers and the page title reach the analytics tool.** The add-ons send the names and numbers above, and Matomo gets the page title as the event name. The analytics tool adds what it adds to any event, such as the page's address, under its own settings.
-- **Consent is left to the analytics tool.** The add-ons never load the tool and never call a consent function. The Matomo add-on waits until Matomo has applied its settings, consent among them. The GA4 add-on sends only to measurement IDs that are already on the page, so it never makes Google load GA for a visitor who has not consented, unless you give it an ID that the page does not load, which its README warns against.
+- **Consent is left to the analytics tool.** The add-ons never load the tool and never call a consent function. The Matomo add-on waits until Matomo has applied its settings, consent among them. The GA4 add-on sends only to measurement IDs that the page has already loaded, also when its settings name the IDs, so it never makes Google load GA for a visitor who has not consented.
 
 ### The overlay
 

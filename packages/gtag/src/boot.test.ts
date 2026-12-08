@@ -124,12 +124,27 @@ describe('boot', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it('sends to the IDs in data-measurement-id, separated by spaces', () => {
-    run(script({ 'data-measurement-id': ' G-AAA111   G-BBB222 ' }))
+  it('sends to the IDs in data-measurement-id, separated by spaces, that the page has loaded', () => {
+    page.google_tag_manager = { 'G-AAA111': {}, 'G-BBB222': {} }
+    run(script({ 'data-measurement-id': ' G-AAA111   G-CCC333 G-BBB222 ' }))
     dispatch({ type: 'milestone', metric: 'scrollDepth', value: 50, metrics })
+    delete page.google_tag_manager
     expect(gtag.mock.calls).toEqual([
       ['event', 'scroll_50pct', { ...params, send_to: ['G-AAA111', 'G-BBB222'] }],
     ])
+  })
+
+  it('holds the reports until the page loads an ID in data-measurement-id, and drops them if it never does', () => {
+    run(script({ 'data-measurement-id': 'G-AAA111' }))
+    dispatch({ type: 'milestone', metric: 'scrollDepth', value: 50, metrics })
+    expect(gtag).not.toHaveBeenCalled()
+    page.google_tag_manager = { 'G-AAA111': {} }
+    dispatch({ type: 'summary', addedReadingTime: 30, metrics })
+    delete page.google_tag_manager
+    dispatch({ type: 'milestone', metric: 'readingTime', value: 30, metrics })
+    window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: false }))
+    expect(gtag.mock.calls.map(([, name]) => name)).toEqual(['scroll_50pct', 'read_time'])
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 
   it('finds the IDs on the page when data-measurement-id is empty', () => {
