@@ -21,6 +21,8 @@ What happens next:
 
 The library is open source and used at your own risk, with no promise of support (ADR-0013), so there are no fixed response times.
 
+Please keep the vulnerability to yourself for 90 days after you report it, or until a fix is released if that comes first, so that sites can update before others learn of it. If it is already being exploited, say so in the report.
+
 [`docs/security.md`](docs/security.md) is the library's threat model: what it protects, against whom, and how severe a finding is. It also helps you judge whether something is a vulnerability before you report it.
 
 ## What this covers
