@@ -1446,10 +1446,12 @@ describe('changes in size', () => {
         return 0
       },
     })
-    document.elementFromPoint = (_x: number, y: number) =>
+    // On the prototype, which the core reads the document through. The
+    // test preload puts jsdom's own back after each test.
+    Document.prototype.elementFromPoint = (_x: number, y: number) =>
       document.getElementById(y < 150 ? 'title' : 'body')
     stubs = [
-      spyOn(document, 'hasFocus').mockReturnValue(true),
+      spyOn(Document.prototype, 'hasFocus').mockReturnValue(true),
       spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: Element,
       ) {
@@ -1461,7 +1463,6 @@ describe('changes in size', () => {
   afterEach(() => {
     for (const stub of stubs) stub.mockRestore()
     delete (document.documentElement as Partial<HTMLElement>).scrollHeight
-    delete (document as Partial<Document>).elementFromPoint
   })
 
   const { runUntil } = time
