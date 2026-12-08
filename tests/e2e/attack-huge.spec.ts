@@ -26,10 +26,16 @@ import { expect, type Page, test } from './test.js'
 //   work takes at most eight times as long. Work that grows with the content
 //   takes four times as long, and work that grows with its square sixteen
 //   times. Eight leaves room for noise, and still catches anything quadratic.
-//   The two pages are timed in turns, so that a machine busy with other
-//   tests slows both alike, but a busy machine still slows the larger page's
-//   re-measurement more: up to 7.8 times as long, against 3.9 to 4.9 on a
-//   quiet machine, where six failed now and then.
+//   The two pages are timed in turns, seven times each, so that a machine
+//   busy with other tests slows both alike, and the fastest timing of each
+//   piece of work counts: noise, such as another process or a garbage
+//   collection, only ever adds time. A busy machine still slows the larger
+//   page more. On a Mac with 14 cores, seven of these tests at once beside
+//   seven processes that kept a core busy each made the paragraphs'
+//   re-measurement take 5.2 times as long on average and at most 6.0. With
+//   the median of three timings it took 7.4 times as long on average and
+//   at most 7.9, and failed the bound now and then under the whole suite
+//   (#61). A bound of six failed now and then even on a quiet machine.
 // - **Next to the page's own work:** on the largest page, 10,000
 //   paragraphs, about 3 million letters, the start and a re-measurement
 //   each take at most six times as long as the browser takes to lay out
@@ -90,19 +96,34 @@ const time = (page: Page): Promise<Work> =>
     }
   })
 
-/** The median of each piece of work over three runs. */
-function median(runs: Work[]): Work {
-  const of = (key: keyof Work) => runs.map((run) => run[key]).sort((a, b) => a - b)[1] ?? NaN
+/** How many times each page is timed. */
+const rounds = 7
+
+/** The fastest timing of each piece of work over the rounds. */
+function fastest(runs: Work[]): Work {
+  const of = (key: keyof Work) => Math.min(...runs.map((run) => run[key]))
   return { start: of('start'), settle: of('settle'), resize: of('resize'), layout: of('layout') }
 }
 
-/** Times the core's work on each page three times, the pages in turns. */
+/** Times the core's work on each page in rounds, the pages in turns. */
 async function timeInTurns(pages: Page[]): Promise<Work[]> {
   const runs: Work[][] = pages.map(() => [])
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < rounds; round++) {
     for (const [index, page] of pages.entries()) runs[index]?.push(await time(page))
   }
-  return runs.map(median)
+  return runs.map(fastest)
+}
+
+/**
+ * Puts the ratios of the larger page's work to the smaller's in the test's
+ * annotations, so that a run shows how close they came to the bound.
+ */
+function annotate(one: Work, four: Work): void {
+  const ratio = (key: keyof Work) => (four[key] / one[key]).toFixed(2)
+  test.info().annotations.push({
+    type: 'ratios',
+    description: `start ${ratio('start')}, re-measurement ${ratio('resize')}`,
+  })
 }
 
 /** The shapes of a huge page: many paragraphs, many parts, many elements around the text. */
@@ -124,6 +145,7 @@ for (const { name, query } of shapes) {
     await open(large, query(4))
     const [one, four] = (await timeInTurns([small, large])) as [Work, Work]
     await context.close()
+    annotate(one, four)
     expect(four.start / one.start).toBeLessThanOrEqual(8)
     expect(four.resize / one.resize).toBeLessThanOrEqual(8)
   })
@@ -158,5 +180,6 @@ test('A-13: a slow exclude selector grows in step with the page', async ({ brows
   await open(large, { n: '2000' }, exclude)
   const [one, four] = (await timeInTurns([small, large])) as [Work, Work]
   await context.close()
+  annotate(one, four)
   expect(four.start / one.start).toBeLessThanOrEqual(8)
 })
