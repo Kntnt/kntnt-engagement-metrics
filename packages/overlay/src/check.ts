@@ -103,9 +103,45 @@ export function check(measurer: Measurer): HTMLElement {
  * reader copies it.
  */
 function record(result: Result, measurer: Measurer): string {
-  const { URL: url, title } = document
+  const { URL: href, title } = document
   const { config } = measurer.inspect()
-  return JSON.stringify({ url, title, ...result, config }, null, 2)
+  return JSON.stringify({ url: address(href), title, ...result, config }, null, 2)
+}
+
+/**
+ * What a page's address tells about the page, and no more: an http: or
+ * https: address without its query, its fragment and any user name or
+ * password, the file's name of a page opened from a file, and the scheme of
+ * any other. The rough check asks readers to paste the JSON in public, and
+ * the rest may be what is the reader's own.
+ *
+ * @param href - The page's address.
+ * @returns What of it to copy, or an empty string for an address that does
+ *   not parse, so that Stop still offers its result.
+ */
+export function address(href: string): string {
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return ''
+  }
+  const { protocol } = url
+  // The path of a page opened from a file names the reader's own folders,
+  // on a Mac with their login name, so only the file's name is kept, as the
+  // rough check's log keeps it.
+  if (protocol === 'file:') return url.pathname.split('/').pop() ?? ''
+  // A data: address holds the whole page, and a blob: address the origin
+  // that made it and a key of its own, so neither names the page in a way
+  // that a reader of the JSON could open.
+  if (protocol !== 'http:' && protocol !== 'https:') return protocol
+  // A link to the page may carry what is the reader's own in its query or
+  // fragment, such as an invitation or a newsletter's ID for its recipient.
+  url.username = ''
+  url.password = ''
+  url.search = ''
+  url.hash = ''
+  return url.href
 }
 
 /** The result of a check that started at `start` and stopped at `time` with `metrics`. */

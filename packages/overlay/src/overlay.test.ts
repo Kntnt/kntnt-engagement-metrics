@@ -222,6 +222,27 @@ describe('check mode', () => {
     expect(buttons()).toEqual(['Copied', 'Start'])
   })
 
+  it("copies the page's address without its query and fragment", async () => {
+    // A link to the page may carry what is the reader's own, such as an
+    // invitation or a newsletter's ID for its recipient, and the rough check
+    // asks readers to paste the JSON in public.
+    const { measurer } = fakeMeasurer()
+    const copied: string[] = []
+    clipboard({ writeText: async (text: string) => void copied.push(text) })
+    window.history.replaceState(null, '', '/story.html?invite=reader-4711&mc_eid=99#from=alice')
+    try {
+      destroy = registerOverlay(measurer, { mode: 'check' }).destroy
+      press('Start')
+      press('Stop')
+      press('Copy JSON')
+      await settled()
+    } finally {
+      window.history.replaceState(null, '', '/')
+    }
+    // check.test.ts covers what address() keeps of other addresses.
+    expect(JSON.parse(copied[0] ?? '{}').url).toBe('https://localhost/story.html')
+  })
+
   // The clipboard API exists only on secure pages, and a phone reading a
   // development server over the local network is not one.
   for (const [name, value] of [

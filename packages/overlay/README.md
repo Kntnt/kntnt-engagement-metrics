@@ -63,7 +63,9 @@ Check mode shows only a small start and stop button. It is for timing your own r
 2. Read as you normally would.
 3. Press **Stop** when you are done. The overlay shows the time that passed, and how much the reading time, reading ratio and scroll depth changed between start and stop. The reading ratio and scroll depth fall when hidden text opens, so their change can be negative.
 
-It also offers the result as JSON to copy, with the page's address, its title and the settings. Nothing is sent anywhere.
+It also offers the result as JSON to copy, with the page's address without its query and fragment, its title and the settings. Of a page opened from a file it gives only the file's name, and of a `data:` or `blob:` page only the scheme. Nothing is sent anywhere.
+
+The address keeps its path, because the path names the page. On a private page, such as a preview whose path names a reader or a draft, the address and the title can tell more than you mean to share. Share the JSON only for a public page.
 
 ## License
 
