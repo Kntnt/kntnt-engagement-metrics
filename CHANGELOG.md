@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - For contributors: `bun run typecheck`, and with it CI and the pre-commit hook, type-checks the tests too, with Bun's types.
+- For contributors: the CPU budget runs on Ubuntu 26.04, named by its version, and its limits and ceilings are set again by the same rule, from 16 CI runs there of the core without the extra measurement after load (see *Fixed*).
 
 ### Fixed
 

@@ -141,20 +141,19 @@ const stoppedBy = (page: Page) =>
 
 /**
  * The scenarios, each with its limits for CI's runners (docs/testing-strategy.md,
- * Budgets). They come from the medians of three CI runs at `6b67651`
- * (47713425689, 47713428649 and 47713431457), given in each comment as the
- * difference in milliseconds and then the counts in the table's order:
+ * Budgets). They come from the medians of 16 CI runs at `ed9454b`, on
+ * Ubuntu 26.04, which #62 lists, given in each comment as the difference in
+ * milliseconds and then the counts in the table's order:
  * - **the limit** is twice the median difference, rounded up to a whole
  *   millisecond;
  * - **each ceiling** is the median count plus the largest of 10 %, rounded
  *   up, and a margin of its own:
  *   - **hit tests:** 1, or the most that the count rose above its median in
- *     the 16 CI runs of the same core, at `053daa8`, `6b67651` and
- *     `cb69c83`, if that is more. Each comment gives that most after the
+ *     those runs, if that is more. Each comment gives that most after the
  *     median, where it differs;
  *   - **geometry measurements, layouts and style recalculations:** 1;
  *   - **computed-style reads:** 30, because each ceiling on geometry
- *     measurements admits one more measurement, which makes 26
+ *     measurements admits one more measurement, which makes 24
  *     computed-style reads on the article.
  */
 const budgetScenarios: readonly Scenario[] = [
@@ -166,10 +165,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 5,
     fromNavigation: true,
     during: wait(2000),
-    // 7.05 ms; 5, 23, 130, 1 and 1.
+    // 7.78 ms; 4, 23, 96, 1 and 2.
     limits: {
-      limit: 15,
-      ceilings: { measurements: 6, hitTests: 26, styleReads: 160, layouts: 2, styleRecalcs: 2 },
+      limit: 16,
+      ceilings: { measurements: 5, hitTests: 26, styleReads: 126, layouts: 2, styleRecalcs: 3 },
     },
   },
   {
@@ -177,7 +176,7 @@ const budgetScenarios: readonly Scenario[] = [
     url: '/article.html',
     runs: 3,
     during: wait(30_000),
-    // 5.29 ms; 0, 230, 0, 0 and 0.
+    // 5.35 ms; 0, 230, 0, 0 and 0.
     limits: {
       limit: 11,
       ceilings: { measurements: 1, hitTests: 253, styleReads: 30, layouts: 1, styleRecalcs: 1 },
@@ -189,10 +188,10 @@ const budgetScenarios: readonly Scenario[] = [
     runs: 3,
     during: read,
     after: async (page) => expect(await stoppedBy(page), 'why the clock stopped').toBeNull(),
-    // 6.80 ms; 0, 126 (up to 152), 0, 0 and 0.
+    // 3.58 ms; 0, 126 (up to 146), 0, 0 and 0.
     limits: {
-      limit: 14,
-      ceilings: { measurements: 1, hitTests: 152, styleReads: 30, layouts: 1, styleRecalcs: 1 },
+      limit: 8,
+      ceilings: { measurements: 1, hitTests: 146, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
   {
@@ -200,9 +199,9 @@ const budgetScenarios: readonly Scenario[] = [
     url: '/article.html',
     runs: 5,
     during: fling,
-    // 22.53 ms; 0, 352 (up to 355), 0, 0 and 0.
+    // 17.64 ms; 0, 352 (up to 353), 0, 0 and 0.
     limits: {
-      limit: 46,
+      limit: 36,
       ceilings: { measurements: 1, hitTests: 388, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
@@ -212,10 +211,10 @@ const budgetScenarios: readonly Scenario[] = [
     url: '/carousel.html',
     runs: 3,
     during: wait(30_000),
-    // 13.15 ms; 9, 130, 154, 1 and 64.
+    // 4.31 ms; 0, 76, 7, 1 and 54.
     limits: {
-      limit: 27,
-      ceilings: { measurements: 10, hitTests: 143, styleReads: 184, layouts: 2, styleRecalcs: 71 },
+      limit: 9,
+      ceilings: { measurements: 1, hitTests: 84, styleReads: 37, layouts: 2, styleRecalcs: 60 },
     },
   },
   {
@@ -230,9 +229,9 @@ const budgetScenarios: readonly Scenario[] = [
       if (library) expect(await stoppedBy(page), 'why the clock stopped').toBe('zone-empty')
     },
     during: wait(30_000),
-    // 0.55 ms; 0, 0, 0, 0 and 0.
+    // 1.31 ms; 0, 0, 0, 0 and 0.
     limits: {
-      limit: 2,
+      limit: 3,
       ceilings: { measurements: 1, hitTests: 1, styleReads: 30, layouts: 1, styleRecalcs: 1 },
     },
   },
