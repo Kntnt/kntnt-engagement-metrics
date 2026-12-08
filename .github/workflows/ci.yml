@@ -119,11 +119,11 @@ jobs:
   # prints their rows, times and counts, as one table.
   budget-cpu:
     name: "CPU budget: ${{ matrix.label }}"
-    # Pinned: the limits and ceilings were set on Ubuntu 24.04 (#47), and
+    # Pinned: the limits and ceilings were set on Ubuntu 26.04 (#62), and
     # another system is another machine to measure on. Moving it is the
     # maintainer's decision, with limits and ceilings set again by the rule
     # in docs/testing-strategy.md.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: check
     strategy:
       # Every machine measures to the end, whatever another one finds.
