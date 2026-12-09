@@ -32,7 +32,7 @@ bun install    # installs lefthook and runs "prepare" → .githooks/install.sh
 The `secrets` command runs [gitleaks](https://github.com/gitleaks/gitleaks) on the staged changes, as `gitleaks git --pre-commit --staged --redact`, so that a token or a key is caught before it is in a commit (#49). It stops the commit on any finding, and says where it is without printing the secret.
 
 - **Without gitleaks,** the hook prints one warning and lets the commit through, so that nobody is stopped from committing by a missing tool. `CONTRIBUTING.md` says how to install it. To make a missing gitleaks stop the commit instead, change the `exit 0` in `lefthook.yml`.
-- **The hook runs only where it is installed,** and `--no-verify` skips it. GitHub's push protection refuses a push that holds a known kind of secret whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert. Every account's own push protection, on by default, does this for the secrets of GitHub's partners, such as GitHub's and npm's tokens. The repository's own push protection, which also covers the repository's other pushers and raises alerts, is a setting still to turn on (see *Security settings*, below).
+- **The hook runs only where it is installed,** and `--no-verify` skips it. GitHub's push protection refuses a push that holds a known kind of secret whether or not the hook ran, but whoever pushes can bypass it by giving a reason, which leaves an alert. Every account's own push protection, on by default, does this for the secrets of GitHub's partners, such as GitHub's and npm's tokens. The repository's own push protection, which also covers the repository's other pushers and raises alerts, is on as well (see *Security settings*, below). GitHub does not offer the repository its scan for generic patterns, such as private keys or passwords in connection strings, so only the hook looks for those.
 - **A false alarm,** such as a test's fake token, is let through with a `gitleaks:allow` comment on its line.
 
 ### Skipping hooks (escape hatch)
@@ -173,28 +173,43 @@ Running the workflow by hand (`workflow_dispatch`) is a dry run by default, on a
 
 npm checks none of these fields when they are saved. A mistake shows up only when the release is published, usually as `E404` or `ENEEDAUTH`. The `repository.url` in each `package.json` must match the GitHub repository exactly, as it does now.
 
-**Still to do by the maintainer: the `release` environment.** The `publish` job runs in the environment `release`, so that rules on GitHub decide which runs may publish, and npm can be told to accept only those. GitHub creates the environment, without any rules, the first time the job runs. Once this workflow is on `main`:
+**The `release` environment.** The `publish` job runs in the environment `release`, so that rules on GitHub decide which runs may publish, and npm accepts only those. GitHub created the environment, without any rules, the first time the job ran. The maintainer set it up on 2026-12-09 (#56), as follows, which is also how to set it up again:
 
 1. **On GitHub,** under **Settings → Environments**, open `release`, or create it with **New environment**:
-   - under **Deployment protection rules**, tick **Required reviewers**, add the maintainer, and click **Save protection rules**;
+   - under **Deployment protection rules**, tick **Required reviewers**, add the maintainer, leave **Prevent self-review** off, so that the maintainer can approve a release they started, and click **Save protection rules**;
    - under **Deployment branches and tags**, choose **Selected branches and tags**, and add a rule of the type **Tag** with the pattern `v*`.
 2. **On npmjs.com,** for each of the four packages, edit the trusted publisher under **Trusted Publisher** and enter `release` as the environment.
 
-Every release then waits for the maintainer to approve the `publish` job, under **Review deployments** on the run's page, and runs it only on a tag that begins with `v`. npm accepts a token only from a job in that environment. A mistake in step 2 shows up, as above, only when the next release is published.
+Every release therefore waits for the maintainer to approve the `publish` job, under **Review deployments** on the run's page, and runs it only on a tag that begins with `v`. npm accepts a token only from a job in that environment. A mistake in step 2 shows up, as above, only when the next release is published.
 
 ### Branch protection (manual setup on GitHub)
 
-Configure a ruleset for `main` that requires the `check`, `e2e` and `budget` checks to pass before merging, and requires branches to be up to date. `budget` runs only once every other budget job is done, so requiring it covers them. Require the security jobs too, `codeql`, `zizmor` and `osv-scanner`: a high or critical finding fails them.
+Two rulesets, under **Settings → Rules → Rulesets**, set up by the maintainer on 2026-12-09 (#56):
+
+- **`main`,** on the default branch. It blocks force pushes and deletion, and lets `main` move only to a commit on which these checks have passed, in the same run's jobs or on another branch first, with **GitHub Actions** as each check's source, so that no other app can report a check of the same name: `Lint, typecheck, test & build` (the `check` job), `Integration tests (Playwright)` (`e2e`), `CPU budget table` (`budget`), `CodeQL: javascript-typescript`, `CodeQL: actions`, `zizmor` and `osv-scanner`. It also requires branches to be up to date. A check is named by its job's `name`, not the job's id. `budget` runs only once every other budget job is done, and fails when one of them does, so requiring it covers them. The security jobs fail on a high or critical finding.
+  - **The role Repository admin may always bypass it.** The maintainer chose this: agents push with the maintainer's account, so work lands on `main` as before, and GitHub says that the push bypassed the rule. The rule stops every other account and app. A release is gated anyway: `release.yml` runs all of CI before it publishes.
+- **`release tag`,** on the tags `v*`. Only the maintainer's account may create, move or delete such a tag, so that no other token, such as an app's, can make or move a release.
+
+The plugin's repository, `Kntnt/kntnt-engagement-metrics-wp`, has the same `release tag` ruleset, since a release there updates the sites that run the plugin.
 
 ### Security settings (manual setup on GitHub)
 
-Three settings that the repository's files rely on are off, and are still to be turned on by the maintainer. All three are free for a public repository, under the repository's **Settings → Advanced Security**:
+Three settings that the repository's files rely on, free for a public repository, under the repository's **Settings → Advanced Security**. The maintainer turned them on on 2026-12-09 (#56), here and in the plugin's repository:
 
-- **Private vulnerability reporting.** `SECURITY.md` asks for reports through it, and without it a reporter has no private way to send one. Click **Enable** next to it.
-- **Secret scanning.** It raises an alert for a known kind of secret anywhere in the repository and its history, with the commit it came in.
+- **Private vulnerability reporting.** `SECURITY.md` asks for reports through it, and without it a reporter has no private way to send one.
+- **Secret scanning.** It raises an alert for a known kind of secret anywhere in the repository and its history, with the commit it came in. GitHub does not offer this repository its scan for generic patterns, such as private keys or passwords in connection strings: the pre-commit hook's gitleaks looks for those.
 - **Push protection.** It refuses a push that holds a known kind of secret, from anyone who pushes, whether or not the pre-commit hook ran. A pusher can bypass it by giving a reason, and the bypass leaves an alert.
 
-The organisation attaches its "Legacy" configuration to the repository, which keeps secret scanning and push protection off. Enable both on the page above, or attach GitHub's recommended configuration instead, under the organisation's **Settings → Advanced Security → Configurations**.
+Turning them on detached the repository from the organisation's "Legacy" configuration, which kept secret scanning and push protection off.
+
+Other settings, also turned on on 2026-12-09 (#56):
+
+- **Actions,** under **Settings → Actions → General**, here and in the plugin's repository: the default `GITHUB_TOKEN` can only read, though every workflow sets its own permissions; GitHub Actions cannot create or approve pull requests; and every action must be pinned to a full-length commit SHA, as every workflow already pins them, including the actions that the composite actions call.
+- **The Kntnt organisation** requires two-factor authentication of its members and outside collaborators. It does not require the secure methods only: the maintainer keeps SMS.
+- **The Claude GitHub App** is suspended in the organisation. It could push, change workflows and start runs in every repository, and nothing used it. It can be resumed under the organisation's **Settings → GitHub Apps**, which `@claude` in issues and pull requests, Claude Approvals and Claude Code on the web need.
+- **gitleaks** is installed on the maintainer's Mac, so the pre-commit hook scans instead of warning.
+
+Immutable releases stay off, by the maintainer's decision in #56: a version on npm can never be replaced, the release's files are attested, and `release.yml` attaches the files after the release is published, which an immutable release refuses.
 
 ### `--frozen-lockfile`
 

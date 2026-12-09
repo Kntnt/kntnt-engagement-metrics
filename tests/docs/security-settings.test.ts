@@ -6,7 +6,8 @@ import { join } from 'node:path'
  * What the repository's files say about GitHub's security settings (#51).
  * Push protection checks a push whether or not the pre-commit hook ran, but
  * whoever pushes can bypass it, so no file may call it a gate that cannot
- * be skipped. The settings only the maintainer can turn on are listed.
+ * be skipped. The settings on GitHub that the files rely on, which only the
+ * maintainer can change, are listed.
  */
 
 /**
@@ -29,7 +30,7 @@ describe('the repository’s files', () => {
     })
   }
 
-  it('list the security settings that the maintainer has to turn on', () => {
+  it('list the security settings on GitHub that they rely on', () => {
     const doc = read('docs/ci-and-hooks.md')
     const section = doc.slice(doc.indexOf('### Security settings (manual setup on GitHub)'))
     expect(section.length).toBeLessThan(doc.length)
